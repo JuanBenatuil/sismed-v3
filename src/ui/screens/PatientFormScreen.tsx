@@ -36,7 +36,7 @@ function birthHint(birth: BirthParts, today: Date): Hint {
   const r = parseBirthDate(birth, today)
   if (r.ok && r.iso) return { text: `${ageOn(r.iso, today)} años`, tone: 'ok' }
   if (!r.ok && birth.year.length === 4 && birth.day && birth.month) return { text: r.error, tone: 'error' }
-  return { text: 'Escribe el día y el año; elige el mes', tone: '' }
+  return { text: '', tone: '' }
 }
 
 const digitsOnly = (v: string) => v.replace(/\D/g, '')
@@ -80,11 +80,12 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
 
   const runH: Hint = errors.run ? { text: errors.run, tone: 'error' } : runHint(form.run)
   const birthH: Hint = errors.birth ? { text: errors.birth, tone: 'error' } : birthHint(form.birth!, today)
-  const hintEl = (id: string, h: Hint) => (
-    <span id={id} className={`field__hint ${h.tone ? `field__hint--${h.tone}` : ''}`}>
-      {h.text}
-    </span>
-  )
+  const hintEl = (id: string, h: Hint) =>
+    h.text && (
+      <span id={id} className={`field__hint ${h.tone ? `field__hint--${h.tone}` : ''}`}>
+        {h.text}
+      </span>
+    )
   const error = (key: keyof PatientInput) =>
     errors[key] && <span className="field__hint field__hint--error">{errors[key]}</span>
   const field = (key: keyof PatientInput, label: string, input: ReactNode) => (
@@ -233,13 +234,7 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
                   aria-invalid={!!errors.phoneNumber}
                 />
               </div>
-              {errors.phoneNumber ? (
-                error('phoneNumber')
-              ) : (
-                <span className="field__hint">
-                  Código de país incluido: +56 para Chile, cámbialo si es extranjero.
-                </span>
-              )}
+              {error('phoneNumber')}
             </fieldset>
           </div>
           <div className="actions">
