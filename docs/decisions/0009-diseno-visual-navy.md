@@ -34,8 +34,8 @@ En corto:
 - Cualquier IA o persona que toque UI debe leer `docs/DISENO.md`; AGENTS.md y la plantilla de PR lo exigen.
 - Un cambio visual que se salga de la guía (color nuevo, componente distinto, otro layout) necesita
   actualizar `docs/DISENO.md` en el mismo PR, y si es grande, un ADR nuevo que reemplace este.
-- Queda fuera por ahora: modo oscuro y diseño específico para celular (la PWA debe verse bien en pantallas
-  chicas, pero sin diseño propio hasta el milestone de video desde el celular).
+- Queda fuera: modo oscuro y uso de la app desde el celular. SisMed es una app de computador; el celular solo
+  sube fotos/videos vía QR con una página mínima (milestone 3) y los informes se ven en la app de Drive.
 
 ## Alternativas descartadas
 - **A · Clínico claro** — muy limpio, pero pierde la identidad azul marino de la v2.

@@ -62,7 +62,7 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 └──────────┴──────────────────────────────────────────────┘
 ```
 
-- **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto, perfil activo abajo ("Cambiar perfil"). En pantallas angostas pasa arriba.
+- **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto, perfil activo abajo ("Cambiar perfil"). Es una app de computador (ventana de 1280 px o más); no se diseña para celular.
 - **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px (ej. paciente y RUN), título en 20 px, y a la derecha el **chip de respaldo**.
 - **Contenido**: tarjetas blancas con borde de 1 px sobre `--bg`. Máximo ~3 tarjetas visibles por fila.
 
@@ -103,4 +103,4 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 - [ ] Toda acción muestra su resultado (guardado, enviado, en cola) sin diálogos que interrumpan.
 - [ ] Contraste ≥ 4.5:1, objetivos táctiles ≥ 44 px en acciones principales, `<label>` en cada campo, `aria-label` en botones de solo icono.
 - [ ] Estados vacíos con una frase y la acción siguiente ("No hay pacientes que coincidan… · Registrar paciente nuevo").
-- [ ] Se ve bien a 1280 px y no se rompe en pantallas angostas.
+- [ ] Se ve bien en computador desde 1280 px (y no se rompe en una ventana más chica, ~1024 px).

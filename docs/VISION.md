@@ -10,7 +10,10 @@ buscan o registran al paciente por RUN, capturan fotos del endoscopio o la cáma
 escriben el informe con su plantilla y se lo envían al paciente en PDF por correo. A veces adjuntan un
 video corto (< 1 min) grabado con el celular. Unos 15–20 pacientes al día por médico.
 
-Solo el médico usa la app. Lo ideal es poder abrirla también fuera de la consulta y desde el celular.
+Solo el médico usa la app, y **es una app de computador**: todo el trabajo (pacientes, fotos, informe, envío) se
+hace en el PC. El celular solo sirve para (1) subir fotos o videos grabados con él a la consulta abierta en el PC,
+escaneando un QR, sin instalar nada en el celular, y (2) ver informes ya hechos directamente en la app de Drive.
+No se diseña la app para usarla desde el celular.
 
 ## Principios
 
@@ -35,7 +38,8 @@ Solo el médico usa la app. Lo ideal es poder abrirla también fuera de la consu
 
 ## Después del MVP (en orden aproximado, cada uno es un milestone)
 
-1. Video desde el celular: escanear un QR en el PC, grabar/subir desde el celular al Drive del médico.
+1. Fotos y videos desde el celular: escanear un QR en el PC y subirlos a esa consulta desde una página web
+   simple en el navegador del celular (sin instalar nada).
 2. Microsoft OneDrive como segundo almacenamiento.
 3. Unificación con CaptureMed y migración de datos de versiones anteriores.
 4. Frases predefinidas en las plantillas de informe.
