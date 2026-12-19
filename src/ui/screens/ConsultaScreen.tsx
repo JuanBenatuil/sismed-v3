@@ -72,7 +72,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
   return (
     <>
       <ScreenHeader crumb={crumb} title={`${initial.kind} · ${formatDate(initial.date)}`} onBack={onBack} />
-      <div className="content">
+      <div className="content content--fill">
         <div className="steps-bar">
           <ol className="steps" aria-label="Pasos de la consulta">
             {STEPS.map((s) => (
@@ -94,11 +94,11 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
         )}
 
         {step === 1 && (
-          <div className="split">
+          <div className="split split--fill">
             <div className="split__main">
               <CameraPanel onCapture={onCapture} />
             </div>
-            <section className="card split__side stack">
+            <section className="card split__side stack photos-panel">
               <div className="card__head">
                 <h2 className="card__title">Fotos de esta consulta</h2>
                 <span className="muted small">
@@ -167,7 +167,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
         )}
 
         {step === 2 && (
-          <div className="split">
+          <div className="split split--fill">
             <section className="card split__main editor">
               <label htmlFor="informe" className="sr-only">
                 Texto del informe
@@ -186,8 +186,8 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                 {CONSULTATION_LIMITS.report.toLocaleString('es-CL')} caracteres
               </div>
             </section>
-            <aside className="split__side stack">
-              <section className="card stack">
+            <aside className="split__side stack report-side">
+              <section className="card stack report-side__photos">
                 <h2 className="card__title">Fotos en el informe ({inReport.length})</h2>
                 {inReport.length === 0 && (
                   <p className="muted small" style={{ margin: 0 }}>

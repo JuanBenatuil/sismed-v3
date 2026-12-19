@@ -72,6 +72,7 @@ El template de PR repite esta lista. Si trabajas fuera de un PR (ej. investigaci
 7. Tests verdes antes de abrir PR (`npm test`, y `npm run lint`).
 8. **La interfaz es a prueba de balas**: todo campo con largo máximo (`maxLength` + validación) y todo texto variable truncado con "…" donde pueda desbordar ([`docs/DISENO.md`](docs/DISENO.md) §6).
 9. **Sin look de IA**: nada de píldoras con punto de color, avatares de iniciales en listas, números en círculos, etiquetas sobre el título, Inter, degradados ni un radio grande para todo. Antes de cualquier cambio de interfaz, revisa la lista de [`docs/DISENO.md`](docs/DISENO.md) §8.
+10. **Cabe en la pantalla**: toda pantalla de trabajo se ve completa sin scroll en notebooks y monitores comunes y crece en proporción en pantallas grandes; las listas largas se desplazan dentro de su panel. Scroll de página solo si es estrictamente necesario ([`docs/DISENO.md`](docs/DISENO.md) §9).
 
 ## 6. Arquitectura en una mirada (ver ADRs)
 
