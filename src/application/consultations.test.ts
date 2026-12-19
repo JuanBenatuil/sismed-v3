@@ -9,6 +9,7 @@ import {
   movePhoto,
   openOrStartConsultation,
   saveReport,
+  selectAllPhotos,
   togglePhoto,
 } from './consultations'
 
@@ -61,6 +62,17 @@ describe('consultas', () => {
     ;[a] = await photos()
     await togglePhoto(store, a, await photos())
     expect(reportPhotos(await photos()).at(-1)?.id).toBe(a.id)
+  })
+
+  it('quita y vuelve a poner todas las fotos', async () => {
+    const { store, photos } = await setup(3)
+    await selectAllPhotos(store, await photos(), false)
+    expect(reportPhotos(await photos())).toHaveLength(0)
+    const [, b] = await photos()
+    await togglePhoto(store, b, await photos())
+    await selectAllPhotos(store, await photos(), true)
+    const ids = (await photos()).map((p) => p.id)
+    expect(reportPhotos(await photos()).map((p) => p.id)).toEqual([ids[1], ids[0], ids[2]])
   })
 
   it('reordena las fotos del informe', async () => {

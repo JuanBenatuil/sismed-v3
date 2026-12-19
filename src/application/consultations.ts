@@ -74,6 +74,15 @@ export async function togglePhoto(store: StoragePort, photo: Photo, all: Photo[]
   await store.updatePhoto({ ...photo, selected, order })
 }
 
+/** Incluye o quita todas las fotos. Al incluir, las nuevas quedan al final en orden de captura. */
+export async function selectAllPhotos(store: StoragePort, all: Photo[], selected: boolean) {
+  let next = Math.max(0, ...all.map((p) => p.order))
+  for (const p of all) {
+    if (p.selected === selected) continue
+    await store.updatePhoto({ ...p, selected, order: selected ? ++next : p.order })
+  }
+}
+
 /** Mueve una foto del informe una posición antes (-1) o después (+1). */
 export async function movePhoto(store: StoragePort, photo: Photo, inReport: Photo[], dir: -1 | 1) {
   const i = inReport.findIndex((p) => p.id === photo.id)

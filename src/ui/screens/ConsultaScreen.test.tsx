@@ -15,7 +15,7 @@ async function abrirConsulta(store: MemoryStorage) {
   render(<App store={store} />)
   await user.click(await screen.findByText('Paciente De Prueba'))
   await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
-  await screen.findByRole('navigation', { name: 'Pasos de la consulta' })
+  await screen.findByRole('list', { name: 'Pasos de la consulta' })
   return { user, p }
 }
 
@@ -32,6 +32,13 @@ describe('Consulta', () => {
     await user.click(screen.getByRole('button', { name: 'Foto 1' }))
     expect(await screen.findByText('2 de 3 para el informe')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Foto 1' })).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(screen.getByRole('button', { name: 'Quitar todas' }))
+    expect(await screen.findByText('0 de 3 para el informe')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Seleccionar todas' }))
+    expect(await screen.findByText('3 de 3 para el informe')).toBeInTheDocument()
+    // Los pasos solo indican dónde estás: se avanza con "Continuar".
+    expect(screen.queryByRole('button', { name: /Informe/ })).not.toBeInTheDocument()
   })
 
   it('escribe el informe con autoguardado, ordena y rotula las fotos', async () => {
@@ -70,7 +77,7 @@ describe('Consulta', () => {
     const lista = await screen.findByText('En curso')
     expect(lista).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Continuar consulta' }))
-    expect(await screen.findByRole('navigation', { name: 'Pasos de la consulta' })).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Volver' }))
     await screen.findByText('En curso')
     expect(within(screen.getByRole('main')).getAllByText('En curso')).toHaveLength(1)
@@ -81,6 +88,6 @@ describe('Consulta', () => {
     const { user } = await abrirConsulta(store)
     await user.click(screen.getByRole('button', { name: 'Pacientes' }))
     await user.click(screen.getByRole('button', { name: 'Consulta' }))
-    expect(await screen.findByRole('navigation', { name: 'Pasos de la consulta' })).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
   })
 })
