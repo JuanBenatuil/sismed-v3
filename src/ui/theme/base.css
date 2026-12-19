@@ -558,9 +558,24 @@ textarea {
   margin: 0 var(--space-3);
   color: var(--muted);
 }
-.step[aria-current='step'] {
+.step__btn {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.step__btn:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.step__btn[aria-current='step'] {
   color: var(--text);
   font-weight: 600;
+  cursor: default;
+  text-decoration: none;
 }
 .saved {
   display: inline-flex;
