@@ -3,7 +3,7 @@ import { ScreenHeader } from '../components/ScreenHeader'
 export function AjustesScreen() {
   return (
     <>
-      <ScreenHeader crumb="SisMed" title="Ajustes" />
+      <ScreenHeader title="Ajustes" />
       <div className="content">
         <section className="card empty">
           <h2 className="card__title">Cuenta y respaldo</h2>

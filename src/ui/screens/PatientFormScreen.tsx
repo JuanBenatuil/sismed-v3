@@ -98,7 +98,7 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
 
   return (
     <>
-      <ScreenHeader crumb="Pacientes" title={patient ? 'Editar datos' : 'Paciente nuevo'} onBack={onCancel} />
+      <ScreenHeader title={patient ? 'Editar datos' : 'Paciente nuevo'} onBack={onCancel} />
       <div className="content">
         <form className="card form-card" onSubmit={submit} noValidate>
           <div className="form-grid">

@@ -25,12 +25,10 @@ usan tokens. Nada de colores, radios ni tamaños sueltos en un componente.
 | `--text` | `#16283A` | Texto principal |
 | `--muted` | `#53647A` | Texto secundario, etiquetas |
 | `--primary` | `#0B7C86` | **Único color de acción**: botón primario, selección, foco |
-| `--primary-soft` | `#E1F1F3` | Fondos suaves, chip "Enviado", paso actual |
+| `--primary-soft` | `#E1F1F3` | Fondos suaves, fila bajo el mouse |
 | `--primary-soft-text` | `#0A5E66` | Texto sobre `--primary-soft` |
 | `--warn-bg` / `--warn-text` | `#FFF1DC` / `#7A4100` | Sin conexión, informe pendiente, en cola |
 | `--info-bg` / `--info-text` | `#ECEEFF` / `#3B3A9E` | En bandeja de salida |
-| `--ok` | `#12A37A` | Punto "respaldado" |
-| `--offline` | `#D97706` | Punto "sin conexión" |
 | `--danger` | `#B42318` | Errores (RUN inválido, fallos) |
 | `--success-text` | `#0A6B4F` | Validación correcta |
 | `--camera-bg` / `--camera-screen` | `#0D1B26` / `#05090D` | Vista de cámara (única zona oscura) y fondo de miniaturas |
@@ -40,12 +38,13 @@ usan tokens. Nada de colores, radios ni tamaños sueltos en un componente.
 El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con texto blanco: no cumple contraste.
 
 ### Tipografía
-- **Inter** (400, 500, 600, 700), empaquetada con la app (`@fontsource-variable/inter`) para que funcione sin internet. Sin otras fuentes.
+- **Atkinson Hyperlegible Next** (variable), empaquetada con la app (`@fontsource-variable/atkinson-hyperlegible-next`) para que funcione sin internet. Sin otras fuentes. La diseñó el Braille Institute para máxima legibilidad (distingue 0/O, 1/l/I): calza con médicos leyendo RUNs y nombres todo el día, y no es la Inter que usa toda app hecha con IA.
+- Números que se comparan en columnas (RUN, fechas, edades) usan la clase `.num` (cifras tabulares).
 - Tamaños permitidos: 12 (etiquetas), 13 (secundario), 14 (base), 15 (títulos de tarjeta y texto del informe), 20 (título de pantalla), 24 (cifras), 30 (solo pantalla de perfiles).
 - Pesos: 400 texto, 500 etiquetas, 600 títulos y botones, 700 cifras y marca.
 
 ### Forma y espacio
-- Radio: `8px` tarjetas, botones y campos; `999px` chips y pasos; `50%` avatares.
+- Radio: `6px` tarjetas y listas (`--radius`), `4px` botones, campos y badges (`--radius-control`). Nada en forma de píldora salvo el botón Capturar de la cámara.
 - Espaciado en múltiplos de 4: separación entre bloques 20, padding de página 24 × 32, padding de tarjeta 16–24.
 - Sin sombras, salvo elementos flotantes (menús desplegables, panel de respaldo, diálogos).
 - Iconos de trazo (estilo Lucide/Feather, 18 px, grosor 2). Nunca emojis.
@@ -54,19 +53,20 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 
 ```
 ┌──────────┬──────────────────────────────────────────────┐
-│  Logo    │ Cabecera: ‹ volver · contexto · Título   [● Respaldado en Drive] │
+│  Logo    │ Cabecera: ‹ volver · contexto (opcional) · Título │
 │ SisMed   ├──────────────────────────────────────────────┤
 │          │ (banner "Sin conexión" si aplica)             │
 │ Pacientes│                                              │
 │ Consulta │   Contenido en tarjetas blancas               │
 │ Ajustes  │   ancho máx. 1160 px                         │
 │          │                                              │
+│ respaldo │                                              │
 │ (perfil) │                                              │
 └──────────┴──────────────────────────────────────────────┘
 ```
 
-- **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto, perfil activo abajo ("Cambiar perfil"). Es una app de computador (ventana de 1280 px o más); no se diseña para celular.
-- **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px (ej. paciente y RUN), título en 20 px, y a la derecha el **chip de respaldo**.
+- **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto (la activa es una franja de borde a borde, sin esquinas redondeadas), y abajo el **estado del respaldo** y el perfil activo ("Cambiar perfil"). Es una app de computador (ventana de 1280 px o más); no se diseña para celular.
+- **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px **solo si aporta** (ej. paciente y RUN en la consulta; nunca "SisMed" ni repetir la sección) y título en 20 px.
 - **Contenido**: tarjetas blancas con borde de 1 px sobre `--bg`. Máximo ~3 tarjetas visibles por fila.
 
 ## 3. Componentes
@@ -76,13 +76,14 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 | Botón primario | Fondo `--primary`, texto blanco 14/600, alto 44, radio 8. **Uno por zona.** |
 | Botón secundario | Blanco, borde `--border`, texto `--text`, alto 40. |
 | Campo | Alto 42, borde `--border`, etiqueta arriba 13/500, ayuda o error debajo en 12. |
-| Chip de estado | Píldora 12/600: Enviado (`--primary-soft`), Informe pendiente (`--warn`), En bandeja de salida (`--info`). |
+| Estado de una consulta | Texto 13/600 sin fondo (`.status`): Enviado en `--primary-soft-text`, Borrador / Informe pendiente en `--warn-text`. Sin píldora. |
 | Tarjeta | Blanca, borde 1 px, radio 8, padding 16–24, título 15/600. |
-| Pasos de consulta | Píldoras numeradas "1 Fotos · 2 Informe · 3 PDF y envío"; el actual en `--primary-soft`, los hechos con ✓. Se puede saltar entre pasos. |
-| Chip de respaldo | Punto de color + texto: "Respaldado en Drive" (`--ok`), "Sin conexión · N pendientes" (`--offline`, fondo `--warn`) o, si no hay nube conectada, "Sin copia en la nube" (mismo estilo `--warn`). Al tocarlo abre el panel con la cola. |
+| Pasos de consulta | Texto "Fotos › Informe › PDF y envío" que solo indica dónde vas (el actual en `--text` 600, el resto `--muted`). **No son clicables**: se avanza con "Continuar" y se vuelve con los botones de cada paso. Sin píldoras ni números en círculos. |
+| Estado del respaldo | Al pie del menú, icono + texto, sin píldora ni punto: "Guardado solo en este equipo" + enlace "Conectar Google Drive"; "Copia en Drive al día"; "Sin internet · Se sube a Drive al volver" (texto cálido). Al tocarlo abrirá el panel con la cola. |
 | Banner sin conexión | Franja `--warn` bajo la cabecera: "Sin conexión. Puedes seguir trabajando: todo queda guardado en este equipo y se sube solo cuando vuelva internet." |
 | Indicador de guardado | "✓ Guardado en este equipo y en Drive" (o solo "en este equipo" sin conexión), discreto, junto a los pasos. |
-| Avatar | Círculo con iniciales; color del perfil (teal o navy). |
+| Lista de pacientes | Tabla: Nombre · RUN · Edad · Previsión · Actualizado, con encabezados de columna. **Sin avatares de iniciales** (solo los perfiles de médico llevan avatar). |
+| Avatar | Solo en la pantalla de perfiles: círculo con iniciales; color del perfil (teal o navy). |
 | Vista de cámara | Única zona oscura permitida (`#0D1B26`), con botón blanco grande "Capturar foto" y atajo pedal/espacio. |
 
 ## 4. Pantallas de referencia
@@ -90,7 +91,7 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 
 1. **¿Quién atiende hoy?** — perfiles tipo Netflix sobre fondo navy, "Agregar perfil", cuenta conectada abajo.
-2. **Pacientes** — buscador grande "Buscar por RUN o nombre", botón "Paciente nuevo", 3 cifras del día, lista de recientes con chip de estado.
+2. **Pacientes** — buscador grande "Buscar por RUN o nombre", botón "Paciente nuevo" y tabla de pacientes recientes.
 3. **Paciente nuevo** — formulario en 2 columnas; el RUN se valida mientras se escribe.
 4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal, consultas anteriores con miniaturas.
 5. **Consulta** — 3 pasos: Fotos (cámara + miniaturas seleccionables), Informe (plantilla + editor + fotos elegidas), PDF y envío (vista previa del PDF + panel de envío).
@@ -101,8 +102,9 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 - [ ] Usa solo tokens; ningún color, radio ni tamaño de letra nuevo sin agregarlo aquí.
 - [ ] Un solo botón primario por zona; el resto, secundarios.
 - [ ] Nada de sombras, degradados ni bordes de colores decorativos.
+- [ ] Ninguno de los "tics de IA" de §8.
 - [ ] Texto en español, corto y en "tú", sin jerga técnica ("Guardado en este equipo", no "persistido en IndexedDB").
-- [ ] Ninguna pantalla se bloquea sin internet; los estados offline usan el banner y los chips de esta guía.
+- [ ] Ninguna pantalla se bloquea sin internet; los estados offline usan el banner y el estado del respaldo de esta guía.
 - [ ] Toda acción muestra su resultado (guardado, enviado, en cola) sin diálogos que interrumpan.
 - [ ] Contraste ≥ 4.5:1, objetivos táctiles ≥ 44 px en acciones principales, `<label>` en cada campo, `aria-label` en botones de solo icono.
 - [ ] Estados vacíos con una frase y la acción siguiente ("No hay pacientes que coincidan… · Registrar paciente nuevo").
@@ -131,3 +133,26 @@ un correo larguísimo, una palabra sin espacios).
   sugiere omitir el código.
 - **Listas con "Otra"**: si se elige "Otra", aparece al lado un campo para escribir cuál.
 
+## 8. Sin look de IA (lo que no hacemos)
+
+Pedido de JuanDi (2026-12-19): que la app no se vea como "AI slop". Estos detalles delatan una interfaz
+hecha con IA y **no se usan** en SisMed, salvo que JuanDi lo pida:
+
+- **Píldoras con punto de color** para estados ("● Sin copia en la nube", "● Live"). Un estado normal es
+  texto; el color se guarda para lo que de verdad requiere atención.
+- **Indicadores que no cambian nada**: puntos verdes "en línea", badges "Nuevo", animaciones de pulso.
+- **Avatares de iniciales** en cada fila de una lista de datos.
+- **Pasos con números en círculos** dentro de píldoras.
+- **Etiqueta chica sobre el título** que no aporta ("SisMed" encima de "Pacientes").
+- **Inter para todo**, degradados morado-azul, texto con degradado, glassmorphism, brillos.
+- **Todo dentro de tarjetas**, tarjetas dentro de tarjetas, grillas de tarjetas iguales con icono arriba.
+- **Barra de color en un solo lado** de una caja redondeada.
+- **El mismo radio grande en todo**: botones, campos, tarjetas y badges con la misma esquina redonda.
+- **Emojis como iconos** o un icono decorativo en cada botón y título.
+- **Cifras gigantes de "dashboard"** (número enorme + etiqueta chica) sin una decisión detrás.
+- **Textos de relleno**: "Potencia tu consulta", "Todo en un solo lugar", o explicaciones técnicas para el usuario.
+
+Fuentes: [The Fountain Institute](https://www.thefountaininstitute.com/blog/signs-vibe-coded-ui),
+[Kosta Canatselis](https://world.hey.com/kostac/spot-the-slop-a-ui-designer-s-guide-to-fixing-ai-defaults-4c448c9c),
+[Noqta](https://noqta.tn/en/blog/ai-design-slop-overused-ui-patterns-fix-2026),
+[yage.ai](https://yage.ai/share/llm-ui-smells-two-step-audit-en-20261212.html).

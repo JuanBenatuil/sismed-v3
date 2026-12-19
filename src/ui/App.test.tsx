@@ -26,7 +26,7 @@ describe('App', () => {
   it('avisa sin bloquear cuando no hay conexión', async () => {
     const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
     render(<App store={new MemoryStorage()} />)
-    expect(await screen.findByText('Sin copia en la nube')).toBeInTheDocument()
+    expect(await screen.findByText('Guardado solo en este equipo')).toBeInTheDocument()
     onLine.mockReturnValue(false)
     act(() => {
       window.dispatchEvent(new Event('offline'))

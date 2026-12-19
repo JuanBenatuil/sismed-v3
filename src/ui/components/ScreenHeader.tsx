@@ -1,14 +1,13 @@
 import { useOnline } from '../useOnline'
 import { Icon } from './Icon'
 import { OfflineBanner } from './OfflineBanner'
-import { SyncChip } from './SyncChip'
 
 export function ScreenHeader({
   crumb,
   title,
   onBack,
 }: {
-  crumb: string
+  crumb?: string
   title: string
   onBack?: () => void
 }) {
@@ -23,15 +22,16 @@ export function ScreenHeader({
             </button>
           )}
           <div className="header__text">
-            <div className="header__crumb" title={crumb}>
-              {crumb}
-            </div>
+            {crumb && (
+              <div className="header__crumb" title={crumb}>
+                {crumb}
+              </div>
+            )}
             <h1 className="header__title" title={title}>
               {title}
             </h1>
           </div>
         </div>
-        <SyncChip online={online} cloudConnected={false} />
       </header>
       {!online && <OfflineBanner />}
     </>

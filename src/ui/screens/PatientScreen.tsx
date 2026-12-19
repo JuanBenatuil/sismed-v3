@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { STATUS_LABEL } from '../../domain/consultation'
-import { ageOn, initials, insuranceLabel } from '../../domain/patient'
+import { ageOn, insuranceLabel } from '../../domain/patient'
 import { formatRun } from '../../domain/run'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
@@ -19,7 +19,7 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation, onOpenCon
   const [today] = useState(() => new Date())
   const patient = useLoad((s) => s.getPatient(id), id)
   const consultations = useLoad((s) => s.listConsultations(id), id)
-  if (!patient) return <ScreenHeader crumb="Pacientes" title="" onBack={onBack} />
+  if (!patient) return <ScreenHeader title="" onBack={onBack} />
 
   const hasDraft = consultations?.some((c) => c.status === 'borrador')
   const data: [string, string][] = [
@@ -33,10 +33,9 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation, onOpenCon
 
   return (
     <>
-      <ScreenHeader crumb="Pacientes" title={patient.name} onBack={onBack} />
+      <ScreenHeader title={patient.name} onBack={onBack} />
       <div className="content">
         <section className="card patient-card">
-          <span className="avatar avatar--lg">{initials(patient.name)}</span>
           <dl className="data-grid" style={{ margin: 0 }}>
             {data.map(([k, v]) => (
               <div key={k}>
@@ -72,7 +71,7 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation, onOpenCon
                   <span className="row__name truncate">{c.kind}</span>
                   <span className="muted small">{formatDate(c.date)}</span>
                 </span>
-                <span className={c.status === 'borrador' ? 'chip chip--warn' : 'chip'}>
+                <span className={c.status === 'borrador' ? 'status status--warn' : 'status'}>
                   {STATUS_LABEL[c.status]}
                 </span>
               </button>

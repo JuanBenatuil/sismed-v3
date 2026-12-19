@@ -31,7 +31,7 @@ export function ConsultaScreen({ consultationId, onBack }: { consultationId?: st
   if (!consultationId) {
     return (
       <>
-        <ScreenHeader crumb="SisMed" title="Consulta" />
+        <ScreenHeader title="Consulta" />
         <div className="content">
           <section className="card empty">
             <h2 className="card__title">No hay una consulta abierta</h2>
@@ -43,7 +43,7 @@ export function ConsultaScreen({ consultationId, onBack }: { consultationId?: st
       </>
     )
   }
-  if (!consultation) return <ScreenHeader crumb="Consulta" title="" onBack={onBack} />
+  if (!consultation) return <ScreenHeader title="" onBack={onBack} />
   return <ConsultaEditor key={consultation.id} initial={consultation} onBack={onBack} />
 }
 
@@ -77,7 +77,6 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
           <ol className="steps" aria-label="Pasos de la consulta">
             {STEPS.map((s) => (
               <li key={s.n} className="step" aria-current={s.n === step ? 'step' : undefined}>
-                <span className="step__num">{s.n}</span>
                 {s.label}
               </li>
             ))}
