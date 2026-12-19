@@ -1,0 +1,22 @@
+name: Función nueva o mejora
+description: Algo que la app debería hacer o hacer mejor
+labels: ["feature"]
+body:
+  - type: textarea
+    id: para-que
+    attributes:
+      label: Para qué
+      description: Qué necesita el médico y por qué (la situación real en la consulta).
+    validations:
+      required: true
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué debería pasar
+      description: Comportamiento esperado, criterios para darlo por terminado.
+    validations:
+      required: true
+  - type: textarea
+    id: notas
+    attributes:
+      label: Notas, ideas, enlaces

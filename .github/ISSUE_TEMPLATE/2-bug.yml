@@ -1,0 +1,21 @@
+name: Error
+description: Algo que no funciona como debería
+labels: ["bug"]
+body:
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Qué pasó y cómo reproducirlo
+      description: Pasos, qué esperabas y qué pasó. Sin datos reales de pacientes.
+    validations:
+      required: true
+  - type: input
+    id: equipo
+    attributes:
+      label: Equipo y navegador
+      placeholder: "Windows 11, Chrome 131, PC consulta"
+  - type: dropdown
+    id: conexion
+    attributes:
+      label: ¿Había internet?
+      options: ["Sí", "No", "No sé"]

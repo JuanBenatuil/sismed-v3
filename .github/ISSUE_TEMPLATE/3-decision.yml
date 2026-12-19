@@ -1,0 +1,17 @@
+name: Decisión pendiente
+description: Algo que hay que decidir antes de seguir
+labels: ["necesita-decisión"]
+body:
+  - type: textarea
+    id: pregunta
+    attributes:
+      label: Qué hay que decidir
+    validations:
+      required: true
+  - type: textarea
+    id: opciones
+    attributes:
+      label: Opciones y recomendación
+  - type: markdown
+    attributes:
+      value: "Cuando JuanDi decida: crear o actualizar el ADR en `docs/decisions/` y cerrar este issue enlazándolo."

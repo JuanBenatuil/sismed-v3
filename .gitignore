@@ -1,0 +1,19 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
+
+# Datos de pacientes: NUNCA al repo (ver AGENTS.md §5)
+datos/
+pacientes/
+exports/
+*.sqlite
+*.db

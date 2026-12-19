@@ -1,0 +1,105 @@
+# AGENTS.md — guía para cualquier IA (y humano) que trabaje en SisMed v3
+
+Este archivo es la puerta de entrada. Lo leen Claude, Gemini/Antigravity, Copilot, Codex o quien sea.
+`CLAUDE.md` solo lo importa. Si cambias una convención, cámbiala **aquí**.
+
+## 1. Qué es esto (30 segundos)
+
+SisMed es una app para que médicos otorrinos (hoy, dos) registren pacientes,
+capturen fotos del endoscopio/cámara, escriban el informe y lo envíen al paciente en PDF.
+v3 es una **PWA local-first**: funciona sin internet, guarda todo en el equipo y lo respalda en el
+Google Drive (u OneDrive) de la cuenta conectada. **No hay backend ni login propio.**
+
+- Visión completa: [`docs/VISION.md`](docs/VISION.md)
+- Decisiones de arquitectura (ADRs): [`docs/decisions/`](docs/decisions/README.md)
+- Historia y repos anteriores: [`docs/LEGADO.md`](docs/LEGADO.md)
+
+## 2. Dónde está el estado actual (fuente de verdad)
+
+**No hay ROADMAP.md.** El estado vive en GitHub y siempre está fresco:
+
+| Pregunta | Dónde mirar |
+|---|---|
+| ¿Qué etapas tiene el proyecto y cuánto falta? | Milestones: `gh api repos/JuanBenatuil/sismed-v3/milestones` |
+| ¿Qué hay pendiente / en qué se trabaja? | Issues abiertos: `gh api "repos/JuanBenatuil/sismed-v3/issues?state=open&per_page=100"` |
+| ¿Qué falta decidir? | Issues con etiqueta `necesita-decisión` |
+| ¿Por qué se hizo así? | `docs/decisions/` (ADRs) y la discusión del issue/PR |
+| ¿Cómo se diseñó una feature? | `docs/superpowers/specs/` y `docs/superpowers/plans/` |
+
+**Antes de empezar cualquier tarea:** lee este archivo, `docs/VISION.md`, los ADRs que toquen el
+tema y el issue de la tarea (con sus comentarios). Si no existe issue, créalo primero.
+
+## 3. Flujo de trabajo
+
+**Cambio chico** (bug, texto, ajuste en 1–2 archivos):
+issue → rama `tipo/numero-descripcion` (ej. `fix/12-run-invalido`) → commits → PR que diga `Closes #12`.
+
+**Feature o cambio que toca 3+ archivos:**
+1. Brainstorming (skill `superpowers:brainstorming` si la tienes) → spec en `docs/superpowers/specs/AAAA-MM-DD-tema.md`.
+2. Plan de implementación → `docs/superpowers/plans/AAAA-MM-DD-tema.md`.
+3. Implementar con tests (TDD cuando se pueda).
+4. Revisar contra la spec → PR que enlace issue, spec y plan.
+
+**Una decisión de arquitectura** (librería, formato de datos, proveedor, estructura): ADR nuevo en
+`docs/decisions/` usando la plantilla. Si la decisión no la ha tomado JuanDi, el ADR queda `Propuesta`
+y el issue lleva `necesita-decisión`. Nunca la des por tomada.
+
+No usamos Spec Kit ni BMAD (demasiado pesados). OpenSpec puede evaluarse para la unificación con CaptureMed.
+
+## 4. Mantener todo sincronizado (obligatorio al cerrar cada tarea)
+
+Ningún hilo de trabajo se pierde si cada tarea deja su rastro. Antes de dar algo por terminado:
+
+- [ ] El issue tiene un comentario con qué se hizo, qué quedó pendiente y enlaces (PR, spec).
+- [ ] Lo pendiente que apareció está en **issues nuevos** (no en un TODO perdido ni en el chat).
+- [ ] Si se tomó una decisión → ADR creado o actualizado.
+- [ ] Si cambió la visión o el alcance → `docs/VISION.md` actualizado.
+- [ ] Si cambió una convención, comando o estructura → este `AGENTS.md` actualizado.
+- [ ] El issue está en el milestone correcto y con etiquetas correctas.
+
+El template de PR repite esta lista. Si trabajas fuera de un PR (ej. investigación), deja igual el comentario en el issue.
+
+## 5. Reglas que no tienen excepción
+
+1. **Datos de pacientes jamás van al repo**: ni fotos, ni PDFs, ni RUNs reales, ni exports. Usa datos ficticios en tests y fixtures (RUNs de prueba válidos generados).
+2. **Nada de secretos en el repo** (client IDs públicos de OAuth sí pueden ir; client secrets y tokens no).
+3. **Offline nunca bloquea**: ninguna pantalla puede depender de tener red. Si algo requiere nube, se encola y se avisa.
+4. **La app nunca pierde datos**: escribir primero en local, después sincronizar. Nada de borrar local sin confirmar copia en la nube.
+5. **No hay backend propio.** Si una solución lo necesita, se discute en un issue `necesita-decisión` antes.
+6. **IA dentro de la app es post-MVP** (milestone "IA (post-MVP)"). No adelantarla.
+7. Tests verdes antes de abrir PR (cuando exista el proyecto: `npm test`).
+
+## 6. Arquitectura en una mirada (ver ADRs)
+
+- PWA: Vite + TypeScript + React (ADR 0001).
+- Hexagonal: el dominio no conoce Drive ni IndexedDB. Habla con puertos (`StoragePort`, `MailPort`, …) que tienen adaptadores (`LocalAdapter` IndexedDB/Dexie, `GoogleDriveAdapter`, `OneDriveAdapter`) (ADR 0003).
+- Identidad = cuenta Google o Microsoft conectada; perfiles de médico sin PIN, guardados en la nube (ADR 0002).
+- Offline-first con cola de sincronización (ADR 0004).
+- PDF se genera en el cliente; correo sale por la cuenta del médico (ADR 0005).
+
+Estructura de carpetas prevista (se ajusta al crear el proyecto, y se actualiza aquí):
+
+```
+src/
+  domain/        entidades y reglas (Paciente, Consulta, Informe, Perfil) — sin dependencias externas
+  application/   casos de uso (crearConsulta, generarInforme, sincronizar…)
+  ports/         interfaces (StoragePort, MailPort, CameraPort…)
+  adapters/      implementaciones (local/, google-drive/, onedrive/, camera/)
+  ui/            componentes y pantallas React
+```
+
+## 7. Comandos
+
+Aún no hay código (ver issue de scaffold). Cuando exista, documentar aquí: instalar, dev, test, lint, build.
+
+## 8. Idioma y estilo
+
+- Issues, docs, commits y UI en **español**. Código (nombres de variables, funciones) en inglés o español, pero consistente por módulo; preferir inglés para código.
+- Commits cortos en imperativo: `Agrega validación de RUN (#7)`.
+- Cambios mínimos que resuelvan el issue; nada de sobreingeniería.
+
+## 9. Quiénes
+
+- **JuanDi** (`JuanBenatuil`) y su hermano **Roberto** (`rbenatuilv`) mantienen el proyecto con ayuda de IA.
+- Usuarios: médicos otorrinos que usan Windows (Mac deseable), 15–20 pacientes al día.
+- Las decisiones de producto las toma JuanDi.
