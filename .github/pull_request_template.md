@@ -19,4 +19,5 @@ Spec / plan (si aplica):
 - [ ] Decisión tomada → ADR en `docs/decisions/`
 - [ ] Cambió visión/alcance → `docs/VISION.md`
 - [ ] Cambió convención/comando/estructura → `AGENTS.md`
+- [ ] Tocó UI → cumple `docs/DISENO.md` §5 (y la guía se actualizó si cambió el look)
 - [ ] Sin datos de pacientes ni secretos en el diff

@@ -14,3 +14,4 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | [0006](0006-video-desde-celular.md) | Video desde el celular vía QR | Propuesta |
 | [0007](0007-flujo-de-trabajo-agentico.md) | Flujo de trabajo: Issues + Milestones, ADRs y specs | Aceptada |
 | [0008](0008-ia-post-mvp.md) | IA dentro de la app solo después del MVP | Aceptada |
+| [0009](0009-diseno-visual-navy.md) | Diseño visual "Navy" y guía `docs/DISENO.md` | Aceptada |

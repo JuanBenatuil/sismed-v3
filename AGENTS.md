@@ -11,6 +11,7 @@ v3 es una **PWA local-first**: funciona sin internet, guarda todo en el equipo y
 Google Drive (u OneDrive) de la cuenta conectada. **No hay backend ni login propio.**
 
 - Visión completa: [`docs/VISION.md`](docs/VISION.md)
+- Guía de diseño (cómo se ve la app): [`docs/DISENO.md`](docs/DISENO.md)
 - Decisiones de arquitectura (ADRs): [`docs/decisions/`](docs/decisions/README.md)
 - Historia y repos anteriores: [`docs/LEGADO.md`](docs/LEGADO.md)
 
@@ -55,6 +56,7 @@ Ningún hilo de trabajo se pierde si cada tarea deja su rastro. Antes de dar alg
 - [ ] Si se tomó una decisión → ADR creado o actualizado.
 - [ ] Si cambió la visión o el alcance → `docs/VISION.md` actualizado.
 - [ ] Si cambió una convención, comando o estructura → este `AGENTS.md` actualizado.
+- [ ] Si tocó la interfaz → cumple el checklist de [`docs/DISENO.md`](docs/DISENO.md) §5, y si cambió el look, la guía quedó actualizada.
 - [ ] El issue está en el milestone correcto y con etiquetas correctas.
 
 El template de PR repite esta lista. Si trabajas fuera de un PR (ej. investigación), deja igual el comentario en el issue.
@@ -76,6 +78,7 @@ El template de PR repite esta lista. Si trabajas fuera de un PR (ej. investigaci
 - Identidad = cuenta Google o Microsoft conectada; perfiles de médico sin PIN, guardados en la nube (ADR 0002).
 - Offline-first con cola de sincronización (ADR 0004).
 - PDF se genera en el cliente; correo sale por la cuenta del médico (ADR 0005).
+- Diseño visual "Navy" (ADR 0009): **toda UI sigue [`docs/DISENO.md`](docs/DISENO.md)** (tokens, layout, componentes y checklist de limpieza).
 
 Estructura de carpetas prevista (se ajusta al crear el proyecto, y se actualiza aquí):
 
