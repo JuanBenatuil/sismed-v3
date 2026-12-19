@@ -11,6 +11,7 @@ import { CONSULTATION_LIMITS, reportPhotos, type Consultation, type Photo } from
 import { formatRun } from '../../domain/run'
 import { CameraPanel } from '../components/CameraPanel'
 import { Icon } from '../components/Icon'
+import { PdfStep } from '../components/PdfStep'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { formatDate } from '../format'
 import { useLoad, useStorage } from '../storage'
@@ -231,14 +232,13 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
           </div>
         )}
 
-        {step === 3 && (
-          <section className="card empty">
-            <h2 className="card__title">El PDF y el envío llegan en el próximo bloque</h2>
-            <p className="muted" style={{ margin: 0 }}>
-              El informe y las fotos ya quedan guardados en este equipo. Aquí se verá el PDF con el membrete y
-              se enviará por correo al paciente.
-            </p>
-          </section>
+        {step === 3 && patient && (
+          <PdfStep
+            patient={patient}
+            consultation={{ ...initial, report: report.text }}
+            photos={inReport}
+            onBack={() => setStep(2)}
+          />
         )}
       </div>
     </>

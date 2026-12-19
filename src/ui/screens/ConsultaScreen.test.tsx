@@ -70,6 +70,19 @@ describe('Consulta', () => {
     )
   })
 
+  it('genera el PDF con vista previa y descarga', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    await user.click(screen.getByRole('button', { name: 'Continuar al informe' }))
+    await user.click(screen.getByRole('button', { name: 'Continuar a PDF y envío' }))
+    expect(await screen.findByTitle('Vista previa del PDF')).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Descargar PDF' })
+    expect(link.getAttribute('download')).toMatch(/^Informe .*Paciente De Prueba .*\.pdf$/)
+    expect(screen.getByText('El PDF va sin membrete. Complétalo en Ajustes.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Volver al informe' }))
+    expect(screen.getByLabelText('Texto del informe')).toBeInTheDocument()
+  })
+
   it('al volver a la ficha la consulta aparece en curso y se puede retomar', async () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)

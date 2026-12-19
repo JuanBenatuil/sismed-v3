@@ -928,3 +928,19 @@ textarea {
   position: absolute;
   inset: 0;
 }
+/* Paso 3: vista previa del PDF, ocupa todo el alto disponible */
+.pdf-preview {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+}
+.pdf-preview__frame {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+}
+a.btn {
+  justify-content: center;
+  text-decoration: none;
+}
