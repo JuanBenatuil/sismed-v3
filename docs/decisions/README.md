@@ -15,3 +15,4 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | [0007](0007-flujo-de-trabajo-agentico.md) | Flujo de trabajo: Issues + Milestones, ADRs y specs | Aceptada |
 | [0008](0008-ia-post-mvp.md) | IA dentro de la app solo después del MVP | Aceptada |
 | [0009](0009-diseno-visual-navy.md) | Diseño visual "Navy" y guía `docs/DISENO.md` | Aceptada |
+| [0010](0010-pdf-con-pdf-lib.md) | PDF del informe con pdf-lib | Aceptada |
