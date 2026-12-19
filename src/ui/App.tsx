@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { openOrStartConsultation } from '../application/consultations'
 import type { StoragePort } from '../ports/StoragePort'
+import { BackupStatus } from './components/BackupStatus'
 import { Icon, type IconName } from './components/Icon'
 import { AjustesScreen } from './screens/AjustesScreen'
 import { ConsultaScreen } from './screens/ConsultaScreen'
@@ -76,6 +77,7 @@ function Shell() {
             </button>
           ))}
         </div>
+        <BackupStatus cloudConnected={false} onConnect={() => setView({ s: 'ajustes' })} />
       </nav>
 
       <main className="main">

@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { searchPatients } from '../../application/patients'
-import { initials } from '../../domain/patient'
+import { ageOn, insuranceLabel } from '../../domain/patient'
+import { formatRun } from '../../domain/run'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
-import { formatDate, patientSummary } from '../format'
+import { formatDate } from '../format'
 import { useLoad } from '../storage'
 
 export function PacientesScreen({
@@ -14,12 +15,13 @@ export function PacientesScreen({
   onNew: (query: string) => void
 }) {
   const [query, setQuery] = useState('')
+  const [today] = useState(() => new Date())
   const patients = useLoad((s) => searchPatients(s, query), query)
   const total = useLoad((s) => s.listPatients().then((l) => l.length), '')
 
   return (
     <>
-      <ScreenHeader crumb="SisMed" title="Pacientes" />
+      <ScreenHeader title="Pacientes" />
       <div className="content">
         <div className="toolbar">
           <label className="search">
@@ -55,18 +57,24 @@ export function PacientesScreen({
                   {patients.length} {patients.length === 1 ? 'paciente' : 'pacientes'}
                 </span>
               </div>
+              {patients.length > 0 && (
+                <div className="ptable__row ptable__cols" aria-hidden="true">
+                  <span>Nombre</span>
+                  <span>RUN</span>
+                  <span>Edad</span>
+                  <span>Previsión</span>
+                  <span>Actualizado</span>
+                </div>
+              )}
               {patients.map((p) => (
-                <button key={p.id} type="button" className="row" onClick={() => onOpen(p.id)}>
-                  <span className="avatar">{initials(p.name)}</span>
-                  <span className="row__main">
-                    <span className="row__name" title={p.name}>
-                      {p.name}
-                    </span>
-                    <span className="row__sub muted" style={{ fontSize: 'var(--fs-sm)' }}>
-                      {patientSummary(p)}
-                    </span>
+                <button key={p.id} type="button" className="ptable__row" onClick={() => onOpen(p.id)}>
+                  <span className="ptable__name truncate" title={p.name}>
+                    {p.name}
                   </span>
-                  <span className="row__meta">Actualizado {formatDate(p.updatedAt)}</span>
+                  <span className="num">{formatRun(p.runBody)}</span>
+                  <span className="num">{p.birthDate ? `${ageOn(p.birthDate, today)} años` : '—'}</span>
+                  <span className="truncate">{insuranceLabel(p) ?? '—'}</span>
+                  <span className="num muted">{formatDate(p.updatedAt)}</span>
                 </button>
               ))}
               {patients.length === 0 && (

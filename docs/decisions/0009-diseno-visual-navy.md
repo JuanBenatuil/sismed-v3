@@ -25,7 +25,7 @@ componentes y reglas de limpieza.
 En corto:
 1. Menú lateral azul marino `#12436B` con el logo; contenido sobre fondo gris azulado claro `#EEF2F6` en tarjetas blancas.
 2. Un solo color de acción: teal `#0B7C86`. Un solo botón primario por zona.
-3. Tipografía Inter, pocos tamaños, sin sombras salvo en elementos flotantes.
+3. Tipografía Inter, pocos tamaños, sin sombras salvo en elementos flotantes. (Actualizado 2026-12-19: Atkinson Hyperlegible Next y sin "tics de IA", ver `docs/DISENO.md` §8.)
 4. El estado del respaldo (Drive / sin conexión) siempre visible en la cabecera; el modo offline se avisa con un banner, nunca bloquea.
 5. Los colores, radios y tamaños salen de tokens (variables CSS), nunca de valores sueltos en un componente.
 
