@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Consultation } from '../../domain/consultation'
+import type { Consultation, Photo } from '../../domain/consultation'
 import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
 
@@ -8,6 +8,8 @@ export class DexieStorage implements StoragePort {
   private db: Dexie & {
     patients: EntityTable<Patient, 'id'>
     consultations: EntityTable<Consultation, 'id'>
+    photos: EntityTable<Photo, 'id'>
+    photoImages: EntityTable<{ id: string; image: Blob }, 'id'>
   }
 
   constructor(name = 'sismed') {
@@ -16,6 +18,11 @@ export class DexieStorage implements StoragePort {
     this.db.version(1).stores({
       patients: 'id, &runBody, updatedAt',
       consultations: 'id, patientId, date',
+    })
+    // v2: fotos de la consulta (#11). La imagen va en otra tabla para listar sin cargar los JPEG.
+    this.db.version(2).stores({
+      photos: 'id, consultationId',
+      photoImages: 'id',
     })
   }
 
@@ -40,6 +47,26 @@ export class DexieStorage implements StoragePort {
   async listConsultations(patientId: string) {
     const list = await this.db.consultations.where('patientId').equals(patientId).toArray()
     return list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+  }
+
+  async addPhoto(photo: Photo, image: Blob) {
+    await this.db.transaction('rw', this.db.photos, this.db.photoImages, async () => {
+      await this.db.photoImages.put({ id: photo.id, image })
+      await this.db.photos.put(photo)
+    })
+  }
+  async updatePhoto(photo: Photo) {
+    await this.db.transaction('rw', this.db.photos, async () => {
+      if (!(await this.db.photos.get(photo.id))) throw new Error('La foto no existe')
+      await this.db.photos.put(photo)
+    })
+  }
+  async listPhotos(consultationId: string) {
+    const list = await this.db.photos.where('consultationId').equals(consultationId).toArray()
+    return list.sort((a, b) => a.takenAt.localeCompare(b.takenAt))
+  }
+  async getPhotoImage(photoId: string) {
+    return (await this.db.photoImages.get(photoId))?.image
   }
 
   close() {

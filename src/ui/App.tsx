@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { openOrStartConsultation } from '../application/consultations'
 import type { StoragePort } from '../ports/StoragePort'
 import { Icon, type IconName } from './components/Icon'
 import { AjustesScreen } from './screens/AjustesScreen'
@@ -6,7 +7,7 @@ import { ConsultaScreen } from './screens/ConsultaScreen'
 import { PacientesScreen } from './screens/PacientesScreen'
 import { PatientFormScreen } from './screens/PatientFormScreen'
 import { PatientScreen } from './screens/PatientScreen'
-import { StorageContext, useLoad } from './storage'
+import { StorageContext, useLoad, useStorage } from './storage'
 
 type Section = 'pacientes' | 'consulta' | 'ajustes'
 
@@ -15,7 +16,7 @@ type View =
   | { s: 'nuevo'; run: string }
   | { s: 'paciente'; id: string }
   | { s: 'editar'; id: string }
-  | { s: 'consulta'; patientId?: string }
+  | { s: 'consulta'; id?: string; patientId?: string }
   | { s: 'ajustes' }
 
 const sections: { id: Section; label: string; icon: IconName }[] = [
@@ -42,7 +43,14 @@ export function App({ store }: { store: StoragePort }) {
 }
 
 function Shell() {
+  const store = useStorage()
   const [view, setView] = useState<View>({ s: 'pacientes' })
+  // "Consulta" en el menú vuelve a la última consulta abierta.
+  const [lastConsultation, setLastConsultation] = useState<{ id: string; patientId: string }>()
+  const openConsultation = (id: string, patientId: string) => {
+    setLastConsultation({ id, patientId })
+    setView({ s: 'consulta', id, patientId })
+  }
   const section = sectionOf(view)
 
   return (
@@ -59,7 +67,9 @@ function Shell() {
               type="button"
               className="nav-item"
               aria-current={s.id === section ? 'page' : undefined}
-              onClick={() => setView({ s: s.id } as View)}
+              onClick={() =>
+                setView(s.id === 'consulta' ? { s: 'consulta', ...lastConsultation } : ({ s: s.id } as View))
+              }
             >
               <Icon name={s.icon} />
               {s.label}
@@ -89,12 +99,16 @@ function Shell() {
             id={view.id}
             onBack={() => setView({ s: 'pacientes' })}
             onEdit={() => setView({ s: 'editar', id: view.id })}
-            onNewConsultation={() => setView({ s: 'consulta', patientId: view.id })}
+            onNewConsultation={async () => {
+              const c = await openOrStartConsultation(store, view.id)
+              openConsultation(c.id, view.id)
+            }}
+            onOpenConsultation={(cid) => openConsultation(cid, view.id)}
           />
         )}
         {view.s === 'consulta' && (
           <ConsultaScreen
-            patientId={view.patientId}
+            consultationId={view.id}
             onBack={view.patientId ? () => setView({ s: 'paciente', id: view.patientId! }) : undefined}
           />
         )}

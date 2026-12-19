@@ -1,0 +1,97 @@
+import { CONSULTATION_LIMITS, type Consultation, type Photo } from '../domain/consultation'
+import { DEFAULT_REPORT_TEMPLATE } from '../domain/reportTemplate'
+import type { StoragePort } from '../ports/StoragePort'
+
+const DEFAULT_KIND = 'Nasofibroscopía'
+
+function localDate(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/**
+ * Abre la consulta en curso del paciente o crea una nueva.
+ * Así, apretar "Nueva consulta" dos veces no deja borradores duplicados.
+ */
+export async function openOrStartConsultation(
+  store: StoragePort,
+  patientId: string,
+  now = new Date(),
+): Promise<Consultation> {
+  const draft = (await store.listConsultations(patientId)).find((c) => c.status === 'borrador')
+  if (draft) return draft
+  const iso = now.toISOString()
+  const c: Consultation = {
+    id: crypto.randomUUID(),
+    patientId,
+    date: localDate(now),
+    kind: DEFAULT_KIND,
+    status: 'borrador',
+    report: DEFAULT_REPORT_TEMPLATE,
+    createdAt: iso,
+    updatedAt: iso,
+  }
+  await store.saveConsultation(c)
+  return c
+}
+
+export type AddPhotoResult = { ok: true; photo: Photo } | { ok: false; error: string }
+
+/** Guarda una foto capturada (local primero). Entra seleccionada, al final del informe. */
+export async function addPhoto(
+  store: StoragePort,
+  consultationId: string,
+  image: Blob,
+  now = new Date(),
+): Promise<AddPhotoResult> {
+  if (!image.type.startsWith('image/')) return { ok: false, error: 'El archivo no es una imagen.' }
+  const photos = await store.listPhotos(consultationId)
+  if (photos.length >= CONSULTATION_LIMITS.photosPerConsultation) {
+    return {
+      ok: false,
+      error: `Máximo ${CONSULTATION_LIMITS.photosPerConsultation} fotos por consulta.`,
+    }
+  }
+  const last = photos.at(-1)?.takenAt
+  // Dos capturas en el mismo milisegundo deben conservar su orden.
+  const takenAt =
+    last && last >= now.toISOString() ? new Date(Date.parse(last) + 1).toISOString() : now.toISOString()
+  const photo: Photo = {
+    id: crypto.randomUUID(),
+    consultationId,
+    takenAt,
+    selected: true,
+    order: Math.max(0, ...photos.map((p) => p.order)) + 1,
+  }
+  await store.addPhoto(photo, image)
+  return { ok: true, photo }
+}
+
+/** Incluye o quita una foto del informe. Al volver a incluirla, queda al final. */
+export async function togglePhoto(store: StoragePort, photo: Photo, all: Photo[]) {
+  const selected = !photo.selected
+  const order = selected ? Math.max(0, ...all.map((p) => p.order)) + 1 : photo.order
+  await store.updatePhoto({ ...photo, selected, order })
+}
+
+/** Mueve una foto del informe una posición antes (-1) o después (+1). */
+export async function movePhoto(store: StoragePort, photo: Photo, inReport: Photo[], dir: -1 | 1) {
+  const i = inReport.findIndex((p) => p.id === photo.id)
+  const other = inReport[i + dir]
+  if (i < 0 || !other) return
+  await store.updatePhoto({ ...photo, order: other.order })
+  await store.updatePhoto({ ...other, order: photo.order })
+}
+
+export async function labelPhoto(store: StoragePort, photo: Photo, label: string) {
+  const clean = label.trim().slice(0, CONSULTATION_LIMITS.photoLabel)
+  const { label: _old, ...rest } = photo
+  await store.updatePhoto(clean ? { ...rest, label: clean } : rest)
+}
+
+/** Guarda el texto del informe (autoguardado). Corta en el largo máximo. */
+export async function saveReport(store: StoragePort, c: Consultation, report: string, now = new Date()) {
+  const next = { ...c, report: report.slice(0, CONSULTATION_LIMITS.report), updatedAt: now.toISOString() }
+  await store.saveConsultation(next)
+  return next
+}
