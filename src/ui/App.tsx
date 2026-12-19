@@ -1,13 +1,22 @@
 import { useState } from 'react'
+import type { StoragePort } from '../ports/StoragePort'
 import { Icon, type IconName } from './components/Icon'
-import { OfflineBanner } from './components/OfflineBanner'
-import { SyncChip } from './components/SyncChip'
 import { AjustesScreen } from './screens/AjustesScreen'
 import { ConsultaScreen } from './screens/ConsultaScreen'
 import { PacientesScreen } from './screens/PacientesScreen'
-import { useOnline } from './useOnline'
+import { PatientFormScreen } from './screens/PatientFormScreen'
+import { PatientScreen } from './screens/PatientScreen'
+import { StorageContext, useLoad } from './storage'
 
 type Section = 'pacientes' | 'consulta' | 'ajustes'
+
+type View =
+  | { s: 'pacientes' }
+  | { s: 'nuevo'; run: string }
+  | { s: 'paciente'; id: string }
+  | { s: 'editar'; id: string }
+  | { s: 'consulta'; patientId?: string }
+  | { s: 'ajustes' }
 
 const sections: { id: Section; label: string; icon: IconName }[] = [
   { id: 'pacientes', label: 'Pacientes', icon: 'users' },
@@ -15,10 +24,26 @@ const sections: { id: Section; label: string; icon: IconName }[] = [
   { id: 'ajustes', label: 'Ajustes', icon: 'settings' },
 ]
 
-export function App() {
-  const [section, setSection] = useState<Section>('pacientes')
-  const online = useOnline()
-  const current = sections.find((s) => s.id === section)!
+function sectionOf(v: View): Section {
+  return v.s === 'consulta' ? 'consulta' : v.s === 'ajustes' ? 'ajustes' : 'pacientes'
+}
+
+/** Si lo buscado parece un RUN, se usa para prellenar el formulario de paciente nuevo. */
+function runFromQuery(q: string) {
+  return /^[\d.\s-]+[kK]?$/.test(q.trim()) ? q.trim() : ''
+}
+
+export function App({ store }: { store: StoragePort }) {
+  return (
+    <StorageContext.Provider value={store}>
+      <Shell />
+    </StorageContext.Provider>
+  )
+}
+
+function Shell() {
+  const [view, setView] = useState<View>({ s: 'pacientes' })
+  const section = sectionOf(view)
 
   return (
     <div className="app">
@@ -34,7 +59,7 @@ export function App() {
               type="button"
               className="nav-item"
               aria-current={s.id === section ? 'page' : undefined}
-              onClick={() => setSection(s.id)}
+              onClick={() => setView({ s: s.id } as View)}
             >
               <Icon name={s.icon} />
               {s.label}
@@ -44,20 +69,50 @@ export function App() {
       </nav>
 
       <main className="main">
-        <header className="header">
-          <div>
-            <div className="header__crumb">SisMed</div>
-            <h1 className="header__title">{current.label}</h1>
-          </div>
-          <SyncChip online={online} cloudConnected={false} />
-        </header>
-        {!online && <OfflineBanner />}
-        <div className="content">
-          {section === 'pacientes' && <PacientesScreen />}
-          {section === 'consulta' && <ConsultaScreen />}
-          {section === 'ajustes' && <AjustesScreen />}
-        </div>
+        {view.s === 'pacientes' && (
+          <PacientesScreen
+            onOpen={(id) => setView({ s: 'paciente', id })}
+            onNew={(q) => setView({ s: 'nuevo', run: runFromQuery(q) })}
+          />
+        )}
+        {view.s === 'nuevo' && (
+          <PatientFormScreen
+            initialRun={view.run}
+            onSaved={(id) => setView({ s: 'paciente', id })}
+            onOpenExisting={(id) => setView({ s: 'paciente', id })}
+            onCancel={() => setView({ s: 'pacientes' })}
+          />
+        )}
+        {view.s === 'editar' && <EditPatient id={view.id} go={setView} />}
+        {view.s === 'paciente' && (
+          <PatientScreen
+            id={view.id}
+            onBack={() => setView({ s: 'pacientes' })}
+            onEdit={() => setView({ s: 'editar', id: view.id })}
+            onNewConsultation={() => setView({ s: 'consulta', patientId: view.id })}
+          />
+        )}
+        {view.s === 'consulta' && (
+          <ConsultaScreen
+            patientId={view.patientId}
+            onBack={view.patientId ? () => setView({ s: 'paciente', id: view.patientId! }) : undefined}
+          />
+        )}
+        {view.s === 'ajustes' && <AjustesScreen />}
       </main>
     </div>
+  )
+}
+
+function EditPatient({ id, go }: { id: string; go: (v: View) => void }) {
+  const patient = useLoad((s) => s.getPatient(id), id)
+  if (!patient) return null
+  return (
+    <PatientFormScreen
+      patient={patient}
+      onSaved={() => go({ s: 'paciente', id })}
+      onOpenExisting={(other) => go({ s: 'paciente', id: other })}
+      onCancel={() => go({ s: 'paciente', id })}
+    />
   )
 }

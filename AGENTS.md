@@ -87,7 +87,8 @@ src/
   domain/        entidades y reglas (Paciente, Consulta, Informe, Perfil, RUN) — sin dependencias externas
   application/   casos de uso (crearConsulta, generarInforme, sincronizar…)
   ports/         interfaces (StoragePort, MailPort, CameraPort…)
-  adapters/      implementaciones (local/, google-drive/, onedrive/, camera/)
+  adapters/      implementaciones (local/ Dexie, memory/ para tests, google-drive/, onedrive/, camera/)
+                 todo adaptador de StoragePort pasa src/test/storageContract.ts
   ui/            componentes, pantallas React y theme/ (tokens.css = tokens de docs/DISENO.md)
   test/          setup de Vitest, helpers y fixtures/ (solo datos ficticios; `fakeRuns()` genera RUNs válidos)
 public/          íconos y recursos de la app (única carpeta con imágenes permitida fuera de fixtures)
