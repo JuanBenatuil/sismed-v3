@@ -13,12 +13,18 @@ Los médicos comparten una misma cuenta profesional de Google Workspace. Un logi
 - Dentro de la cuenta hay **perfiles tipo Netflix**, uno por médico, **sin PIN**: todos ven todo; el
   perfil solo ordena carpetas, plantillas y membrete.
 - Los perfiles se guardan en la nube (`perfiles.json` en el Drive de la app) para verlos igual en varios PCs.
-- Renovación del acceso silenciosa con Google Identity Services usando la sesión del navegador; a veces
-  puede pedir un clic en "Reconectar". Offline siempre funciona igual.
+- Renovación del acceso con Google Identity Services usando la sesión del navegador, **al inicio de cada acción
+  del médico** (Guardar, Subir, Sincronizar): `requestAccessToken({ prompt: '', login_hint })` abre una ventanita
+  que se cierra sola en ~1 s. No hay renovación en segundo plano (el navegador bloquea el popup sin clic): si el
+  token venció, la cola espera al próximo clic. Offline siempre funciona igual.
 
 ## Consecuencias
 - Cero backend. La seguridad descansa en la cuenta Google del médico y en el PC.
-- Sin refresh tokens de larga vida (necesitarían backend); validar experiencia real en la PoC de Drive.
+- Sin refresh tokens de larga vida (necesitarían backend). Validado en la PoC (#4, `poc/drive/HALLAZGOS.md`):
+  token de 1 h; renovar dentro de un clic tarda 0,9–1,1 s sin pedir nada; sin clic falla (`popup_failed_to_open`).
+- La UI debe pedir el token **antes de cualquier `await`** en el manejador del clic.
+- Producción: crear el cliente OAuth en el Workspace de los médicos como app **Interna** (sin usuarios de prueba ni
+  verificación, y permite `gmail.send`). Con una cuenta Gmail personal la app queda Externa en modo Prueba.
 - Sin cuenta conectada la app funciona en local con aviso "sin copia en la nube".
 
 ## Alternativas descartadas

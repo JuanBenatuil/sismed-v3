@@ -20,7 +20,7 @@ Qué prueba:
 2. Activar **Google Drive API**.
 3. Pantalla de consentimiento → tipo **Interno** (solo cuentas del Workspace, sin revisión de Google).
 4. Credenciales → ID de cliente OAuth tipo **Aplicación web** con orígenes autorizados
-   `http://localhost:5173` y `https://juanbenatuil.github.io`.
+   `http://localhost:5173` (y `http://localhost:5174`).
 5. Pegar el Client ID en la pantalla de la PoC (o en `.env.local`, ver `.env.example`). El client **secret** no se usa ni se sube.
 
 ## Correr
@@ -28,11 +28,11 @@ Qué prueba:
 ```bash
 cd poc/drive
 npm install
-npm run dev      # http://localhost:5173
+npm run dev      # http://localhost:5173 (en el PC de JuanDi: npm run dev -- --port 5174 --strictPort)
 npm test
 ```
 
-Publicada (al mergear a `main`): https://juanbenatuil.github.io/sismed-v3/
+Resultados: ver [`HALLAZGOS.md`](HALLAZGOS.md).
 
 ## Guion de prueba
 
