@@ -68,6 +68,10 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
   )
 
   const inReport = reportPhotos(photos)
+  const goTo = (n: Step) => {
+    report.flush()
+    setStep(n)
+  }
   const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
 
   return (
@@ -77,8 +81,15 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
         <div className="steps-bar">
           <ol className="steps" aria-label="Pasos de la consulta">
             {STEPS.map((s) => (
-              <li key={s.n} className="step" aria-current={s.n === step ? 'step' : undefined}>
-                {s.label}
+              <li key={s.n} className="step">
+                <button
+                  type="button"
+                  className="step__btn"
+                  aria-current={s.n === step ? 'step' : undefined}
+                  onClick={() => goTo(s.n)}
+                >
+                  {s.label}
+                </button>
               </li>
             ))}
           </ol>
@@ -218,14 +229,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                   Cambiar fotos
                 </button>
               </section>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  report.flush()
-                  setStep(3)
-                }}
-              >
+              <button type="button" className="btn" onClick={() => goTo(3)}>
                 Continuar a PDF y envío
               </button>
             </aside>
