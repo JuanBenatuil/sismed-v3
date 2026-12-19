@@ -69,7 +69,7 @@ El template de PR repite esta lista. Si trabajas fuera de un PR (ej. investigaci
 4. **La app nunca pierde datos**: escribir primero en local, después sincronizar. Nada de borrar local sin confirmar copia en la nube.
 5. **No hay backend propio.** Si una solución lo necesita, se discute en un issue `necesita-decisión` antes.
 6. **IA dentro de la app es post-MVP** (milestone "IA (post-MVP)"). No adelantarla.
-7. Tests verdes antes de abrir PR (cuando exista el proyecto: `npm test`).
+7. Tests verdes antes de abrir PR (`npm test`, y `npm run lint`).
 
 ## 6. Arquitectura en una mirada (ver ADRs)
 
@@ -80,20 +80,36 @@ El template de PR repite esta lista. Si trabajas fuera de un PR (ej. investigaci
 - PDF se genera en el cliente; correo sale por la cuenta del médico (ADR 0005).
 - Diseño visual "Navy" (ADR 0009): **toda UI sigue [`docs/DISENO.md`](docs/DISENO.md)** (tokens, layout, componentes y checklist de limpieza).
 
-Estructura de carpetas prevista (se ajusta al crear el proyecto, y se actualiza aquí):
+Estructura de carpetas (la app vive en la raíz del repo):
 
 ```
 src/
-  domain/        entidades y reglas (Paciente, Consulta, Informe, Perfil) — sin dependencias externas
+  domain/        entidades y reglas (Paciente, Consulta, Informe, Perfil, RUN) — sin dependencias externas
   application/   casos de uso (crearConsulta, generarInforme, sincronizar…)
   ports/         interfaces (StoragePort, MailPort, CameraPort…)
   adapters/      implementaciones (local/, google-drive/, onedrive/, camera/)
-  ui/            componentes y pantallas React
+  ui/            componentes, pantallas React y theme/ (tokens.css = tokens de docs/DISENO.md)
+  test/          setup de Vitest, helpers y fixtures/ (solo datos ficticios; `fakeRuns()` genera RUNs válidos)
+public/          íconos y recursos de la app (única carpeta con imágenes permitida fuera de fixtures)
+scripts/         guardia-datos.sh y utilidades
 ```
 
 ## 7. Comandos
 
-Aún no hay código (ver issue de scaffold). Cuando exista, documentar aquí: instalar, dev, test, lint, build.
+Node 22+. Desde la raíz:
+
+| Comando | Qué hace |
+|---|---|
+| `npm install` | Instala dependencias |
+| `npm run dev` | App en desarrollo en http://localhost:5174 (5173 lo usa la v2) |
+| `npm test` | Tests (Vitest + Testing Library) |
+| `npm run lint` | oxlint + Prettier (chequeo) |
+| `npm run format` | Formatea con Prettier |
+| `npm run build` | Typecheck + build de producción con service worker (PWA) en `dist/` |
+| `npm run preview` | Sirve `dist/` en http://localhost:5174 |
+| `npm run guardia` | Falla si hay imágenes/PDF/bases de datos fuera de `public/` o `src/test/fixtures/` |
+
+CI (`.github/workflows/ci.yml`) corre lint, tests, build, la guardia de datos y gitleaks en cada PR.
 
 ## 8. Idioma y estilo
 

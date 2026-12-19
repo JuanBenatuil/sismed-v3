@@ -8,7 +8,7 @@ mucho blanco, un solo color de acción, poca información por pantalla y siempre
 
 ## 1. Tokens
 
-Se definen una vez como variables CSS (`src/ui/theme/tokens.css` o equivalente) y los componentes **solo**
+Se definen una vez como variables CSS en `src/ui/theme/tokens.css` y los componentes **solo**
 usan tokens. Nada de colores, radios ni tamaños sueltos en un componente.
 
 ### Colores
@@ -37,7 +37,7 @@ usan tokens. Nada de colores, radios ni tamaños sueltos en un componente.
 El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con texto blanco: no cumple contraste.
 
 ### Tipografía
-- **Inter** (400, 500, 600, 700). Sin otras fuentes.
+- **Inter** (400, 500, 600, 700), empaquetada con la app (`@fontsource-variable/inter`) para que funcione sin internet. Sin otras fuentes.
 - Tamaños permitidos: 12 (etiquetas), 13 (secundario), 14 (base), 15 (títulos de tarjeta y texto del informe), 20 (título de pantalla), 24 (cifras), 30 (solo pantalla de perfiles).
 - Pesos: 400 texto, 500 etiquetas, 600 títulos y botones, 700 cifras y marca.
 
@@ -76,7 +76,7 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 | Chip de estado | Píldora 12/600: Enviado (`--primary-soft`), Informe pendiente (`--warn`), En bandeja de salida (`--info`). |
 | Tarjeta | Blanca, borde 1 px, radio 8, padding 16–24, título 15/600. |
 | Pasos de consulta | Píldoras numeradas "1 Fotos · 2 Informe · 3 PDF y envío"; el actual en `--primary-soft`, los hechos con ✓. Se puede saltar entre pasos. |
-| Chip de respaldo | Punto de color + texto: "Respaldado en Drive" (`--ok`) o "Sin conexión · N pendientes" (`--offline`, fondo `--warn`). Al tocarlo abre el panel con la cola. |
+| Chip de respaldo | Punto de color + texto: "Respaldado en Drive" (`--ok`), "Sin conexión · N pendientes" (`--offline`, fondo `--warn`) o, si no hay nube conectada, "Sin copia en la nube" (mismo estilo `--warn`). Al tocarlo abre el panel con la cola. |
 | Banner sin conexión | Franja `--warn` bajo la cabecera: "Sin conexión. Puedes seguir trabajando: todo queda guardado en este equipo y se sube solo cuando vuelva internet." |
 | Indicador de guardado | "✓ Guardado en este equipo y en Drive" (o solo "en este equipo" sin conexión), discreto, junto a los pasos. |
 | Avatar | Círculo con iniciales; color del perfil (teal o navy). |
