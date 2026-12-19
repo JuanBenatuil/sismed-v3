@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { addPhoto, labelPhoto, movePhoto, saveReport, togglePhoto } from '../../application/consultations'
+import {
+  addPhoto,
+  labelPhoto,
+  movePhoto,
+  saveReport,
+  selectAllPhotos,
+  togglePhoto,
+} from '../../application/consultations'
 import { CONSULTATION_LIMITS, reportPhotos, type Consultation, type Photo } from '../../domain/consultation'
 import { formatRun } from '../../domain/run'
 import { CameraPanel } from '../components/CameraPanel'
@@ -67,20 +74,14 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
       <ScreenHeader crumb={crumb} title={`${initial.kind} · ${formatDate(initial.date)}`} onBack={onBack} />
       <div className="content">
         <div className="steps-bar">
-          <nav className="steps" aria-label="Pasos de la consulta">
+          <ol className="steps" aria-label="Pasos de la consulta">
             {STEPS.map((s) => (
-              <button
-                key={s.n}
-                type="button"
-                className="step"
-                aria-current={s.n === step ? 'step' : undefined}
-                onClick={() => setStep(s.n)}
-              >
+              <li key={s.n} className="step" aria-current={s.n === step ? 'step' : undefined}>
                 <span className="step__num">{s.n}</span>
                 {s.label}
-              </button>
+              </li>
             ))}
-          </nav>
+          </ol>
           <span className="muted saved" role="status">
             <Icon name="check" size={14} />
             {report.saving ? 'Guardando…' : 'Guardado en este equipo'}
@@ -111,6 +112,30 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                 </p>
               ) : (
                 <>
+                  <div className="actions actions--tight">
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      disabled={inReport.length === photos.length}
+                      onClick={async () => {
+                        await selectAllPhotos(store, photos, true)
+                        refresh()
+                      }}
+                    >
+                      Seleccionar todas
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      disabled={inReport.length === 0}
+                      onClick={async () => {
+                        await selectAllPhotos(store, photos, false)
+                        refresh()
+                      }}
+                    >
+                      Quitar todas
+                    </button>
+                  </div>
                   <div className="thumbs">
                     {photos.map((p, i) => (
                       <PhotoToggle
