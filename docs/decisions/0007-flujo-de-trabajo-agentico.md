@@ -14,7 +14,7 @@ contexto entre sesiones y el código anterior quedó a medias.
 - `docs/VISION.md` (una página) y `docs/decisions/` (ADRs).
 - Cambios chicos: issue → rama → PR. Features: brainstorming → spec → plan → implementación con tests → revisión → PR.
 - Cada tarea deja su rastro (ver AGENTS.md §4). Hooks solo para reglas sin excepción (datos de pacientes, tests).
-- Repo nuevo privado `sismed-v3`; los repos v1/v2 quedan como referencia.
+- Repo nuevo **público** `sismed-v3` (portafolio de JuanDi); los repos v1/v2 quedan como referencia. Al ser público, la regla de no subir datos de pacientes ni secretos es aún más crítica.
 
 ## Consecuencias
 - Cualquier IA encuentra el estado fresco consultando issues y milestones.

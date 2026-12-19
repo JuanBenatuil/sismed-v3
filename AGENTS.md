@@ -62,7 +62,7 @@ El template de PR repite esta lista. Si trabajas fuera de un PR (ej. investigaci
 ## 5. Reglas que no tienen excepción
 
 1. **Datos de pacientes jamás van al repo**: ni fotos, ni PDFs, ni RUNs reales, ni exports. Usa datos ficticios en tests y fixtures (RUNs de prueba válidos generados).
-2. **Nada de secretos en el repo** (client IDs públicos de OAuth sí pueden ir; client secrets y tokens no).
+2. **Nada de secretos en el repo, que es PÚBLICO** (client IDs públicos de OAuth sí pueden ir; client secrets y tokens no).
 3. **Offline nunca bloquea**: ninguna pantalla puede depender de tener red. Si algo requiere nube, se encola y se avisa.
 4. **La app nunca pierde datos**: escribir primero en local, después sincronizar. Nada de borrar local sin confirmar copia en la nube.
 5. **No hay backend propio.** Si una solución lo necesita, se discute en un issue `necesita-decisión` antes.

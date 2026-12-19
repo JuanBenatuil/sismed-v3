@@ -16,7 +16,7 @@ Datos locales en IndexedDB (vía Dexie). Sin Electron ni Tauri.
 
 ## Consecuencias
 - Un solo código para PC y celular; se instala desde el navegador y se actualiza sola.
-- Hosting estático gratuito (ver issue de hosting: GitHub Pages en repo privado requiere plan pagado).
+- Hosting estático gratuito (GitHub Pages sirve, el repo es público; ver issue de hosting).
 - Si algún día la captura USB requiere acceso nativo, se reevalúa Tauri con un ADR nuevo.
 
 ## Alternativas descartadas
