@@ -65,6 +65,27 @@ describe('App', () => {
     expect(within(section).queryByText('Camila Fuentes')).not.toBeInTheDocument()
   })
 
+  it('nombres largos no rompen la lista y la fecha se escribe en tres campos', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await screen.findByText('Todavía no hay pacientes')
+    await user.click(screen.getByRole('button', { name: 'Paciente nuevo' }))
+    await user.type(screen.getByLabelText('RUN'), '12.345.678-5')
+    await user.type(screen.getByLabelText('Nombre completo'), 'A'.repeat(120))
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('A'.repeat(80))
+    await user.type(screen.getByLabelText('Día'), '5')
+    await user.selectOptions(screen.getByLabelText('Mes'), 'marzo')
+    await user.type(screen.getByLabelText('Año'), '2003')
+    expect(screen.getByText(/^\d+ años$/)).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Previsión'), 'Otra')
+    await user.type(screen.getByLabelText('¿Cuál previsión?'), 'Capredena')
+    expect(screen.getByLabelText('Código de país')).toHaveValue('+56')
+    await user.type(screen.getByLabelText('Número de teléfono'), '9 1234 5678')
+    await user.click(screen.getByRole('button', { name: 'Guardar paciente' }))
+    expect(await screen.findByText('Capredena')).toBeInTheDocument()
+    expect(screen.getByText('+56 9 1234 5678')).toBeInTheDocument()
+  })
+
   it('no deja duplicar un RUN y ofrece abrir la ficha existente', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)

@@ -16,15 +16,19 @@ export function ScreenHeader({
   return (
     <>
       <header className="header">
-        <div className="toolbar" style={{ gap: 'var(--space-3)' }}>
+        <div className="header__left">
           {onBack && (
             <button type="button" className="btn-icon" aria-label="Volver" onClick={onBack}>
               <Icon name="back" />
             </button>
           )}
-          <div>
-            <div className="header__crumb">{crumb}</div>
-            <h1 className="header__title">{title}</h1>
+          <div className="header__text">
+            <div className="header__crumb" title={crumb}>
+              {crumb}
+            </div>
+            <h1 className="header__title" title={title}>
+              {title}
+            </h1>
           </div>
         </div>
         <SyncChip online={online} cloudConnected={false} />

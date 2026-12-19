@@ -400,3 +400,86 @@ textarea {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* A prueba de balas (docs/DISENO.md §6): ningún texto rompe el layout */
+.truncate,
+.row__name,
+.row__sub,
+.header__title,
+.header__crumb,
+.data-grid dd {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.header__left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1 1 0;
+  min-width: 0;
+}
+.header__text {
+  min-width: 0;
+}
+.header {
+  flex-wrap: nowrap;
+}
+.row__meta {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.empty,
+.card,
+.banner {
+  overflow-wrap: anywhere;
+}
+
+/* Formulario */
+.form-card {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.fieldset legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.inline-inputs {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.inline-inputs > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.inline-inputs .input--day,
+.inline-inputs .input--code {
+  flex: 0 0 72px;
+}
+.inline-inputs .input--year {
+  flex: 0 0 96px;
+}
+.inline-inputs input,
+.inline-inputs select {
+  height: 42px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-base);
+  font-weight: 400;
+}
