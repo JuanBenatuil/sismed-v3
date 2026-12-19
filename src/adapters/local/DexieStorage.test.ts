@@ -1,3 +1,5 @@
+// @vitest-environment node
+// (Blob de Node: el de jsdom no se puede clonar en IndexedDB)
 import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 import { makePatient, storageContract } from '../../test/storageContract'

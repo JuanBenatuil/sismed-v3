@@ -1,0 +1,86 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import { MemoryStorage } from '../../adapters/memory/MemoryStorage'
+import { reportPhotos } from '../../domain/consultation'
+import { makePatient } from '../../test/storageContract'
+import { App } from '../App'
+
+const img = (name: string) => new File([name], `${name}.jpg`, { type: 'image/jpeg' })
+
+async function abrirConsulta(store: MemoryStorage) {
+  const user = userEvent.setup()
+  const p = makePatient({ name: 'Paciente De Prueba' })
+  await store.savePatient(p)
+  render(<App store={store} />)
+  await user.click(await screen.findByText('Paciente De Prueba'))
+  await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
+  await screen.findByRole('navigation', { name: 'Pasos de la consulta' })
+  return { user, p }
+}
+
+describe('Consulta', () => {
+  it('sin cámara avisa y permite agregar fotos desde archivo', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    expect(screen.getByRole('alert')).toHaveTextContent('Este navegador no permite usar cámaras.')
+    expect(screen.getByRole('button', { name: 'Capturar foto' })).toBeDisabled()
+
+    await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b'), img('c')])
+    expect(await screen.findByText('3 de 3 para el informe')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Foto 1' }))
+    expect(await screen.findByText('2 de 3 para el informe')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Foto 1' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('escribe el informe con autoguardado, ordena y rotula las fotos', async () => {
+    const store = new MemoryStorage()
+    const { user, p } = await abrirConsulta(store)
+    await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b')])
+    await screen.findByText('2 de 2 para el informe')
+    await user.click(screen.getByRole('button', { name: 'Continuar al informe' }))
+
+    const texto = screen.getByLabelText('Texto del informe')
+    expect((texto as HTMLTextAreaElement).value).toContain('Hallazgos:')
+    await user.clear(texto)
+    await user.type(texto, 'Mucosa normal.')
+    const [c] = await store.listConsultations(p.id)
+    await waitFor(async () => expect((await store.getConsultation(c.id))?.report).toBe('Mucosa normal.'))
+    expect(await screen.findByText('Guardado en este equipo')).toBeInTheDocument()
+
+    const [a, b] = reportPhotos(await store.listPhotos(c.id))
+    await user.click(screen.getByRole('button', { name: 'Bajar foto 1' }))
+    await waitFor(async () =>
+      expect(reportPhotos(await store.listPhotos(c.id)).map((x) => x.id)).toEqual([b.id, a.id]),
+    )
+
+    const rotulo = screen.getByLabelText('Rótulo de la foto 1')
+    await user.type(rotulo, 'Cuerdas vocales')
+    await user.tab()
+    await waitFor(async () =>
+      expect((await store.listPhotos(c.id)).find((x) => x.id === b.id)?.label).toBe('Cuerdas vocales'),
+    )
+  })
+
+  it('al volver a la ficha la consulta aparece en curso y se puede retomar', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    await user.click(screen.getByRole('button', { name: 'Volver' }))
+    const lista = await screen.findByText('En curso')
+    expect(lista).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Continuar consulta' }))
+    expect(await screen.findByRole('navigation', { name: 'Pasos de la consulta' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Volver' }))
+    await screen.findByText('En curso')
+    expect(within(screen.getByRole('main')).getAllByText('En curso')).toHaveLength(1)
+  })
+
+  it('el menú Consulta vuelve a la última consulta abierta', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+    await user.click(screen.getByRole('button', { name: 'Consulta' }))
+    expect(await screen.findByRole('navigation', { name: 'Pasos de la consulta' })).toBeInTheDocument()
+  })
+})

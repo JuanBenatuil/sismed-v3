@@ -8,6 +8,37 @@ export interface Consultation {
   date: string
   kind: string
   status: ConsultationStatus
+  /** Texto del informe, sin HTML (ADR 0005, issue #13). */
+  report?: string
   createdAt: string
   updatedAt: string
+}
+
+/** Una foto de la consulta. La imagen (JPEG) se guarda aparte, por id. */
+export interface Photo {
+  id: string
+  consultationId: string
+  takenAt: string
+  /** Va en el informe. */
+  selected: boolean
+  /** Posición en el informe (menor primero). */
+  order: number
+  label?: string
+}
+
+export const CONSULTATION_LIMITS = {
+  report: 20_000,
+  photoLabel: 60,
+  photosPerConsultation: 60,
+} as const
+
+export const STATUS_LABEL: Record<ConsultationStatus, string> = {
+  borrador: 'En curso',
+  terminada: 'Terminada',
+  enviada: 'Enviada',
+}
+
+/** Fotos que van al informe, en su orden. */
+export function reportPhotos(photos: Photo[]): Photo[] {
+  return photos.filter((p) => p.selected).sort((a, b) => a.order - b.order)
 }

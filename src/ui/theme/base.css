@@ -483,3 +483,314 @@ textarea {
   font-size: var(--fs-base);
   font-weight: 400;
 }
+
+/* Utilidades */
+.small {
+  font-size: var(--fs-sm);
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.card__head .card__title {
+  margin: 0;
+}
+
+/* Consulta: pasos */
+.steps-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.steps {
+  display: flex;
+  gap: var(--space-2);
+}
+.step {
+  height: 38px;
+  padding: 0 14px 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 500;
+  cursor: pointer;
+}
+.step[aria-current='step'] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-soft-text);
+  font-weight: 600;
+}
+.step__num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.step[aria-current='step'] .step__num {
+  background: var(--primary);
+  color: var(--on-dark);
+}
+.saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+
+/* Consulta: dos columnas */
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  align-items: flex-start;
+}
+.split__main {
+  flex: 3 1 480px;
+  min-width: 0;
+}
+.split__side {
+  flex: 2 1 300px;
+  min-width: 0;
+}
+
+/* Cámara: única zona oscura (docs/DISENO.md) */
+.camera {
+  background: var(--camera-bg);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--camera-text);
+}
+.camera__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+}
+.camera__live {
+  flex: 1 1 auto;
+}
+.camera__rec {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--rec);
+  vertical-align: -1px;
+}
+.camera__rec--off {
+  background: var(--camera-muted);
+}
+.camera__select select {
+  max-width: 220px;
+  height: 32px;
+  border-radius: var(--radius);
+  border: 1px solid var(--camera-muted);
+  background: var(--camera-bg);
+  color: var(--camera-text);
+  padding: 0 var(--space-2);
+  text-overflow: ellipsis;
+}
+.camera__icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--camera-muted);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--camera-text);
+  cursor: pointer;
+}
+.camera__screen {
+  aspect-ratio: 16 / 10;
+  background: var(--camera-screen);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: opacity 0.18s;
+}
+.camera__screen--flash {
+  opacity: 0.35;
+  transition: none;
+}
+.camera__screen video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.camera__msg {
+  max-width: 420px;
+  padding: var(--space-4);
+  text-align: center;
+  font-size: var(--fs-base);
+  overflow-wrap: anywhere;
+}
+.camera__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-3);
+}
+.camera__shoot {
+  height: 52px;
+  padding: 0 28px;
+  border-radius: 26px;
+  border: 0;
+  background: var(--on-dark);
+  color: var(--camera-bg);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.camera__shoot:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.camera__hint {
+  font-size: var(--fs-xs);
+  color: var(--camera-muted);
+}
+
+/* Miniaturas */
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.thumb {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--camera-screen);
+  overflow: hidden;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.thumb[aria-pressed='true'] {
+  border-color: var(--primary);
+  opacity: 1;
+}
+.thumb img,
+.report-photo__img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.thumb__badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-dark);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.file-picker {
+  justify-content: center;
+  cursor: pointer;
+}
+.file-picker:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Informe */
+.editor {
+  padding: 0;
+  overflow: hidden;
+}
+.editor__text {
+  display: block;
+  width: 100%;
+  min-height: 460px;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  padding: var(--space-5) 22px;
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--surface);
+}
+.editor__foot {
+  padding: var(--space-2) 22px;
+  border-top: 1px solid var(--border);
+  text-align: right;
+}
+.report-photos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.report-photo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.report-photo__img {
+  flex: none;
+  width: 64px;
+  height: 48px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--camera-screen);
+}
+.report-photo__label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.report-photo__label input {
+  height: 36px;
+  width: 100%;
+}
+.report-photo__moves {
+  flex: none;
+  display: flex;
+}
+.btn-icon:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}

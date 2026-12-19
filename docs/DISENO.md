@@ -33,6 +33,9 @@ usan tokens. Nada de colores, radios ni tamaños sueltos en un componente.
 | `--offline` | `#D97706` | Punto "sin conexión" |
 | `--danger` | `#B42318` | Errores (RUN inválido, fallos) |
 | `--success-text` | `#0A6B4F` | Validación correcta |
+| `--camera-bg` / `--camera-screen` | `#0D1B26` / `#05090D` | Vista de cámara (única zona oscura) y fondo de miniaturas |
+| `--camera-text` / `--camera-muted` | `#CFE3EE` / `#9DB6C6` | Texto sobre la zona de cámara |
+| `--rec` | `#E2483A` | Punto "en vivo" y del botón Capturar |
 
 El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con texto blanco: no cumple contraste.
 

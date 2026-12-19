@@ -1,4 +1,4 @@
-import type { Consultation } from '../../domain/consultation'
+import type { Consultation, Photo } from '../../domain/consultation'
 import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
 
@@ -6,6 +6,8 @@ import type { StoragePort } from '../../ports/StoragePort'
 export class MemoryStorage implements StoragePort {
   private patients = new Map<string, Patient>()
   private consultations = new Map<string, Consultation>()
+  private photos = new Map<string, Photo>()
+  private images = new Map<string, Blob>()
 
   async savePatient(patient: Patient) {
     const clash = [...this.patients.values()].find(
@@ -39,5 +41,22 @@ export class MemoryStorage implements StoragePort {
       .filter((c) => c.patientId === patientId)
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
       .map((c) => structuredClone(c))
+  }
+  async addPhoto(photo: Photo, image: Blob) {
+    this.photos.set(photo.id, structuredClone(photo))
+    this.images.set(photo.id, image)
+  }
+  async updatePhoto(photo: Photo) {
+    if (!this.photos.has(photo.id)) throw new Error('La foto no existe')
+    this.photos.set(photo.id, structuredClone(photo))
+  }
+  async listPhotos(consultationId: string) {
+    return [...this.photos.values()]
+      .filter((p) => p.consultationId === consultationId)
+      .sort((a, b) => a.takenAt.localeCompare(b.takenAt))
+      .map((p) => structuredClone(p))
+  }
+  async getPhotoImage(photoId: string) {
+    return this.images.get(photoId)
   }
 }

@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import { MemoryStorage } from '../adapters/memory/MemoryStorage'
+import { CONSULTATION_LIMITS, reportPhotos } from '../domain/consultation'
+import { DEFAULT_REPORT_TEMPLATE } from '../domain/reportTemplate'
+import { fakeImage } from '../test/storageContract'
+import {
+  addPhoto,
+  labelPhoto,
+  movePhoto,
+  openOrStartConsultation,
+  saveReport,
+  togglePhoto,
+} from './consultations'
+
+const now = new Date(2026, 11, 19, 10, 30)
+
+async function setup(n = 0) {
+  const store = new MemoryStorage()
+  const c = await openOrStartConsultation(store, 'p1', now)
+  for (let i = 0; i < n; i++) await addPhoto(store, c.id, fakeImage(String(i)), now)
+  return { store, c, photos: () => store.listPhotos(c.id) }
+}
+
+describe('consultas', () => {
+  it('crea un borrador con la fecha local y la plantilla', async () => {
+    const { c } = await setup()
+    expect(c).toMatchObject({ patientId: 'p1', date: '2026-12-19', status: 'borrador' })
+    expect(c.report).toBe(DEFAULT_REPORT_TEMPLATE)
+  })
+
+  it('reabre la consulta en curso en vez de duplicarla', async () => {
+    const { store, c } = await setup()
+    expect((await openOrStartConsultation(store, 'p1', now)).id).toBe(c.id)
+    await store.saveConsultation({ ...c, status: 'terminada' })
+    expect((await openOrStartConsultation(store, 'p1', now)).id).not.toBe(c.id)
+  })
+
+  it('agrega fotos seleccionadas, en orden de captura aunque sea el mismo instante', async () => {
+    const { photos } = await setup(3)
+    const list = await photos()
+    expect(list.every((p) => p.selected)).toBe(true)
+    expect(reportPhotos(list).map((p) => p.order)).toEqual([1, 2, 3])
+    expect(new Set(list.map((p) => p.takenAt)).size).toBe(3)
+  })
+
+  it('rechaza archivos que no son imagen y el exceso de fotos', async () => {
+    const { store, c } = await setup()
+    const r = await addPhoto(store, c.id, new Blob(['x'], { type: 'application/pdf' }), now)
+    expect(r).toEqual({ ok: false, error: 'El archivo no es una imagen.' })
+    for (let i = 0; i < CONSULTATION_LIMITS.photosPerConsultation; i++) {
+      await addPhoto(store, c.id, fakeImage(), now)
+    }
+    expect((await addPhoto(store, c.id, fakeImage(), now)).ok).toBe(false)
+  })
+
+  it('quita una foto del informe y al volver queda al final', async () => {
+    const { store, photos } = await setup(3)
+    let [a] = await photos()
+    await togglePhoto(store, a, await photos())
+    expect(reportPhotos(await photos())).toHaveLength(2)
+    ;[a] = await photos()
+    await togglePhoto(store, a, await photos())
+    expect(reportPhotos(await photos()).at(-1)?.id).toBe(a.id)
+  })
+
+  it('reordena las fotos del informe', async () => {
+    const { store, photos } = await setup(3)
+    const [a, b, c] = reportPhotos(await photos())
+    await movePhoto(store, c, reportPhotos(await photos()), -1)
+    expect(reportPhotos(await photos()).map((p) => p.id)).toEqual([a.id, c.id, b.id])
+    await movePhoto(store, a, reportPhotos(await photos()), -1) // ya es la primera: no hace nada
+    expect(reportPhotos(await photos())[0].id).toBe(a.id)
+  })
+
+  it('rotula fotos con largo máximo y quita el rótulo vacío', async () => {
+    const { store, photos } = await setup(1)
+    const [p] = await photos()
+    await labelPhoto(store, p, '  ' + 'x'.repeat(100))
+    expect((await photos())[0].label).toHaveLength(CONSULTATION_LIMITS.photoLabel)
+    await labelPhoto(store, (await photos())[0], '   ')
+    expect((await photos())[0]).not.toHaveProperty('label')
+  })
+
+  it('guarda el informe con largo máximo', async () => {
+    const { store, c } = await setup()
+    await saveReport(store, c, 'y'.repeat(CONSULTATION_LIMITS.report + 10), now)
+    expect((await store.getConsultation(c.id))?.report).toHaveLength(CONSULTATION_LIMITS.report)
+  })
+})

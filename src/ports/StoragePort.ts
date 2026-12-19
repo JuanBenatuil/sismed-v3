@@ -1,4 +1,4 @@
-import type { Consultation } from '../domain/consultation'
+import type { Consultation, Photo } from '../domain/consultation'
 import type { Patient } from '../domain/patient'
 
 /**
@@ -16,4 +16,12 @@ export interface StoragePort {
   getConsultation(id: string): Promise<Consultation | undefined>
   /** Más recientes primero (por fecha). */
   listConsultations(patientId: string): Promise<Consultation[]>
+
+  /** Guarda una foto nueva con su imagen, en una sola operación. */
+  addPhoto(photo: Photo, image: Blob): Promise<void>
+  /** Actualiza solo los datos de una foto (selección, orden, rótulo). */
+  updatePhoto(photo: Photo): Promise<void>
+  /** Fotos de una consulta, por hora de captura. */
+  listPhotos(consultationId: string): Promise<Photo[]>
+  getPhotoImage(photoId: string): Promise<Blob | undefined>
 }

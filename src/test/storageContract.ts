@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Consultation } from '../domain/consultation'
+import type { Consultation, Photo } from '../domain/consultation'
 import type { Patient } from '../domain/patient'
 import type { StoragePort } from '../ports/StoragePort'
 
@@ -29,6 +29,24 @@ export function makeConsultation(patientId: string, over: Partial<Consultation> 
     updatedAt: now,
     ...over,
   }
+}
+
+let t = 0
+export function makePhoto(consultationId: string, over: Partial<Photo> = {}): Photo {
+  t++
+  return {
+    id: crypto.randomUUID(),
+    consultationId,
+    takenAt: new Date(Date.UTC(2026, 11, 19, 10, 0, t)).toISOString(),
+    selected: true,
+    order: t,
+    ...over,
+  }
+}
+
+/** Imagen ficticia (no es una foto real). */
+export function fakeImage(text = 'imagen-ficticia') {
+  return new Blob([text], { type: 'image/jpeg' })
 }
 
 /** Batería que todo adaptador de StoragePort debe pasar (ADR 0003). */
@@ -79,6 +97,28 @@ export function storageContract(name: string, makeStore: () => StoragePort) {
       await store.saveConsultation(makeConsultation('otro'))
       expect(await store.getConsultation(nueva.id)).toEqual(nueva)
       expect((await store.listConsultations(p.id)).map((c) => c.id)).toEqual([nueva.id, vieja.id])
+    })
+
+    it('guarda fotos con su imagen y las lista por hora de captura', async () => {
+      const store = makeStore()
+      const tarde = makePhoto('c1', { takenAt: '2026-12-19T10:05:00.000Z' })
+      const temprano = makePhoto('c1', { takenAt: '2026-12-19T10:01:00.000Z' })
+      await store.addPhoto(tarde, fakeImage('b'))
+      await store.addPhoto(temprano, fakeImage('a'))
+      await store.addPhoto(makePhoto('c2'), fakeImage('c'))
+      expect((await store.listPhotos('c1')).map((p) => p.id)).toEqual([temprano.id, tarde.id])
+      expect(await (await store.getPhotoImage(temprano.id))?.text()).toBe('a')
+      expect(await store.getPhotoImage('no-existe')).toBeUndefined()
+    })
+
+    it('actualiza los datos de una foto sin tocar su imagen', async () => {
+      const store = makeStore()
+      const p = makePhoto('c1')
+      await store.addPhoto(p, fakeImage('x'))
+      await store.updatePhoto({ ...p, selected: false, label: 'Cuerda vocal' })
+      expect(await store.listPhotos('c1')).toEqual([{ ...p, selected: false, label: 'Cuerda vocal' }])
+      expect(await (await store.getPhotoImage(p.id))?.text()).toBe('x')
+      await expect(store.updatePhoto(makePhoto('c1'))).rejects.toThrow()
     })
   })
 }
