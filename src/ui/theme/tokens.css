@@ -1,0 +1,48 @@
+/* Tokens de diseño "Navy". Fuente: docs/DISENO.md (ADR 0009). Los componentes usan SOLO estas variables. */
+:root {
+  --navy: #12436b;
+  --navy-active: #1f5a88;
+  --nav-text: #c7dcea;
+  --nav-muted: #a9c3d6;
+  --bg: #eef2f6;
+  --surface: #ffffff;
+  --border: #dce3ea;
+  --text: #16283a;
+  --muted: #53647a;
+  --primary: #0b7c86;
+  --primary-soft: #e1f1f3;
+  --primary-soft-text: #0a5e66;
+  --warn-bg: #fff1dc;
+  --warn-text: #7a4100;
+  --info-bg: #eceeff;
+  --info-text: #3b3a9e;
+  --ok: #12a37a;
+  --offline: #d97706;
+  --danger: #b42318;
+  --success-text: #0a6b4f;
+  --camera-bg: #0d1b26;
+  --on-dark: #ffffff;
+  --warn-border: #f3d19c;
+
+  --font: 'Inter Variable', Inter, system-ui, sans-serif;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-md: 15px;
+  --fs-title: 20px;
+  --fs-figure: 24px;
+  --fs-hero: 30px;
+
+  --radius: 8px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --sidebar-width: 220px;
+  --content-max: 1160px;
+  --shadow-float: 0 12px 32px rgba(18, 67, 107, 0.14);
+}
