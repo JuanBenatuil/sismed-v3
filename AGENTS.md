@@ -70,6 +70,7 @@ El template de PR repite esta lista. Si trabajas fuera de un PR (ej. investigaci
 5. **No hay backend propio.** Si una solución lo necesita, se discute en un issue `necesita-decisión` antes.
 6. **IA dentro de la app es post-MVP** (milestone "IA (post-MVP)"). No adelantarla.
 7. Tests verdes antes de abrir PR (`npm test`, y `npm run lint`).
+8. **La interfaz es a prueba de balas**: todo campo con largo máximo (`maxLength` + validación) y todo texto variable truncado con "…" donde pueda desbordar ([`docs/DISENO.md`](docs/DISENO.md) §6).
 
 ## 6. Arquitectura en una mirada (ver ADRs)
 

@@ -1,6 +1,18 @@
 export type Insurance = 'Fonasa' | 'Isapre' | 'Particular' | 'Otra'
 export const INSURANCES: Insurance[] = ['Fonasa', 'Isapre', 'Particular', 'Otra']
 
+/**
+ * Largos máximos de cada texto (regla "a prueba de balas", docs/DISENO.md §6).
+ * Se aplican en el formulario (maxLength) y se validan al guardar.
+ */
+export const LIMITS = {
+  name: 80,
+  email: 100,
+  insuranceOther: 40,
+  phoneCode: 4,
+  phoneNumber: 20,
+} as const
+
 export interface Patient {
   id: string
   /** Cuerpo numérico del RUN (sin dígito verificador). Único por paciente. */
@@ -9,6 +21,8 @@ export interface Patient {
   /** AAAA-MM-DD */
   birthDate?: string
   insurance?: Insurance
+  /** Solo si insurance es 'Otra': cuál (escrita a mano). */
+  insuranceOther?: string
   email?: string
   phone?: string
   createdAt: string
@@ -41,4 +55,9 @@ export function initials(name: string): string {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function isValidEmail(email: string): boolean {
   return EMAIL.test(email.trim())
+}
+
+/** Previsión para mostrar: si es "Otra", la que se escribió a mano. */
+export function insuranceLabel(p: Pick<Patient, 'insurance' | 'insuranceOther'>): string | undefined {
+  return p.insurance === 'Otra' && p.insuranceOther ? p.insuranceOther : p.insurance
 }

@@ -59,19 +59,21 @@ export function PacientesScreen({
                 <button key={p.id} type="button" className="row" onClick={() => onOpen(p.id)}>
                   <span className="avatar">{initials(p.name)}</span>
                   <span className="row__main">
-                    <span className="row__name">{p.name}</span>
-                    <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>
+                    <span className="row__name" title={p.name}>
+                      {p.name}
+                    </span>
+                    <span className="row__sub muted" style={{ fontSize: 'var(--fs-sm)' }}>
                       {patientSummary(p)}
                     </span>
                   </span>
-                  <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>
-                    Actualizado {formatDate(p.updatedAt)}
-                  </span>
+                  <span className="row__meta">Actualizado {formatDate(p.updatedAt)}</span>
                 </button>
               ))}
               {patients.length === 0 && (
                 <div className="empty" style={{ padding: '28px 18px' }}>
-                  <span className="muted">No hay pacientes que coincidan con “{query.trim()}”.</span>
+                  <span className="muted">
+                    No hay pacientes que coincidan con “{query.trim().slice(0, 40)}”.
+                  </span>
                   <button type="button" className="btn btn--secondary" onClick={() => onNew(query)}>
                     Registrar paciente nuevo
                   </button>

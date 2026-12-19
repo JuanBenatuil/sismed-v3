@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ageOn, initials } from '../../domain/patient'
+import { ageOn, initials, insuranceLabel } from '../../domain/patient'
 import { formatRun } from '../../domain/run'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
@@ -22,7 +22,7 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation }: Props) 
   const data: [string, string][] = [
     ['RUN', formatRun(patient.runBody)],
     ['Edad', patient.birthDate ? `${ageOn(patient.birthDate, today)} años` : 'Sin indicar'],
-    ['Previsión', patient.insurance ?? 'Sin indicar'],
+    ['Previsión', insuranceLabel(patient) ?? 'Sin indicar'],
     ['Correo', patient.email ?? 'Sin correo'],
     ['Teléfono', patient.phone ?? 'Sin indicar'],
     ['Consultas', String(consultations?.length ?? 0)],
@@ -38,7 +38,7 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation }: Props) 
             {data.map(([k, v]) => (
               <div key={k}>
                 <dt>{k}</dt>
-                <dd>{v}</dd>
+                <dd title={v}>{v}</dd>
               </div>
             ))}
           </dl>

@@ -40,12 +40,32 @@ describe('pacientes', () => {
     const u = await updatePatient(
       store,
       r.patient.id,
-      { ...base, phone: '+56 9 5555 0000' },
+      { ...base, phoneNumber: '9 5555 0000' },
       new Date('2026-02-01T00:00:00Z'),
     )
     expect(u).toMatchObject({
       ok: true,
       patient: { phone: '+56 9 5555 0000', createdAt: '2026-01-01T00:00:00.000Z' },
+    })
+  })
+
+  it('respeta los largos máximos para que la interfaz nunca se rompa', async () => {
+    const r = await registerPatient(new MemoryStorage(), { ...base, name: 'A'.repeat(81) })
+    expect(r).toMatchObject({ ok: false, errors: { name: 'Máximo 80 caracteres' } })
+  })
+
+  it('guarda la previsión "Otra" escrita a mano, fecha y teléfono con código', async () => {
+    const r = await registerPatient(new MemoryStorage(), {
+      ...base,
+      insurance: 'Otra',
+      insuranceOther: ' Capredena ',
+      birth: { day: '5', month: '3', year: '2003' },
+      phoneCode: '+54',
+      phoneNumber: '11 2345 6789',
+    })
+    expect(r).toMatchObject({
+      ok: true,
+      patient: { insuranceOther: 'Capredena', birthDate: '2003-03-05', phone: '+54 11 2345 6789' },
     })
   })
 

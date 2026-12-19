@@ -103,4 +103,28 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 - [ ] Toda acción muestra su resultado (guardado, enviado, en cola) sin diálogos que interrumpan.
 - [ ] Contraste ≥ 4.5:1, objetivos táctiles ≥ 44 px en acciones principales, `<label>` en cada campo, `aria-label` en botones de solo icono.
 - [ ] Estados vacíos con una frase y la acción siguiente ("No hay pacientes que coincidan… · Registrar paciente nuevo").
+- [ ] A prueba de balas (§6): todo texto tiene largo máximo y se trunca con "…" donde podría desbordar.
 - [ ] Se ve bien en computador desde 1280 px (y no se rompe en una ventana más chica, ~1024 px).
+
+## 6. A prueba de balas (regla para toda la interfaz)
+
+Pedido de JuanDi: **la interfaz nunca se rompe**, aunque alguien escriba algo irreal (un nombre de 200 letras,
+un correo larguísimo, una palabra sin espacios).
+
+1. **Todo campo de texto tiene largo máximo**: `maxLength` en el input **y** validación al guardar, con el
+   límite en un solo lugar (`LIMITS` en `src/domain/patient.ts`; cada entidad nueva define los suyos).
+   Hoy: nombre 80, correo 100, previsión "Otra" 40, teléfono 20 (+ código de país 4).
+2. **Todo texto variable que se muestra en una línea se trunca con "…"** (clase `.truncate` o equivalentes:
+   nombres en listas, títulos de cabecera, datos de la ficha) y lleva `title` con el texto completo.
+3. Textos de varias líneas (mensajes, estados vacíos) usan `overflow-wrap: anywhere` para cortar palabras sin espacios.
+4. En flex/grid, el elemento que contiene texto lleva `min-width: 0` para poder encogerse.
+5. Cada pantalla nueva se prueba con datos extremos (nombre de 80 letras sin espacios) antes de abrir el PR.
+
+## 7. Formularios
+
+- **Fecha de nacimiento**: tres campos (día escrito, mes en lista, año escrito con 4 dígitos), nunca el
+  calendario del navegador. Debajo se muestra la edad calculada o el error.
+- **Teléfono**: código de país visible y editable (+56 por defecto) separado del número; el placeholder no
+  sugiere omitir el código.
+- **Listas con "Otra"**: si se elige "Otra", aparece al lado un campo para escribir cuál.
+
