@@ -825,3 +825,106 @@ textarea {
 .actions--tight {
   gap: var(--space-2);
 }
+
+/*
+ * Pantallas que caben en la ventana (docs/DISENO.md §9): en escritorio el menú y la cabecera quedan fijos,
+ * y el área de trabajo usa el alto disponible. Las listas largas se desplazan dentro de su panel.
+ */
+@media (min-width: 721px) {
+  .app {
+    height: 100vh;
+    min-height: 0;
+  }
+  .sidebar {
+    overflow-y: auto;
+  }
+  .main {
+    height: 100vh;
+    overflow-y: auto;
+  }
+}
+.content--fill {
+  flex: 1 1 auto;
+  min-height: 440px; /* por debajo de esto sí hay scroll: es estrictamente necesario */
+  max-width: none;
+  padding-bottom: var(--space-6);
+}
+.split--fill {
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.split--fill > .split__main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.split--fill > .split__side {
+  flex: 0 0 clamp(300px, 28vw, 440px);
+  min-height: 0;
+}
+/* Cámara: la imagen ocupa todo el alto que sobra */
+.split--fill .camera {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.split--fill .camera__screen {
+  flex: 1 1 auto;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+/* Panel de fotos: la grilla toma el alto libre */
+.photos-panel {
+  display: flex;
+  flex-direction: column;
+}
+.photos-panel .thumbs {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: none;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+}
+/* Informe: el texto y la lista de fotos usan el alto libre */
+.split--fill .editor {
+  display: flex;
+  flex-direction: column;
+}
+.split--fill .editor__text {
+  flex: 1 1 auto;
+  min-height: 0;
+  resize: none;
+}
+.report-side {
+  display: flex;
+  flex-direction: column;
+}
+.report-side__photos {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.report-side__photos .report-photos {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+/* En los paneles que se estiran, solo la lista cede alto; botones y títulos no se aplastan. */
+.photos-panel > :not(.thumbs),
+.report-side > :not(.report-side__photos),
+.report-side__photos > :not(.report-photos),
+.split--fill .camera > :not(.camera__screen) {
+  flex-shrink: 0;
+}
+.photos-panel .thumbs {
+  grid-auto-rows: min-content;
+}
+.report-photo {
+  flex-shrink: 0;
+}
+.thumb img {
+  position: absolute;
+  inset: 0;
+}

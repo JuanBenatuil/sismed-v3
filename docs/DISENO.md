@@ -103,6 +103,7 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 - [ ] Un solo botón primario por zona; el resto, secundarios.
 - [ ] Nada de sombras, degradados ni bordes de colores decorativos.
 - [ ] Ninguno de los "tics de IA" de §8.
+- [ ] Cabe sin scroll en 1280×600 y crece en proporción en 1920×950 (§9).
 - [ ] Texto en español, corto y en "tú", sin jerga técnica ("Guardado en este equipo", no "persistido en IndexedDB").
 - [ ] Ninguna pantalla se bloquea sin internet; los estados offline usan el banner y el estado del respaldo de esta guía.
 - [ ] Toda acción muestra su resultado (guardado, enviado, en cola) sin diálogos que interrumpan.
@@ -156,3 +157,16 @@ Fuentes: [The Fountain Institute](https://www.thefountaininstitute.com/blog/sign
 [Kosta Canatselis](https://world.hey.com/kostac/spot-the-slop-a-ui-designer-s-guide-to-fixing-ai-defaults-4c448c9c),
 [Noqta](https://noqta.tn/en/blog/ai-design-slop-overused-ui-patterns-fix-2026),
 [yage.ai](https://yage.ai/share/llm-ui-smells-two-step-audit-en-20261212.html).
+
+## 9. Cabe en la pantalla, proporcional
+
+Pedido de JuanDi (2026-12-19): una pantalla de trabajo se ve **completa sin hacer scroll** en notebooks y
+monitores comunes (de 1280×600 útiles hacia arriba), y en una pantalla grande **crece en proporción** en vez de
+dejar espacio vacío. Solo hay scroll de página si es estrictamente necesario (ventana muy chica).
+
+- El menú y la cabecera quedan fijos; el área de trabajo usa el alto libre (`.content--fill` + `.split--fill`).
+- Lo que crece (vista de cámara, texto del informe) ocupa el espacio sobrante; los botones no se aplastan.
+- Las listas largas (fotos, filas) se desplazan **dentro de su panel**, no la página.
+- Formularios y listas pueden seguir con ancho máximo legible (`--content-max`); las pantallas de trabajo
+  (consulta) usan todo el ancho.
+- Probar cada pantalla nueva al menos en 1280×600, 1366×650 y 1920×950.
