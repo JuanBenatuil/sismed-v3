@@ -37,8 +37,13 @@ describe('Consulta', () => {
     expect(await screen.findByText('0 de 3 para el informe')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Seleccionar todas' }))
     expect(await screen.findByText('3 de 3 para el informe')).toBeInTheDocument()
-    // Los pasos solo indican dónde estás: se avanza con "Continuar".
-    expect(screen.queryByRole('button', { name: /Informe/ })).not.toBeInTheDocument()
+    // Los pasos también se pueden cliquear para ir y volver.
+    const pasos = screen.getByRole('list', { name: 'Pasos de la consulta' })
+    await user.click(within(pasos).getByRole('button', { name: 'Informe' }))
+    expect(await screen.findByLabelText('Texto del informe')).toBeInTheDocument()
+    expect(within(pasos).getByRole('button', { name: 'Informe' })).toHaveAttribute('aria-current', 'step')
+    await user.click(within(pasos).getByRole('button', { name: 'Fotos' }))
+    expect(await screen.findByText('3 de 3 para el informe')).toBeInTheDocument()
   })
 
   it('escribe el informe con autoguardado, ordena y rotula las fotos', async () => {
