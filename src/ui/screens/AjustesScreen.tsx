@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { LETTERHEAD_LIMITS, type Letterhead } from '../../domain/letterhead'
+import { LETTERHEAD_LIMITS, type LetterheadTextField } from '../../domain/letterhead'
 import { PROFILE_LIMITS, type Profile } from '../../domain/profile'
 import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { useBackup, useBackupState } from '../backup'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { logoToDataUrl } from '../logo'
 import { useProfiles } from '../profiles'
 
-const FIELDS: { key: keyof Letterhead; label: string; placeholder: string }[] = [
-  { key: 'name', label: 'Nombre en el membrete', placeholder: 'Dra. Ana Pérez' },
+const FIELDS: { key: LetterheadTextField; label: string; placeholder: string }[] = [
+  { key: 'brand', label: 'Centro o marca', placeholder: 'Centro Médico Ejemplo' },
+  { key: 'name', label: 'Nombre del médico (ficha y firma)', placeholder: 'Dra. Ana Pérez' },
   { key: 'specialty', label: 'Especialidad', placeholder: 'Otorrinolaringología' },
   {
     key: 'contact',
@@ -54,7 +56,8 @@ function ProfileForm({ profile }: { profile: Profile }) {
         Perfil de {profile.name}
       </h2>
       <p className="muted small" style={{ margin: 0 }}>
-        El membrete va arriba de cada página del PDF.
+        Así sale en el PDF: el logo (o el centro) arriba, el médico en la ficha y la firma, y el contacto al
+        pie.
       </p>
       <div className="form-grid">
         <div className="field">
@@ -77,7 +80,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
             <label htmlFor={`lh-${f.key}`}>{f.label}</label>
             <input
               id={`lh-${f.key}`}
-              value={letterhead[f.key]}
+              value={letterhead[f.key] ?? ''}
               placeholder={f.placeholder}
               maxLength={LETTERHEAD_LIMITS[f.key]}
               onChange={(e) => {
@@ -87,6 +90,13 @@ function ProfileForm({ profile }: { profile: Profile }) {
             />
           </div>
         ))}
+        <LogoField
+          value={letterhead.logo}
+          onChange={(logo) => {
+            setLetterhead({ ...letterhead, logo })
+            setSaved(false)
+          }}
+        />
       </div>
       <div className="actions">
         <button type="submit" className="btn">
@@ -99,6 +109,45 @@ function ProfileForm({ profile }: { profile: Profile }) {
         )}
       </div>
     </form>
+  )
+}
+
+function LogoField({ value, onChange }: { value?: string; onChange: (logo?: string) => void }) {
+  const [error, setError] = useState('')
+  return (
+    <div className="field">
+      <span className="field__label">Logo del centro</span>
+      <div className="logo-field">
+        {value ? (
+          <img className="logo-field__preview" src={value} alt="Logo actual" />
+        ) : (
+          <span className="muted small">Sin logo</span>
+        )}
+        <label className="btn btn--secondary btn--sm">
+          {value ? 'Cambiar' : 'Subir logo'}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (!file) return
+              setError('')
+              logoToDataUrl(file)
+                .then(onChange)
+                .catch((err) => setError(err instanceof Error ? err.message : 'No se pudo usar la imagen.'))
+            }}
+          />
+        </label>
+        {value && (
+          <button type="button" className="btn btn--secondary btn--sm" onClick={() => onChange(undefined)}>
+            Quitar
+          </button>
+        )}
+      </div>
+      {error && <span className="field__hint field__hint--error">{error}</span>}
+    </div>
   )
 }
 

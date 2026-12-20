@@ -1,23 +1,39 @@
 /**
- * Membrete del informe. Mientras no existan perfiles (#9) se guarda en este equipo (Ajustes).
- * Con los perfiles, cada médico tendrá el suyo.
+ * Membrete del informe. Cada perfil de médico tiene el suyo (#9) y viaja con el perfil a la nube.
  */
 export interface Letterhead {
-  /** Ej. "Dra. Ana Pérez" */
+  /** Ej. "Dra. Ana Pérez". Va en la ficha (médico tratante) y en la firma. */
   name: string
   /** Ej. "Otorrinolaringología" */
   specialty: string
-  /** Una línea libre: dirección, teléfono, correo. */
+  /** Una línea libre: dirección, teléfono, correo. Va al pie. */
   contact: string
+  /** Centro o marca, ej. "Clínica Ejemplo". Va arriba si no hay logo, y al pie. */
+  brand?: string
+  /** Logo del centro como data URL (PNG o JPEG), ya achicado en la app. */
+  logo?: string
 }
 
-export const LETTERHEAD_LIMITS = {
+export type LetterheadTextField = Exclude<keyof Letterhead, 'logo'>
+
+export const LETTERHEAD_LIMITS: Record<LetterheadTextField, number> = {
   name: 80,
   specialty: 80,
   contact: 120,
-} as const
+  brand: 60,
+}
 
-export const EMPTY_LETTERHEAD: Letterhead = { name: '', specialty: '', contact: '' }
+/** Tope del logo en caracteres de data URL (~300 KB de imagen). */
+export const LOGO_MAX_CHARS = 400_000
+
+export const EMPTY_LETTERHEAD: Letterhead = { name: '', specialty: '', contact: '', brand: '' }
+
+const LOGO_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/
+
+/** El logo solo se acepta si es PNG o JPEG en base64 y no es enorme. */
+export function isValidLogo(v: unknown): v is string {
+  return typeof v === 'string' && v.length <= LOGO_MAX_CHARS && LOGO_RE.test(v)
+}
 
 /** Recorta cada campo a su largo máximo y quita espacios sobrantes. */
 export function cleanLetterhead(input: Partial<Letterhead>): Letterhead {
@@ -26,5 +42,17 @@ export function cleanLetterhead(input: Partial<Letterhead>): Letterhead {
     name: clean(input.name, LETTERHEAD_LIMITS.name),
     specialty: clean(input.specialty, LETTERHEAD_LIMITS.specialty),
     contact: clean(input.contact, LETTERHEAD_LIMITS.contact),
+    brand: clean(input.brand, LETTERHEAD_LIMITS.brand),
+    ...(isValidLogo(input.logo) ? { logo: input.logo } : {}),
   }
+}
+
+/** Bytes y formato del logo para incrustarlo en el PDF. */
+export function logoBytes(logo: string): { bytes: Uint8Array; format: 'png' | 'jpg' } | null {
+  if (!isValidLogo(logo)) return null
+  const [head, b64] = logo.split(',')
+  const bin = atob(b64)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return { bytes, format: head.includes('png') ? 'png' : 'jpg' }
 }

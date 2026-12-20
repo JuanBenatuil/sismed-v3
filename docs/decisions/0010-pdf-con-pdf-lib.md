@@ -15,9 +15,13 @@ Usar **pdf-lib** (`src/application/reportPdf.ts`):
 - Fuente estándar Helvetica (sin descargar fuentes): cubre español (tildes, ñ, comillas). Los caracteres que no
   puede dibujar (emojis) se omiten.
 - Fotos JPEG/PNG se incrustan tal cual; otros formatos se pasan a JPEG en la UI antes.
-- Diseño carta (#56): membrete en cada página, ficha del paciente en una caja, fotos en grilla (hasta 4 por fila)
-  antes de la descripción, texto con su estructura (rótulos "Nariz:" en negrita, secciones en mayúsculas como
-  CONCLUSIÓN, listas numeradas), bloque de firma, contacto al pie y "N / total" si hay más de una página.
+- Diseño carta (#56), de documento impreso y no de app: arriba el logo del centro (o su nombre) y a la derecha el
+  tipo de examen en serif con la fecha; ficha del paciente como tabla con líneas finas; fotos en grilla (hasta 4
+  por fila) antes de la descripción; texto con su estructura (rótulos "Nariz:" en negrita, secciones en mayúsculas
+  como CONCLUSIÓN, listas numeradas); firma a la derecha; franja azul al pie con el centro y el contacto. Paleta
+  propia del PDF (azul tinta `#1F2A47`, acento menta `#7FCFC8`), Helvetica para el texto y Times para títulos.
+- El logo se sube en Ajustes, se achica a 600 px y se guarda en el perfil como data URL (viaja con el perfil a la
+  nube). Nunca se guarda en el repo.
 - Membrete: mientras no existan perfiles (#9) se guarda en este equipo desde Ajustes.
 
 ## Consecuencias

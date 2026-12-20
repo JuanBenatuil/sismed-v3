@@ -375,6 +375,24 @@ textarea {
   font-size: var(--fs-xs);
   color: var(--muted);
 }
+.logo-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 42px;
+}
+.logo-field .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.logo-field__preview {
+  height: 40px;
+  max-width: 64px;
+  min-width: 0;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
 .field__hint--error {
   color: var(--danger);
 }

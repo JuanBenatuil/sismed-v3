@@ -1,6 +1,14 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  setCharacterSpacing,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+} from 'pdf-lib'
 import type { Consultation } from '../domain/consultation'
-import type { Letterhead } from '../domain/letterhead'
+import { logoBytes, type Letterhead } from '../domain/letterhead'
 import { ageOn, type Patient } from '../domain/patient'
 import { formatRun } from '../domain/run'
 
@@ -20,24 +28,29 @@ export interface ReportPdfInput {
 
 // Tamaño carta (el que usan los informes de la consulta) en puntos, y márgenes.
 const PAGE = { w: 612, h: 792 }
-const M = { x: 54, top: 50, bottom: 64 }
+const FOOTER_H = 34
+const M = { x: 56, top: 44, bottom: FOOTER_H + 52 }
 const CONTENT_W = PAGE.w - M.x * 2
 
-// Colores de docs/DISENO.md: --navy, --text, --muted, --border y un fondo muy suave.
+// Paleta del documento impreso: azul tinta, un acento menta para líneas y texto casi negro.
 const hex = (h: string) =>
   rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255)
-const NAVY = hex('#12436B')
-const INK = hex('#16283A')
-const MUTED = hex('#53647A')
-const RULE = hex('#DCE3EA')
-const SOFT = hex('#F4F7FA')
+const NAVY = hex('#1F2A47')
+const ACCENT = hex('#7FCFC8')
+const INK = hex('#1B1F27')
+const MUTED = hex('#5B6475')
+const RULE = hex('#C9CFD8')
+const WHITE = rgb(1, 1, 1)
 
 const BODY = { size: 10.5, lead: 15.5 }
 
-/** AAAA-MM-DD → DD-MM-AAAA */
-function dayLabel(iso: string): string {
-  const [y, m, d] = iso.slice(0, 10).split('-')
-  return d && m && y ? `${d}-${m}-${y}` : iso
+const MONTHS =
+  'enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split(' ')
+
+/** AAAA-MM-DD → "18 de diciembre de 2026" */
+function longDate(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+  return y && m && d ? `${d} de ${MONTHS[m - 1]} de ${y}` : iso
 }
 
 /** Quita caracteres que la fuente estándar no puede dibujar (emojis, etc.). */
@@ -132,112 +145,148 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
   const doc = await PDFDocument.create()
   const regular = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
+  const serif = await doc.embedFont(StandardFonts.TimesRomanBold)
+  const italic = await doc.embedFont(StandardFonts.TimesRomanItalic)
   const { letterhead: lh, patient, consultation } = input
   doc.setTitle(drawable(regular, `Informe ${consultation.kind} - ${patient.name}`))
   doc.setCreator('SisMed')
 
+  const logoData = lh.logo ? logoBytes(lh.logo) : null
+  const logo = logoData
+    ? await (logoData.format === 'png' ? doc.embedPng(logoData.bytes) : doc.embedJpg(logoData.bytes)).catch(
+        () => null,
+      )
+    : null
+
   let page!: PDFPage
   let y = 0
 
-  const width = (s: string, size: number, font = regular) => font.widthOfTextAtSize(s, size)
+  const width = (s: string, size: number, font = regular, tracking = 0) =>
+    font.widthOfTextAtSize(s, size) + tracking * Math.max(0, s.length - 1)
 
   /** Una línea que no puede desbordar: se trunca con "…". */
-  const fit = (s: string, size: number, font: PDFFont, max = CONTENT_W) => {
+  const fit = (s: string, size: number, font: PDFFont, max = CONTENT_W, tracking = 0) => {
     let t = drawable(font, s)
-    if (width(t, size, font) <= max) return t
-    while (t && width(`${t}…`, size, font) > max) t = t.slice(0, -1)
+    if (width(t, size, font, tracking) <= max) return t
+    while (t && width(`${t}…`, size, font, tracking) > max) t = t.slice(0, -1)
     return `${t.trimEnd()}…`
   }
 
-  const draw = (s: string, x: number, yy: number, size: number, font = regular, color = INK) =>
+  const draw = (
+    s: string,
+    x: number,
+    yy: number,
+    size: number,
+    font = regular,
+    color = INK,
+    tracking = 0,
+  ) => {
+    if (tracking) page.pushOperators(setCharacterSpacing(tracking))
     page.drawText(s, { x, y: yy, size, font, color })
+    if (tracking) page.pushOperators(setCharacterSpacing(0))
+  }
 
-  const rule = (yy: number, color = RULE, thickness = 0.75, x0 = M.x, x1 = PAGE.w - M.x) =>
+  const rule = (yy: number, color = RULE, thickness = 0.6, x0 = M.x, x1 = PAGE.w - M.x) =>
     page.drawLine({ start: { x: x0, y: yy }, end: { x: x1, y: yy }, thickness, color })
 
-  /** Membrete: nombre del médico y especialidad, con una línea navy debajo. */
+  const kind = consultation.kind.trim() || 'Informe'
+  const brand = lh.brand || lh.name
+
+  /** Membrete completo en la primera página; uno discreto en las siguientes. */
   const newPage = () => {
     page = doc.addPage([PAGE.w, PAGE.h])
-    y = PAGE.h - M.top
-    const name = lh.name || 'Informe médico'
-    y -= 18
-    draw(fit(name, 18, bold), M.x, y, 18, bold, NAVY)
-    if (lh.specialty) {
-      y -= 15
-      draw(fit(lh.specialty, 10, regular), M.x, y, 10, regular, MUTED)
+    const top = PAGE.h - M.top
+    if (doc.getPageCount() > 1) {
+      y = top - 10
+      if (brand) draw(fit(brand.toUpperCase(), 8, bold, CONTENT_W / 2, 1.2), M.x, y, 8, bold, NAVY, 1.2)
+      const right = fit(`${kind} · ${patient.name}`, 9, italic, CONTENT_W / 2 - 12)
+      draw(right, PAGE.w - M.x - width(right, 9, italic), y, 9, italic, MUTED)
+      y -= 10
+      rule(y, NAVY, 1)
+      y -= 30
+      return
     }
-    y -= 12
-    rule(y, NAVY, 1.5)
-    y -= 26
+    // Izquierda: logo del centro, o su nombre si no hay logo.
+    let leftH = 0
+    if (logo) {
+      const h = 84
+      const w = Math.min((logo.width / logo.height) * h, 210)
+      const hh = (w / logo.width) * logo.height
+      page.drawImage(logo, { x: M.x, y: top - hh, width: w, height: hh })
+      leftH = hh
+    } else if (brand) {
+      draw(fit(brand.toUpperCase(), 13, bold, CONTENT_W * 0.5, 1.6), M.x, top - 16, 13, bold, NAVY, 1.6)
+      leftH = 16
+      if (lh.specialty) {
+        draw(fit(lh.specialty, 9, regular, CONTENT_W * 0.5), M.x, top - 31, 9, regular, MUTED)
+        leftH = 31
+      }
+    }
+    // Derecha: qué documento es y de cuándo.
+    const rx = PAGE.w - M.x
+    const maxW = CONTENT_W * (logo ? 0.55 : 0.46)
+    const t = fit(kind, 24, serif, maxW)
+    draw(t, rx - width(t, 24, serif), top - 24, 24, serif, NAVY)
+    const d = fit(`Informe médico · ${longDate(consultation.date)}`, 10.5, italic, maxW)
+    draw(d, rx - width(d, 10.5, italic), top - 42, 10.5, italic, MUTED)
+    y = top - Math.max(leftH, 42) - 14
+    rule(y, NAVY, 1.6)
+    rule(y - 3.2, ACCENT, 1)
+    y -= 18
   }
 
   const ensure = (h: number) => {
     if (y - h < M.bottom) newPage()
   }
 
-  /** Título de sección: texto pequeño en mayúsculas, navy, con una línea fina. */
+  /** Título de sección: serif navy y una línea fina hasta el margen. */
   const section = (title: string) => {
-    ensure(40)
-    const t = fit(title.toUpperCase(), 9, bold)
-    draw(t, M.x, y, 9, bold, NAVY)
-    rule(y - 5)
-    y -= 21
+    ensure(42)
+    const t = fit(title, 12.5, serif, CONTENT_W * 0.7)
+    draw(t, M.x, y, 12.5, serif, NAVY)
+    rule(y + 3.5, RULE, 0.6, M.x + width(t, 12.5, serif) + 10)
+    y -= 20
   }
 
   newPage()
 
-  // Título del documento.
-  const title = fit(`Informe de ${consultation.kind.toLowerCase()}`.toUpperCase(), 13, bold)
-  draw(title, M.x, y, 13, bold, INK)
-  y -= 20
-
-  // Ficha del paciente: rótulo pequeño arriba, dato abajo, en una caja suave.
+  // Ficha del paciente: tabla con líneas horizontales, rótulo pequeño sobre cada dato.
   const age = patient.birthDate
     ? `${ageOn(patient.birthDate, new Date(`${consultation.date.slice(0, 10)}T12:00:00`))} años`
     : '—'
-  const cells: [string, string, number][] = [
-    ['Paciente', patient.name, 0.46],
-    ['RUN', formatRun(patient.runBody), 0.2],
-    ['Edad', age, 0.14],
-    ['Fecha', dayLabel(consultation.date), 0.2],
+  const rows: [string, string, number][][] = [
+    [
+      ['Paciente', patient.name, 0.5],
+      ['RUN', formatRun(patient.runBody), 0.27],
+      ['Edad', age, 0.23],
+    ],
+    [
+      ['Tipo de estudio', kind, 0.5],
+      ['Médico tratante', lh.name || '—', 0.5],
+    ],
   ]
-  const second: [string, string, number][] = [
-    ['Tipo de estudio', consultation.kind, 0.46],
-    ['Médico tratante', lh.name || '—', 0.54],
-  ]
-  const pad = 12
   const rowH = 34
-  const boxH = rowH * 2 + pad
-  page.drawRectangle({
-    x: M.x,
-    y: y - boxH,
-    width: CONTENT_W,
-    height: boxH,
-    color: SOFT,
-    borderColor: RULE,
-    borderWidth: 0.75,
-  })
-  const drawCells = (row: [string, string, number][], top: number) => {
-    let x = M.x + pad
-    const inner = CONTENT_W - pad * 2
+  for (const row of rows) {
+    let x = M.x
     for (const [label, value, frac] of row) {
-      const w = inner * frac - 10
-      draw(fit(label.toUpperCase(), 7.5, bold, w), x, top - 12, 7.5, bold, MUTED)
-      draw(fit(value, 10.5, regular, w), x, top - 26, 10.5, regular, INK)
-      x += inner * frac
+      const w = CONTENT_W * frac - 12
+      draw(fit(label, 9, italic, w), x, y - 12, 9, italic, MUTED)
+      draw(fit(value, 10.5, regular, w), x, y - 26, 10.5, regular, INK)
+      x += CONTENT_W * frac
     }
+    y -= rowH
+    if (row !== rows[rows.length - 1]) rule(y)
   }
-  drawCells(cells, y - pad / 2)
-  drawCells(second, y - pad / 2 - rowH)
-  y -= boxH + 26
+  rule(y, NAVY, 0.8)
+  y -= 28
 
-  // Fotos: hasta cuatro por fila, centradas, con su rótulo debajo.
+  // Fotos: hasta cuatro por fila, centradas, con su rótulo en cursiva debajo.
   if (input.photos.length > 0) {
     section('Imágenes')
     const perRow = input.photos.length <= 2 ? 2 : input.photos.length === 3 ? 3 : 4
     const gap = 10
     const cellW = (CONTENT_W - gap * (perRow - 1)) / perRow
-    const maxH = perRow === 2 ? 180 : perRow === 3 ? 140 : 108
+    const maxH = perRow === 2 ? 150 : perRow === 3 ? 140 : 108
     const images: { img: PDFImage; label?: string }[] = []
     for (const p of input.photos) {
       const img = p.format === 'png' ? await doc.embedPng(p.bytes) : await doc.embedJpg(p.bytes)
@@ -263,19 +312,20 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
           height: r.h,
         })
         if (r.label) {
-          const t = fit(r.label, 8.5, regular, cellW)
-          draw(t, cx + (cellW - width(t, 8.5)) / 2, y - imgH - 11, 8.5, regular, MUTED)
+          const t = fit(r.label, 9, italic, cellW)
+          draw(t, cx + (cellW - width(t, 9, italic)) / 2, y - imgH - 11, 9, italic, MUTED)
         }
       })
       y -= rowHeight + 12
     }
-    y -= 8
+    y -= 10
   }
 
   // Texto del informe, con su estructura (secciones, rótulos, listas).
   const blocks = parseReport(drawable(regular, (consultation.report ?? '').trim()))
   const { size, lead } = BODY
   const measure = (s: string) => width(s, size)
+  const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
   if (blocks[0]?.type !== 'heading') section('Descripción')
 
   const paragraph = (text: string, x: number, firstX = x) => {
@@ -291,7 +341,7 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     if (b.type === 'blank') {
       y -= lead * 0.5
     } else if (b.type === 'heading') {
-      if (i > 0) y -= blocks[i - 1].type === 'blank' ? 6 : lead * 0.5 + 6
+      if (i > 0) y -= blocks[i - 1].type === 'blank' ? 8 : lead * 0.5 + 8
       // La sección no se separa de sus primeras líneas (nada de títulos huérfanos al pie).
       let n = b.rest ? 1 : 0
       for (
@@ -300,8 +350,10 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
         j++
       )
         n++
-      ensure(30 + Math.min(n, 6) * lead)
-      section(b.text)
+      // La última sección se lleva la firma consigo: la firma nunca queda sola en una página.
+      const last = !blocks.slice(i + 1).some((x) => x.type === 'heading')
+      ensure(30 + Math.min(n, 6) * lead + (last && n <= 6 ? 112 : 0))
+      section(titleCase(b.text))
       if (b.rest) paragraph(b.rest, M.x)
     } else if (b.type === 'labeled') {
       ensure(lead)
@@ -312,42 +364,51 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
       else y -= lead
     } else if (b.type === 'item') {
       ensure(lead)
-      draw(b.marker, M.x + 6, y, size, regular, MUTED)
-      paragraph(b.text, M.x + 24)
+      draw(b.marker, M.x + 4, y, size, bold, NAVY)
+      paragraph(b.text, M.x + 22)
       y -= 2
     } else {
       paragraph(b.text, M.x)
     }
   }
 
-  // Firma: espacio para firmar, línea, nombre y especialidad, centrado bajo el texto.
-  const signW = 210
-  ensure(110)
-  y -= 64
-  const sx = (PAGE.w - signW) / 2
-  rule(y, INK, 0.6, sx, sx + signW)
+  // Firma: a la derecha, con espacio para firmar sobre la línea.
+  const signW = 200
+  ensure(112)
+  y -= 70
+  const sx = PAGE.w - M.x - signW
+  rule(y, INK, 0.5, sx, sx + signW)
   y -= 14
-  const signer = fit(lh.name || '', 10.5, bold, signW + 60)
-  draw(signer, (PAGE.w - width(signer, 10.5, bold)) / 2, y, 10.5, bold)
+  const center = (s: string, sz: number, font: PDFFont, color = INK) =>
+    draw(s, sx + (signW - width(s, sz, font)) / 2, y, sz, font, color)
+  center(fit(lh.name || '', 10, bold, signW + 40), 10, bold)
   if (lh.specialty) {
-    y -= 13
-    const sp = fit(lh.specialty, 9, regular, signW + 60)
-    draw(sp, (PAGE.w - width(sp, 9)) / 2, y, 9, regular, MUTED)
+    y -= 12.5
+    center(fit(lh.specialty, 8.5, regular, signW + 40), 8.5, regular, MUTED)
   }
 
-  // Pie en cada página: datos de contacto y número de página.
+  // Pie en cada página: franja azul con el centro y el contacto, y número de página.
   const pages = doc.getPages()
   pages.forEach((p, i) => {
     page = p
-    const fy = 34
-    rule(fy + 14)
-    const num = pages.length > 1 ? `${i + 1} / ${pages.length}` : ''
-    const numW = num ? width(num, 8.5) : 0
-    if (lh.contact) {
-      const c = fit(lh.contact, 8.5, regular, CONTENT_W - numW * 2 - 24)
-      draw(c, (PAGE.w - width(c, 8.5)) / 2, fy, 8.5, regular, MUTED)
+    page.drawRectangle({ x: 0, y: 0, width: PAGE.w, height: FOOTER_H, color: NAVY })
+    page.drawRectangle({ x: 0, y: FOOTER_H, width: PAGE.w, height: 2, color: ACCENT })
+    const fy = FOOTER_H / 2 - 3
+    let left = 0
+    if (lh.brand) {
+      const b = fit(lh.brand.toUpperCase(), 7.5, bold, CONTENT_W * 0.4, 1.4)
+      draw(b, M.x, fy, 7.5, bold, WHITE, 1.4)
+      left = width(b, 7.5, bold, 1.4) + 24
     }
-    if (num) draw(num, PAGE.w - M.x - numW, fy, 8.5, regular, MUTED)
+    if (lh.contact) {
+      const c = fit(lh.contact, 8, regular, CONTENT_W - left)
+      const cx = lh.brand ? PAGE.w - M.x - width(c, 8) : (PAGE.w - width(c, 8)) / 2
+      draw(c, cx, fy, 8, regular, ACCENT)
+    }
+    if (pages.length > 1) {
+      const num = `Página ${i + 1} de ${pages.length}`
+      draw(num, PAGE.w - M.x - width(num, 8), FOOTER_H + 14, 8, regular, MUTED)
+    }
   })
 
   return doc.save()
