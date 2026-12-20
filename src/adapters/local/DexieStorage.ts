@@ -24,6 +24,11 @@ export class DexieStorage implements StoragePort {
       photos: 'id, consultationId',
       photoImages: 'id',
     })
+    // v3: cada perfil tiene sus pacientes (#55). El RUN pasa a ser único dentro de cada perfil.
+    // (Los pacientes sin perfil no entran al índice compuesto; se les asigna uno al abrir la app.)
+    this.db.version(3).stores({
+      patients: 'id, runBody, updatedAt, profileId, &[profileId+runBody]',
+    })
   }
 
   async savePatient(patient: Patient) {
@@ -32,11 +37,16 @@ export class DexieStorage implements StoragePort {
   getPatient(id: string) {
     return this.db.patients.get(id)
   }
-  findPatientByRun(runBody: number) {
-    return this.db.patients.where('runBody').equals(runBody).first()
+  findPatientByRun(runBody: number, profileId?: string) {
+    return this.db.patients
+      .where('runBody')
+      .equals(runBody)
+      .filter((p) => p.profileId === profileId)
+      .first()
   }
-  listPatients() {
-    return this.db.patients.orderBy('updatedAt').reverse().toArray()
+  listPatients(profileId?: string) {
+    const all = this.db.patients.orderBy('updatedAt').reverse()
+    return (profileId === undefined ? all : all.filter((p) => p.profileId === profileId)).toArray()
   }
   async saveConsultation(c: Consultation) {
     await this.db.consultations.put(c)

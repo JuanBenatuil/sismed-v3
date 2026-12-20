@@ -15,7 +15,12 @@ export const LIMITS = {
 
 export interface Patient {
   id: string
-  /** Cuerpo numérico del RUN (sin dígito verificador). Único por paciente. */
+  /**
+   * Perfil (médico) dueño del paciente (#55). Cada perfil ve solo sus pacientes.
+   * Los antiguos no lo tienen: se les asigna con `assignPatientOwners`.
+   */
+  profileId?: string
+  /** Cuerpo numérico del RUN (sin dígito verificador). Único dentro de cada perfil. */
   runBody: number
   name: string
   /** AAAA-MM-DD */

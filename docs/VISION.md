@@ -28,7 +28,7 @@ No se diseña la app para usarla desde el celular.
 - **Cuenta:** el médico conecta su cuenta Google (más adelante también Microsoft) una vez por PC. Esa es la
   "cuenta"; no hay usuario/contraseña propios.
 - **Perfiles tipo Netflix:** varios médicos comparten una cuenta (hoy comparten el mismo Google Workspace).
-  Cada uno tiene su perfil, sin PIN; los perfiles solo ordenan carpetas y plantillas. Se sincronizan entre PCs.
+  Cada uno tiene su perfil, sin PIN, con **sus propios pacientes** (ADR 0012), sus carpetas y plantillas. Se sincronizan entre PCs.
 - **Sin nube conectada:** funciona igual en local, con aviso "sin copia en la nube" y botón para vincular.
 - **Informe:** plantilla editable por médico; PDF con membrete generado en el propio equipo.
 - **Entrega:** correo desde la cuenta profesional del médico con el PDF adjunto (y link al video si hay).

@@ -71,11 +71,37 @@ export function storageContract(name: string, makeStore: () => StoragePort) {
       expect(all[0].name).toBe('Nombre Nuevo')
     })
 
-    it('rechaza dos pacientes con el mismo RUN', async () => {
+    it('rechaza dos pacientes con el mismo RUN en el mismo perfil', async () => {
       const store = makeStore()
-      const p = makePatient()
+      const p = makePatient({ profileId: 'perfil-a' })
       await store.savePatient(p)
-      await expect(store.savePatient(makePatient({ runBody: p.runBody }))).rejects.toThrow()
+      await expect(
+        store.savePatient(makePatient({ runBody: p.runBody, profileId: 'perfil-a' })),
+      ).rejects.toThrow()
+    })
+
+    it('el RUN es único dentro de cada perfil, no entre perfiles (#55)', async () => {
+      const store = makeStore()
+      const a = makePatient({ profileId: 'perfil-a' })
+      const b = makePatient({ runBody: a.runBody, profileId: 'perfil-b' })
+      await store.savePatient(a)
+      await store.savePatient(b)
+      expect(await store.findPatientByRun(a.runBody, 'perfil-a')).toEqual(a)
+      expect(await store.findPatientByRun(a.runBody, 'perfil-b')).toEqual(b)
+      expect(await store.findPatientByRun(a.runBody)).toBeUndefined()
+      await expect(
+        store.savePatient(makePatient({ runBody: a.runBody, profileId: 'perfil-a' })),
+      ).rejects.toThrow()
+    })
+
+    it('lista solo los pacientes del perfil pedido (#55)', async () => {
+      const store = makeStore()
+      const a = makePatient({ profileId: 'perfil-a' })
+      const b = makePatient({ profileId: 'perfil-b' })
+      const sin = makePatient()
+      for (const p of [a, b, sin]) await store.savePatient(p)
+      expect((await store.listPatients('perfil-a')).map((p) => p.id)).toEqual([a.id])
+      expect(await store.listPatients()).toHaveLength(3)
     })
 
     it('lista pacientes por actualización más reciente', async () => {

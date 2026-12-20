@@ -8,9 +8,10 @@ import type { Patient } from '../domain/patient'
 export interface StoragePort {
   savePatient(patient: Patient): Promise<void>
   getPatient(id: string): Promise<Patient | undefined>
-  findPatientByRun(runBody: number): Promise<Patient | undefined>
-  /** Más recientemente actualizados primero. */
-  listPatients(): Promise<Patient[]>
+  /** El RUN es único dentro de cada perfil (#55): busca el del mismo perfil (o sin perfil). */
+  findPatientByRun(runBody: number, profileId?: string): Promise<Patient | undefined>
+  /** Más recientemente actualizados primero. Con `profileId`, solo los de ese perfil. */
+  listPatients(profileId?: string): Promise<Patient[]>
 
   saveConsultation(consultation: Consultation): Promise<void>
   getConsultation(id: string): Promise<Consultation | undefined>

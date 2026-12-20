@@ -5,6 +5,7 @@ import { formatRun } from '../../domain/run'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { formatDate } from '../format'
+import { useProfiles } from '../profiles'
 import { useLoad } from '../storage'
 
 export function PacientesScreen({
@@ -16,8 +17,10 @@ export function PacientesScreen({
 }) {
   const [query, setQuery] = useState('')
   const [today] = useState(() => new Date())
-  const patients = useLoad((s) => searchPatients(s, query), query)
-  const total = useLoad((s) => s.listPatients().then((l) => l.length), '')
+  // Cada perfil ve solo sus pacientes (#55).
+  const profileId = useProfiles().active?.id
+  const patients = useLoad((s) => searchPatients(s, query, profileId), `${profileId}|${query}`)
+  const total = useLoad((s) => s.listPatients(profileId).then((l) => l.length), profileId ?? '')
 
   return (
     <>
