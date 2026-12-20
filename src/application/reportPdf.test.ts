@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
 import { EMPTY_LETTERHEAD } from '../domain/letterhead'
-import { buildReportPdf, wrapText, type ReportPdfInput } from './reportPdf'
+import { buildReportPdf, parseReport, wrapText, type ReportPdfInput } from './reportPdf'
 
 // PNG de 1×1 px generado a mano (no es una foto real).
 const PIXEL = Uint8Array.from(
@@ -30,11 +30,36 @@ describe('wrapText', () => {
   })
 })
 
+describe('parseReport', () => {
+  it('reconoce secciones, rótulos y listas del texto plano', () => {
+    const blocks = parseReport(
+      'Nariz: permeable.\nSubglotis sin lesiones.\n\nCONCLUSIÓN : estudio normal\nSUGERENCIAS:\n1. Control.\n2) Fonoterapia.',
+    )
+    expect(blocks).toEqual([
+      { type: 'labeled', label: 'Nariz', text: 'permeable.' },
+      { type: 'text', text: 'Subglotis sin lesiones.' },
+      { type: 'blank' },
+      { type: 'heading', text: 'CONCLUSIÓN', rest: 'estudio normal' },
+      { type: 'heading', text: 'SUGERENCIAS', rest: '' },
+      { type: 'item', marker: '1.', text: 'Control.' },
+      { type: 'item', marker: '2)', text: 'Fonoterapia.' },
+    ])
+  })
+  it('no confunde una frase con dos puntos con un rótulo', () => {
+    expect(parseReport('Se indica lo siguiente al paciente hoy: reposo')[0].type).toBe('text')
+  })
+})
+
 describe('buildReportPdf', () => {
   it('genera un PDF de una página', async () => {
     const bytes = await buildReportPdf(base)
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')
     expect(await pages(bytes)).toBe(1)
+  })
+
+  it('usa tamaño carta', async () => {
+    const doc = await PDFDocument.load(await buildReportPdf(base))
+    expect(doc.getPage(0).getSize()).toEqual({ width: 612, height: 792 })
   })
 
   it('pasa a otra página cuando el texto es largo', async () => {

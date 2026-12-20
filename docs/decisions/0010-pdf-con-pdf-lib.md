@@ -15,8 +15,9 @@ Usar **pdf-lib** (`src/application/reportPdf.ts`):
 - Fuente estándar Helvetica (sin descargar fuentes): cubre español (tildes, ñ, comillas). Los caracteres que no
   puede dibujar (emojis) se omiten.
 - Fotos JPEG/PNG se incrustan tal cual; otros formatos se pasan a JPEG en la UI antes.
-- Diseño A4: membrete en cada página, datos del paciente, texto con salto de página automático, fotos de a dos
-  con rótulo y "Página X de N".
+- Diseño carta (#56): membrete en cada página, ficha del paciente en una caja, fotos en grilla (hasta 4 por fila)
+  antes de la descripción, texto con su estructura (rótulos "Nariz:" en negrita, secciones en mayúsculas como
+  CONCLUSIÓN, listas numeradas), bloque de firma, contacto al pie y "N / total" si hay más de una página.
 - Membrete: mientras no existan perfiles (#9) se guarda en este equipo desde Ajustes.
 
 ## Consecuencias
