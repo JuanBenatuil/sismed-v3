@@ -1,5 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { LETTERHEAD_LIMITS, type LetterheadTextField } from '../../domain/letterhead'
+import {
+  HEADER_STYLES,
+  LETTERHEAD_LIMITS,
+  type HeaderStyle,
+  type LetterheadTextField,
+} from '../../domain/letterhead'
 import { PROFILE_LIMITS, type Profile } from '../../domain/profile'
 import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { useBackup, useBackupState } from '../backup'
@@ -9,6 +14,7 @@ import { useProfiles } from '../profiles'
 
 const FIELDS: { key: LetterheadTextField; label: string; placeholder: string }[] = [
   { key: 'brand', label: 'Centro o marca', placeholder: 'Centro Médico Ejemplo' },
+  { key: 'tagline', label: 'Lema del centro (opcional)', placeholder: 'Cuidamos tu salud' },
   { key: 'name', label: 'Nombre del médico (ficha y firma)', placeholder: 'Dra. Ana Pérez' },
   { key: 'specialty', label: 'Especialidad', placeholder: 'Otorrinolaringología' },
   {
@@ -90,6 +96,23 @@ function ProfileForm({ profile }: { profile: Profile }) {
             />
           </div>
         ))}
+        <div className="field">
+          <label htmlFor="lh-style">Encabezado del PDF</label>
+          <select
+            id="lh-style"
+            value={letterhead.headerStyle ?? 'claro'}
+            onChange={(e) => {
+              setLetterhead({ ...letterhead, headerStyle: e.target.value as HeaderStyle })
+              setSaved(false)
+            }}
+          >
+            {HEADER_STYLES.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <LogoField
           value={letterhead.logo}
           onChange={(logo) => {

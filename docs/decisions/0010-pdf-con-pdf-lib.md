@@ -20,6 +20,8 @@ Usar **pdf-lib** (`src/application/reportPdf.ts`):
   por fila) antes de la descripción; texto con su estructura (rótulos "Nariz:" en negrita, secciones en mayúsculas
   como CONCLUSIÓN, listas numeradas); firma a la derecha; franja azul al pie con el centro y el contacto. Paleta
   propia del PDF (azul tinta `#1F2A47`, acento menta `#7FCFC8`), Helvetica para el texto y Times para títulos.
+- Tres encabezados a elegir en Ajustes: **claro** (logo y centro a la izquierda, examen a la derecha), **franja**
+  (franja azul a sangre, pide el logo claro) y **centrado**. El centro lleva un lema opcional.
 - El logo se sube en Ajustes, se achica a 600 px y se guarda en el perfil como data URL (viaja con el perfil a la
   nube). Nunca se guarda en el repo.
 - Membrete: mientras no existan perfiles (#9) se guarda en este equipo desde Ajustes.

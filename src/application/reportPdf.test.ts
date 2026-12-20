@@ -57,6 +57,24 @@ describe('buildReportPdf', () => {
     expect(await pages(bytes)).toBe(1)
   })
 
+  it('arma los tres encabezados, con y sin logo', async () => {
+    for (const headerStyle of ['claro', 'franja', 'centrado'] as const) {
+      for (const logo of [undefined, `data:image/png;base64,${btoa(String.fromCharCode(...PIXEL))}`]) {
+        const bytes = await buildReportPdf({
+          ...base,
+          letterhead: {
+            ...base.letterhead,
+            brand: 'Centro Ficticio',
+            tagline: 'Lema de prueba',
+            headerStyle,
+            logo,
+          },
+        })
+        expect(await pages(bytes)).toBe(1)
+      }
+    }
+  })
+
   it('usa tamaño carta', async () => {
     const doc = await PDFDocument.load(await buildReportPdf(base))
     expect(doc.getPage(0).getSize()).toEqual({ width: 612, height: 792 })

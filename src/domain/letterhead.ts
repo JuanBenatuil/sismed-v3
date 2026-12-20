@@ -10,17 +10,29 @@ export interface Letterhead {
   contact: string
   /** Centro o marca, ej. "Clínica Ejemplo". Va arriba si no hay logo, y al pie. */
   brand?: string
+  /** Lema del centro, ej. "Cuidamos tu bienestar". Va bajo el nombre del centro. */
+  tagline?: string
+  /** Cómo se arma el encabezado del PDF. */
+  headerStyle?: HeaderStyle
   /** Logo del centro como data URL (PNG o JPEG), ya achicado en la app. */
   logo?: string
 }
 
-export type LetterheadTextField = Exclude<keyof Letterhead, 'logo'>
+export type HeaderStyle = 'claro' | 'franja' | 'centrado'
+export const HEADER_STYLES: { id: HeaderStyle; label: string }[] = [
+  { id: 'claro', label: 'Claro: logo y centro a la izquierda' },
+  { id: 'franja', label: 'Franja azul (usa el logo claro)' },
+  { id: 'centrado', label: 'Centrado' },
+]
+
+export type LetterheadTextField = Exclude<keyof Letterhead, 'logo' | 'headerStyle'>
 
 export const LETTERHEAD_LIMITS: Record<LetterheadTextField, number> = {
   name: 80,
   specialty: 80,
   contact: 120,
   brand: 60,
+  tagline: 90,
 }
 
 /** Tope del logo en caracteres de data URL (~300 KB de imagen). */
@@ -43,6 +55,8 @@ export function cleanLetterhead(input: Partial<Letterhead>): Letterhead {
     specialty: clean(input.specialty, LETTERHEAD_LIMITS.specialty),
     contact: clean(input.contact, LETTERHEAD_LIMITS.contact),
     brand: clean(input.brand, LETTERHEAD_LIMITS.brand),
+    tagline: clean(input.tagline, LETTERHEAD_LIMITS.tagline),
+    ...(HEADER_STYLES.some((h) => h.id === input.headerStyle) ? { headerStyle: input.headerStyle } : {}),
     ...(isValidLogo(input.logo) ? { logo: input.logo } : {}),
   }
 }

@@ -13,6 +13,7 @@ describe('cleanLetterhead', () => {
       specialty: 'x'.repeat(LETTERHEAD_LIMITS.specialty),
       contact: '',
       brand: '',
+      tagline: '',
     })
   })
 
@@ -22,6 +23,13 @@ describe('cleanLetterhead', () => {
     expect(cleanLetterhead({ logo: 'data:image/svg+xml;base64,PHN2Zz4=' }).logo).toBeUndefined()
     expect(cleanLetterhead({ logo: 'https://ejemplo.cl/logo.png' }).logo).toBeUndefined()
     expect(cleanLetterhead({ logo: `data:image/png;base64,${'A'.repeat(500_000)}` }).logo).toBeUndefined()
+  })
+})
+
+describe('headerStyle', () => {
+  it('solo acepta estilos conocidos', () => {
+    expect(cleanLetterhead({ headerStyle: 'franja' }).headerStyle).toBe('franja')
+    expect(cleanLetterhead({ headerStyle: 'otro' as never }).headerStyle).toBeUndefined()
   })
 })
 
