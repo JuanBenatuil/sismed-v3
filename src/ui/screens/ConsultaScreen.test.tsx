@@ -1,9 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { MemoryStorage } from '../../adapters/memory/MemoryStorage'
 import { reportPhotos } from '../../domain/consultation'
 import { makePatient } from '../../test/storageContract'
+import { seedProfile } from '../../test/profiles'
 import { App } from '../App'
 
 const img = (name: string) => new File([name], `${name}.jpg`, { type: 'image/jpeg' })
@@ -18,6 +19,10 @@ async function abrirConsulta(store: MemoryStorage) {
   await screen.findByRole('list', { name: 'Pasos de la consulta' })
   return { user, p }
 }
+
+beforeEach(() => {
+  seedProfile()
+})
 
 describe('Consulta', () => {
   it('sin cámara avisa y permite agregar fotos desde archivo', async () => {

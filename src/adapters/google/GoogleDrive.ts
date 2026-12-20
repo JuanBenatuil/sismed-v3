@@ -1,0 +1,122 @@
+import { NeedsReconnect, type CloudPort } from '../../ports/CloudPort'
+
+const API = 'https://www.googleapis.com/drive/v3'
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
+const FOLDER = 'application/vnd.google-apps.folder'
+const FOLDERS_KEY = 'sismed.google.folders'
+
+type Fetch = typeof fetch
+
+/** Respaldo en Google Drive con scope `drive.file` (solo ve lo que creó la app). */
+export class GoogleDrive implements CloudPort {
+  private token: () => string
+  private onUnauthorized: () => void
+  private fetch: Fetch
+
+  constructor(token: () => string, onUnauthorized: () => void = () => {}, f: Fetch = fetch.bind(globalThis)) {
+    this.token = token
+    this.onUnauthorized = onUnauthorized
+    this.fetch = f
+  }
+
+  private async call(url: string, init: RequestInit = {}) {
+    const res = await this.fetch(url, {
+      ...init,
+      headers: { ...init.headers, Authorization: `Bearer ${this.token()}` },
+    })
+    if (res.status === 401) {
+      this.onUnauthorized()
+      throw new NeedsReconnect()
+    }
+    if (!res.ok) throw new Error(`Drive respondió ${res.status}`)
+    return res
+  }
+
+  private async find(q: string, space: 'drive' | 'appDataFolder' = 'drive') {
+    const params = new URLSearchParams({
+      q: `${q} and trashed = false`,
+      spaces: space,
+      fields: 'files(id)',
+      pageSize: '10',
+    })
+    const res = await this.call(`${API}/files?${params}`)
+    return ((await res.json()).files as { id: string }[])[0]?.id
+  }
+
+  async ensureFolder(path: string[]) {
+    const cache: Record<string, string> = JSON.parse(localStorage.getItem(FOLDERS_KEY) ?? '{}')
+    let parent = 'root'
+    for (let i = 0; i < path.length; i++) {
+      const key = path.slice(0, i + 1).join('/')
+      if (cache[key]) {
+        parent = cache[key]
+        continue
+      }
+      const name = path[i]
+      const found = await this.find(
+        `name = '${escapeQ(name)}' and mimeType = '${FOLDER}' and '${parent}' in parents`,
+      )
+      parent =
+        found ??
+        (
+          await (
+            await this.call(`${API}/files?fields=id`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
+            })
+          ).json()
+        ).id
+      cache[key] = parent
+      localStorage.setItem(FOLDERS_KEY, JSON.stringify(cache))
+    }
+    return parent
+  }
+
+  private async upload(meta: object, content: Blob, existingId?: string) {
+    const body = new FormData()
+    body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }))
+    body.append('file', content)
+    const url = existingId
+      ? `${UPLOAD}/files/${existingId}?uploadType=multipart&fields=id`
+      : `${UPLOAD}/files?uploadType=multipart&fields=id`
+    const res = await this.call(url, { method: existingId ? 'PATCH' : 'POST', body })
+    return (await res.json()).id as string
+  }
+
+  async putFile(folderId: string, name: string, content: Blob, existingId?: string) {
+    const meta = { name, mimeType: content.type || 'application/octet-stream' }
+    if (existingId) {
+      try {
+        return await this.upload(meta, content, existingId)
+      } catch (e) {
+        // Si alguien borró el archivo en Drive, se vuelve a crear.
+        if (!(e instanceof Error && e.message.endsWith('404'))) throw e
+      }
+    }
+    return this.upload({ ...meta, parents: [folderId] }, content)
+  }
+
+  async readAppFile(name: string) {
+    const id = await this.find(`name = '${escapeQ(name)}'`, 'appDataFolder')
+    if (!id) return undefined
+    return (await this.call(`${API}/files/${id}?alt=media`)).text()
+  }
+
+  async writeAppFile(name: string, content: string) {
+    const id = await this.find(`name = '${escapeQ(name)}'`, 'appDataFolder')
+    const blob = new Blob([content], { type: 'application/json' })
+    const meta = { name, mimeType: 'application/json' }
+    await this.upload(id ? meta : { ...meta, parents: ['appDataFolder'] }, blob, id)
+  }
+
+  /** Correo de la cuenta conectada. */
+  async email(): Promise<string> {
+    const res = await this.call(`${API}/about?fields=user(emailAddress)`)
+    return (await res.json()).user.emailAddress
+  }
+}
+
+export function escapeQ(s: string) {
+  return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+}

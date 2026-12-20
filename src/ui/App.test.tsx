@@ -1,7 +1,8 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryStorage } from '../adapters/memory/MemoryStorage'
+import { seedProfile } from '../test/profiles'
 import { App } from './App'
 
 afterEach(() => vi.restoreAllMocks())
@@ -12,6 +13,10 @@ async function registrar(user: ReturnType<typeof userEvent.setup>, run: string, 
   await user.type(screen.getByLabelText('Nombre completo'), name)
   await user.click(screen.getByRole('button', { name: 'Guardar paciente' }))
 }
+
+beforeEach(() => {
+  seedProfile()
+})
 
 describe('App', () => {
   it('muestra el menú y cambia de sección', async () => {
@@ -96,5 +101,55 @@ describe('App', () => {
     expect(await screen.findByText('Ya existe: José Muñoz')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Abrir ficha existente' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'José Muñoz' })).toBeInTheDocument()
+  })
+})
+
+describe('Perfiles', () => {
+  it('sin perfil pide crear uno y después se puede cambiar o agregar otro', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    expect(screen.getByRole('heading', { name: 'Crea tu perfil' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Crear perfil' }))
+    expect(screen.getByText('Escribe el nombre del médico.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Nombre del médico'), 'Dra. Uno')
+    await user.click(screen.getByRole('button', { name: 'Crear perfil' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pacientes' })).toBeInTheDocument()
+    expect(screen.getByText('Dra. Uno')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cambiar' }))
+
+    expect(screen.getByRole('heading', { name: '¿Quién atiende?' })).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Agregar perfil'), 'Dr. Dos')
+    await user.click(screen.getByRole('button', { name: 'Agregar' }))
+    expect(await screen.findByText('Dr. Dos')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cambiar' }))
+    expect(within(screen.getByRole('list', { name: 'Perfiles' })).getAllByRole('button')).toHaveLength(2)
+  })
+
+  it('usa el membrete guardado antes de los perfiles para crear el primero', async () => {
+    localStorage.clear()
+    localStorage.setItem(
+      'sismed.letterhead',
+      JSON.stringify({ name: 'Dra. Antigua', specialty: 'ORL', contact: '' }),
+    )
+    render(<App store={new MemoryStorage()} />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pacientes' })).toBeInTheDocument()
+    expect(screen.getByText('Dra. Antigua')).toBeInTheDocument()
+  })
+
+  it('en Ajustes edita el nombre y el membrete del perfil activo', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    const name = screen.getByLabelText('Nombre del perfil')
+    await user.clear(name)
+    await user.type(name, 'Dra. Editada')
+    await user.type(screen.getByLabelText('Especialidad'), 'Otorrinolaringología')
+    await user.click(screen.getByRole('button', { name: 'Guardar perfil' }))
+    expect(await screen.findByRole('heading', { name: 'Perfil de Dra. Editada' })).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('sismed.profiles')!)[0].letterhead.specialty).toBe(
+      'Otorrinolaringología',
+    )
   })
 })

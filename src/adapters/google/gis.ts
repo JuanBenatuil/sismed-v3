@@ -1,0 +1,147 @@
+// Conexión con Google Identity Services, modelo de token, sin backend (ADR 0002, PoC #4).
+// El token dura ~1 h y NO hay refresh token: renovarlo abre una ventanita que se cierra sola
+// si la sesión de Google sigue abierta, y solo funciona dentro de un clic del médico.
+import { NeedsReconnect } from '../../ports/CloudPort'
+
+/** Client ID público (no es secreto). Proyecto Google Cloud sismed-518215. */
+export const CLIENT_ID =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  '116206940947-0n79idabj1n2cktdl36i50mo6mugfsrk.apps.googleusercontent.com'
+
+export const SCOPES = [
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive.appdata',
+]
+
+const TOKEN_KEY = 'sismed.google.token'
+const EMAIL_KEY = 'sismed.google.email'
+const MARGIN_MS = 5 * 60 * 1000
+
+type Token = { accessToken: string; expiresAt: number }
+type TokenResponse = { access_token: string; expires_in: number | string; error?: string }
+type TokenClient = { requestAccessToken(o: { prompt: string; login_hint?: string }): void }
+type Gis = {
+  accounts: {
+    oauth2: {
+      initTokenClient(o: {
+        client_id: string
+        scope: string
+        callback: (r: TokenResponse) => void
+        error_callback: (e: { type: string }) => void
+      }): TokenClient
+      revoke(token: string, done: () => void): void
+    }
+  }
+}
+
+const listeners = new Set<() => void>()
+export function onAuthChange(fn: () => void) {
+  listeners.add(fn)
+  return () => void listeners.delete(fn)
+}
+const notify = () => listeners.forEach((fn) => fn())
+
+export function connectedEmail(): string | null {
+  return localStorage.getItem(EMAIL_KEY)
+}
+
+function readToken(): Token | null {
+  try {
+    return JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+/** Token vigente (con 5 min de margen) o null. */
+export function validToken(): string | null {
+  const t = readToken()
+  return t && t.expiresAt - MARGIN_MS > Date.now() ? t.accessToken : null
+}
+
+/** Para el adaptador de Drive: el token o un error que pide un clic. */
+export function tokenOrThrow(): string {
+  const t = validToken()
+  if (!t) throw new NeedsReconnect()
+  return t
+}
+
+export function invalidateToken() {
+  localStorage.removeItem(TOKEN_KEY)
+  notify()
+}
+
+let gis: Promise<Gis> | null = null
+/** Carga el script de Google solo cuando hace falta: sin red la app abre igual. */
+export function loadGis(): Promise<Gis> {
+  const w = window as unknown as { google?: Gis }
+  if (w.google?.accounts?.oauth2) return Promise.resolve(w.google)
+  gis ??= new Promise<Gis>((ok, fail) => {
+    const s = document.createElement('script')
+    s.src = 'https://accounts.google.com/gsi/client'
+    s.async = true
+    s.onload = () => (w.google ? ok(w.google) : fail(new Error('Google no respondió')))
+    s.onerror = () => {
+      gis = null
+      fail(new Error('No se pudo cargar Google. Revisa la conexión a internet.'))
+    }
+    document.head.append(s)
+  })
+  return gis
+}
+
+let client: TokenClient | null = null
+let pending: { ok: (t: string) => void; fail: (e: Error) => void } | null = null
+
+function getClient(g: Gis) {
+  client ??= g.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: SCOPES.join(' '),
+    callback: (r) => {
+      const p = pending
+      pending = null
+      if (r.error || !r.access_token) return p?.fail(new Error(r.error || 'Google no entregó acceso'))
+      const t: Token = { accessToken: r.access_token, expiresAt: Date.now() + Number(r.expires_in) * 1000 }
+      localStorage.setItem(TOKEN_KEY, JSON.stringify(t))
+      notify()
+      p?.ok(t.accessToken)
+    },
+    error_callback: (e) => {
+      const p = pending
+      pending = null
+      p?.fail(new Error(e.type === 'popup_closed' ? 'Se cerró la ventana de Google' : e.type))
+    },
+  })
+  return client
+}
+
+/**
+ * Pide un token a Google. Debe llamarse dentro de un clic y sin `await` antes,
+ * o el navegador bloquea la ventanita. El script ya debe estar cargado (ver `loadGis`).
+ */
+export function requestToken(prompt: '' | 'consent' | 'select_account'): Promise<string> {
+  const w = window as unknown as { google?: Gis }
+  if (!w.google) return Promise.reject(new Error('Google aún no está listo, intenta de nuevo'))
+  pending?.fail(new Error('reemplazado'))
+  return new Promise((ok, fail) => {
+    pending = { ok, fail }
+    const email = connectedEmail()
+    getClient(w.google!).requestAccessToken({ prompt, ...(email ? { login_hint: email } : {}) })
+  })
+}
+
+export function rememberEmail(email: string) {
+  localStorage.setItem(EMAIL_KEY, email)
+  notify()
+}
+
+/** Desconecta este PC (no borra nada local ni en Drive). */
+export function disconnect() {
+  const t = readToken()
+  const w = window as unknown as { google?: Gis }
+  if (t && w.google) w.google.accounts.oauth2.revoke(t.accessToken, () => {})
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(EMAIL_KEY)
+  localStorage.removeItem('sismed.google.folders')
+  notify()
+}

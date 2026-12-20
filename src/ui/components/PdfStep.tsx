@@ -3,7 +3,9 @@ import type { PdfPhoto } from '../../application/reportPdf'
 import type { Consultation, Photo } from '../../domain/consultation'
 import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
-import { loadLetterhead } from '../letterhead'
+import { EMPTY_LETTERHEAD, type Letterhead } from '../../domain/letterhead'
+import { useBackup } from '../backup'
+import { useProfiles } from '../profiles'
 import { useStorage } from '../storage'
 
 /** JPEG y PNG van directo al PDF; otros formatos (webp, etc.) se pasan a JPEG. */
@@ -26,7 +28,13 @@ async function toPdfPhoto(blob: Blob, label?: string): Promise<PdfPhoto> {
   return { bytes: new Uint8Array(await jpeg.arrayBuffer()), format: 'jpg', label }
 }
 
-async function makePdf(store: StoragePort, patient: Patient, consultation: Consultation, photos: Photo[]) {
+async function makePdf(
+  store: StoragePort,
+  letterhead: Letterhead,
+  patient: Patient,
+  consultation: Consultation,
+  photos: Photo[],
+) {
   const pdfPhotos: PdfPhoto[] = []
   for (const p of photos) {
     const blob = await store.getPhotoImage(p.id)
@@ -35,7 +43,7 @@ async function makePdf(store: StoragePort, patient: Patient, consultation: Consu
   // pdf-lib se carga solo al llegar a este paso, para no pesar en el arranque.
   const { buildReportPdf } = await import('../../application/reportPdf')
   const bytes = await buildReportPdf({
-    letterhead: loadLetterhead(),
+    letterhead,
     patient,
     consultation,
     photos: pdfPhotos,
@@ -65,22 +73,32 @@ export function PdfStep({
   onBack: () => void
 }) {
   const store = useStorage()
-  const noLetterhead = !loadLetterhead().name
+  const backup = useBackup()
+  const letterhead = useProfiles().active?.letterhead
+  const noLetterhead = !letterhead?.name
   const photoKey = photos.map((p) => `${p.id}:${p.label ?? ''}`).join(',')
-  const key = [patient.id, consultation.kind, consultation.date, consultation.report, photoKey].join('|')
-  const inputs = useRef({ patient, consultation, photos })
+  const key = [
+    JSON.stringify(letterhead ?? {}),
+    patient.id,
+    consultation.kind,
+    consultation.date,
+    consultation.report,
+    photoKey,
+  ].join('|')
+  const inputs = useRef({ patient, consultation, photos, letterhead, backup })
   useEffect(() => {
-    inputs.current = { patient, consultation, photos }
+    inputs.current = { patient, consultation, photos, letterhead, backup }
   })
   const [result, setResult] = useState<{ key: string; url?: string; error?: string }>()
 
   useEffect(() => {
     let alive = true
     let created: string | undefined
-    const { patient, consultation, photos } = inputs.current
-    makePdf(store, patient, consultation, photos)
+    const { patient, consultation, photos, letterhead, backup } = inputs.current
+    makePdf(store, letterhead ?? EMPTY_LETTERHEAD, patient, consultation, photos)
       .then((blob) => {
         if (!alive) return
+        void backup?.queuePdf(consultation.id, blob)
         created = URL.createObjectURL(blob)
         setResult({ key, url: created })
       })

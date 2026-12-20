@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { openOrStartConsultation } from '../application/consultations'
 import type { StoragePort } from '../ports/StoragePort'
+import { BackupProvider, type BackupController } from './backup'
 import { BackupStatus } from './components/BackupStatus'
 import { Icon, type IconName } from './components/Icon'
 import { AjustesScreen } from './screens/AjustesScreen'
@@ -8,6 +9,8 @@ import { ConsultaScreen } from './screens/ConsultaScreen'
 import { PacientesScreen } from './screens/PacientesScreen'
 import { PatientFormScreen } from './screens/PatientFormScreen'
 import { PatientScreen } from './screens/PatientScreen'
+import { ProfilePicker } from './screens/ProfilePicker'
+import { ProfilesProvider, useProfiles } from './profiles'
 import { StorageContext, useLoad, useStorage } from './storage'
 
 type Section = 'pacientes' | 'consulta' | 'ajustes'
@@ -35,16 +38,26 @@ function runFromQuery(q: string) {
   return /^[\d.\s-]+[kK]?$/.test(q.trim()) ? q.trim() : ''
 }
 
-export function App({ store }: { store: StoragePort }) {
+export function App({ store, backup = null }: { store: StoragePort; backup?: BackupController | null }) {
   return (
     <StorageContext.Provider value={store}>
-      <Shell />
+      <BackupProvider value={backup}>
+        <ProfilesProvider>
+          <ProfileGate />
+        </ProfilesProvider>
+      </BackupProvider>
     </StorageContext.Provider>
   )
 }
 
+function ProfileGate() {
+  const { active } = useProfiles()
+  return active ? <Shell key={active.id} /> : <ProfilePicker />
+}
+
 function Shell() {
   const store = useStorage()
+  const { active, choose } = useProfiles()
   const [view, setView] = useState<View>({ s: 'pacientes' })
   // "Consulta" en el menú vuelve a la última consulta abierta.
   const [lastConsultation, setLastConsultation] = useState<{ id: string; patientId: string }>()
@@ -60,6 +73,14 @@ function Shell() {
         <div className="sidebar__brand">
           <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
           SisMed
+        </div>
+        <div className="sidebar__profile">
+          <span className="truncate" title={active?.name}>
+            {active?.name}
+          </span>
+          <button type="button" className="backup__link" onClick={() => choose(undefined)}>
+            Cambiar
+          </button>
         </div>
         <div className="sidebar__nav">
           {sections.map((s) => (
@@ -77,7 +98,7 @@ function Shell() {
             </button>
           ))}
         </div>
-        <BackupStatus cloudConnected={false} onConnect={() => setView({ s: 'ajustes' })} />
+        <BackupStatus onConnect={() => setView({ s: 'ajustes' })} />
       </nav>
 
       <main className="main">
@@ -102,7 +123,7 @@ function Shell() {
             onBack={() => setView({ s: 'pacientes' })}
             onEdit={() => setView({ s: 'editar', id: view.id })}
             onNewConsultation={async () => {
-              const c = await openOrStartConsultation(store, view.id)
+              const c = await openOrStartConsultation(store, view.id, new Date(), active?.id)
               openConsultation(c.id, view.id)
             }}
             onOpenConsultation={(cid) => openConsultation(cid, view.id)}
