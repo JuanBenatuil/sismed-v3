@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { LETTERHEAD_LIMITS, type Letterhead } from '../../domain/letterhead'
+import { PROFILE_LIMITS, type Profile } from '../../domain/profile'
+import { useBackup, useBackupState } from '../backup'
 import { ScreenHeader } from '../components/ScreenHeader'
-import { loadLetterhead, saveLetterhead } from '../letterhead'
+import { useProfiles } from '../profiles'
 
 const FIELDS: { key: keyof Letterhead; label: string; placeholder: string }[] = [
-  { key: 'name', label: 'Nombre del médico', placeholder: 'Dra. Ana Pérez' },
+  { key: 'name', label: 'Nombre en el membrete', placeholder: 'Dra. Ana Pérez' },
   { key: 'specialty', label: 'Especialidad', placeholder: 'Otorrinolaringología' },
   {
     key: 'contact',
@@ -14,61 +16,187 @@ const FIELDS: { key: keyof Letterhead; label: string; placeholder: string }[] = 
 ]
 
 export function AjustesScreen() {
-  const [value, setValue] = useState(loadLetterhead)
-  const [saved, setSaved] = useState(false)
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    setValue(saveLetterhead(value))
-    setSaved(true)
-  }
-
+  const { active } = useProfiles()
   return (
     <>
       <ScreenHeader title="Ajustes" />
       <div className="content">
-        <form className="card form-card" onSubmit={submit} noValidate>
-          <h2 className="card__title">Membrete del informe</h2>
-          <p className="muted small" style={{ margin: 0 }}>
-            Va arriba de cada página del PDF. Se guarda en este equipo hasta que existan los perfiles de
-            médico.
-          </p>
-          <div className="form-grid">
-            {FIELDS.map((f) => (
-              <div className="field" key={f.key}>
-                <label htmlFor={`lh-${f.key}`}>{f.label}</label>
-                <input
-                  id={`lh-${f.key}`}
-                  value={value[f.key]}
-                  placeholder={f.placeholder}
-                  maxLength={LETTERHEAD_LIMITS[f.key]}
-                  onChange={(e) => {
-                    setValue({ ...value, [f.key]: e.target.value })
-                    setSaved(false)
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-          <div className="actions">
-            <button type="submit" className="btn">
-              Guardar membrete
-            </button>
-            {saved && (
-              <span className="field__hint field__hint--ok" role="status" style={{ alignSelf: 'center' }}>
-                Guardado
-              </span>
-            )}
-          </div>
-        </form>
-        <section className="card empty">
-          <h2 className="card__title">Cuenta y respaldo</h2>
-          <p className="muted" style={{ margin: 0 }}>
-            Sin nube conectada: todo se guarda solo en este equipo. Conectar Google Drive llega en un próximo
-            bloque.
-          </p>
-        </section>
+        {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
+        <AccountCard />
       </div>
     </>
   )
+}
+
+function ProfileForm({ profile }: { profile: Profile }) {
+  const { update } = useProfiles()
+  const [name, setName] = useState(profile.name)
+  const [letterhead, setLetterhead] = useState(profile.letterhead)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!name.trim()) return setError('Escribe el nombre del perfil.')
+    update(profile.id, { name, letterhead })
+    setSaved(true)
+  }
+
+  return (
+    <form className="card form-card" onSubmit={submit} noValidate>
+      <h2 className="card__title truncate" title={profile.name}>
+        Perfil de {profile.name}
+      </h2>
+      <p className="muted small" style={{ margin: 0 }}>
+        El membrete va arriba de cada página del PDF.
+      </p>
+      <div className="form-grid">
+        <div className="field">
+          <label htmlFor="pf-name">Nombre del perfil</label>
+          <input
+            id="pf-name"
+            value={name}
+            maxLength={PROFILE_LIMITS.name}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => {
+              setName(e.target.value)
+              setSaved(false)
+              setError('')
+            }}
+          />
+          {error && <span className="field__hint field__hint--error">{error}</span>}
+        </div>
+        {FIELDS.map((f) => (
+          <div className="field" key={f.key}>
+            <label htmlFor={`lh-${f.key}`}>{f.label}</label>
+            <input
+              id={`lh-${f.key}`}
+              value={letterhead[f.key]}
+              placeholder={f.placeholder}
+              maxLength={LETTERHEAD_LIMITS[f.key]}
+              onChange={(e) => {
+                setLetterhead({ ...letterhead, [f.key]: e.target.value })
+                setSaved(false)
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="actions">
+        <button type="submit" className="btn">
+          Guardar perfil
+        </button>
+        {saved && (
+          <span className="field__hint field__hint--ok" role="status" style={{ alignSelf: 'center' }}>
+            Guardado
+          </span>
+        )}
+      </div>
+    </form>
+  )
+}
+
+export function AccountCard({ intro }: { intro?: string }) {
+  const backup = useBackup()
+  const state = useBackupState()
+  const [ready, setReady] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  // El script de Google se carga al abrir Ajustes: conectar debe pasar dentro del clic.
+  useEffect(() => {
+    if (!backup || !state.online) return
+    let alive = true
+    backup
+      .prepareAuth()
+      .then(() => alive && setReady(true))
+      .catch(() => alive && setReady(false))
+    return () => {
+      alive = false
+    }
+  }, [backup, state.online])
+
+  const act = (fn: () => Promise<void>) => {
+    setBusy(true)
+    setError('')
+    fn()
+      .catch((e) => setError(e instanceof Error ? e.message : 'No se pudo conectar con Google.'))
+      .finally(() => setBusy(false))
+  }
+
+  if (!backup) return null
+
+  if (!state.email) {
+    return (
+      <section className="card form-card empty">
+        <h2 className="card__title">Cuenta y respaldo</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          {intro ??
+            'Sin nube conectada: todo se guarda solo en este equipo. Al conectar la cuenta Google, cada consulta, sus fotos y el PDF se copian solos a una carpeta SisMed en su Drive, y los perfiles quedan iguales en todos los equipos.'}
+        </p>
+        {!state.online && <p className="status status--warn">Necesitas internet para conectar.</p>}
+        <button
+          type="button"
+          className="btn"
+          data-no-renew
+          disabled={!state.online || !ready || busy}
+          onClick={() => act(() => backup.connect())}
+        >
+          {busy ? 'Conectando…' : 'Conectar Google Drive'}
+        </button>
+        {error && (
+          <p className="field__hint field__hint--error" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+    )
+  }
+
+  return (
+    <section className="card form-card empty">
+      <h2 className="card__title">Cuenta y respaldo</h2>
+      <p className="truncate" style={{ margin: 0, maxWidth: '100%' }} title={state.email}>
+        Conectado a {state.email}
+      </p>
+      <p className="muted" style={{ margin: 0 }} role="status">
+        {describe(state)}
+      </p>
+      <div className="actions">
+        {state.pending > 0 && (
+          <button
+            type="button"
+            className="btn"
+            data-no-renew
+            disabled={!state.online || !ready || busy || state.phase === 'uploading'}
+            onClick={() => act(() => backup.uploadNow())}
+          >
+            Subir ahora
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn--secondary"
+          data-no-renew
+          onClick={() => backup.disconnect()}
+        >
+          Desconectar este equipo
+        </button>
+      </div>
+      {error && (
+        <p className="field__hint field__hint--error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function describe(s: ReturnType<typeof useBackupState>) {
+  const n = s.pending === 1 ? '1 cambio' : `${s.pending} cambios`
+  if (!s.online) return s.pending ? `Sin internet: ${n} por subir al volver.` : 'Sin internet.'
+  if (s.phase === 'uploading') return 'Subiendo a Drive…'
+  if (s.phase === 'error') return `No se pudo subir todo (${s.error ?? 'error de Drive'}). Se reintenta solo.`
+  if (s.pending) return `${n} por subir. Se sube al usar la app o con "Subir ahora".`
+  return 'Copia en Drive al día.'
 }

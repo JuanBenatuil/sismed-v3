@@ -959,3 +959,61 @@ a.btn {
   justify-content: center;
   text-decoration: none;
 }
+
+/* Elegir perfil (#9): sin avatares, solo nombres. */
+.picker {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-4);
+  background: var(--bg);
+}
+.picker__box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(440px, 100%);
+}
+.picker__brand {
+  color: var(--text);
+  padding: 0;
+}
+.picker__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.picker__item {
+  display: flex;
+  width: 100%;
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.picker__item:hover {
+  background: var(--primary-soft);
+}
+.sidebar__profile {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 0 10px var(--space-3);
+  color: var(--on-dark);
+  font-size: var(--fs-sm);
+}
+.sidebar__profile .truncate {
+  min-width: 0;
+}
+.sidebar__profile .backup__link {
+  flex: none;
+  margin: 0;
+}

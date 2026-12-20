@@ -4,6 +4,8 @@ export type ConsultationStatus = 'borrador' | 'terminada' | 'enviada'
 export interface Consultation {
   id: string
   patientId: string
+  /** Perfil del médico que la hizo (#9). Las antiguas no lo tienen. */
+  profileId?: string
   /** AAAA-MM-DD */
   date: string
   kind: string

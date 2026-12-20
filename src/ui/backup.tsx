@@ -1,0 +1,179 @@
+import { createContext, useContext, useSyncExternalStore } from 'react'
+import { queueReportPdf, runBackup, syncProfiles } from '../application/backup'
+import type { Profile } from '../domain/profile'
+import type { AuthPort } from '../ports/AuthPort'
+import { NeedsReconnect, type CloudPort } from '../ports/CloudPort'
+import type { StoragePort } from '../ports/StoragePort'
+import type { SyncStatePort } from '../ports/SyncStatePort'
+
+export type BackupState = {
+  email: string | null
+  online: boolean
+  pending: number
+  /** idle: al día o esperando; needsClick: el acceso venció y espera un clic. */
+  phase: 'idle' | 'uploading' | 'needsClick' | 'error'
+  error?: string
+}
+
+type Deps = {
+  store: StoragePort
+  sync: SyncStatePort
+  cloud: CloudPort
+  auth: AuthPort
+  /** Perfiles del equipo; tras subir se reciben los unidos con la nube. */
+  profiles: { list: () => Profile[]; merge: (merged: Profile[]) => void }
+}
+
+const RENEW_EVERY_MS = 10 * 60 * 1000
+
+/**
+ * Coordina el respaldo: sube la bandeja de salida cuando hay red y acceso, y renueva el acceso
+ * dentro de un clic del médico cuando venció (no hay otra forma sin backend, ver PoC #4).
+ */
+export class BackupController {
+  private deps: Deps
+  private state: BackupState
+  private listeners = new Set<() => void>()
+  private timer?: ReturnType<typeof setTimeout>
+  private running = false
+  private again = false
+  private lastRenew = 0
+
+  constructor(deps: Deps) {
+    this.deps = deps
+    this.state = { email: deps.auth.email(), online: navigator.onLine, pending: 0, phase: 'idle' }
+  }
+
+  /** Arranca: escucha la red, renueva en clics y sube lo pendiente. Devuelve cómo detenerlo. */
+  start() {
+    const onOnline = () => {
+      this.set({ online: navigator.onLine })
+      this.schedule(0)
+    }
+    const onClick = (e: MouseEvent) => this.renewOnClick(e)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOnline)
+    document.addEventListener('click', onClick, true)
+    const offAuth = this.deps.auth.onChange(() => this.set({ email: this.deps.auth.email() }))
+    const tick = setInterval(() => this.schedule(0), 60_000)
+    if (this.state.email && navigator.onLine) void this.deps.auth.prepare().catch(() => {})
+    this.schedule(0)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOnline)
+      document.removeEventListener('click', onClick, true)
+      offAuth()
+      clearInterval(tick)
+      clearTimeout(this.timer)
+    }
+  }
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn)
+    return () => void this.listeners.delete(fn)
+  }
+  getState = () => this.state
+
+  private set(patch: Partial<BackupState>) {
+    this.state = { ...this.state, ...patch }
+    this.listeners.forEach((fn) => fn())
+  }
+
+  /** Se llama tras cada cambio local: espera un poco para juntar cambios seguidos. */
+  schedule(delay = 1500) {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => void this.run(), delay)
+  }
+
+  async run() {
+    if (this.running) {
+      this.again = true
+      return
+    }
+    this.running = true
+    try {
+      const { sync, auth } = this.deps
+      const pending = (await sync.list()).length
+      this.set({ pending })
+      if (!this.state.email || !navigator.onLine) return this.set({ phase: 'idle' })
+      if (!auth.hasToken()) return this.set({ phase: pending ? 'needsClick' : 'idle' })
+      this.set({ phase: 'uploading', error: undefined })
+      this.deps.profiles.merge(await syncProfiles(this.deps.cloud, this.deps.profiles.list()))
+      const r = await runBackup({ ...this.deps, profileName: this.profileName })
+      const left = await sync.list()
+      this.set({
+        pending: left.length,
+        phase: r.needsReconnect ? 'needsClick' : r.failed ? 'error' : 'idle',
+        error: left.find((i) => i.error)?.error,
+      })
+    } catch (e) {
+      if (e instanceof NeedsReconnect) return this.set({ phase: 'needsClick' })
+      this.set({ phase: 'error', error: e instanceof Error ? e.message : String(e) })
+    } finally {
+      this.running = false
+      if (this.again) {
+        this.again = false
+        this.schedule(0)
+      }
+    }
+  }
+
+  private profileName = (id?: string) =>
+    this.deps.profiles.list().find((p) => p.id === id)?.name ?? 'Sin perfil'
+
+  prepareAuth() {
+    return this.deps.auth.prepare()
+  }
+
+  /** Conectar la cuenta. Llamar dentro de un clic. */
+  async connect() {
+    const email = await this.deps.auth.connect()
+    this.set({ email })
+    await this.run()
+  }
+
+  /** "Subir ahora": renueva si hace falta (dentro del clic) y sube. */
+  async uploadNow() {
+    if (!this.deps.auth.hasToken()) await this.deps.auth.renew()
+    await this.run()
+  }
+
+  /** El PDF del informe también se respalda (reemplaza al anterior). */
+  async queuePdf(consultationId: string, pdf: Blob) {
+    await queueReportPdf(this.deps.sync, consultationId, pdf)
+    this.schedule()
+  }
+
+  disconnect() {
+    this.deps.auth.disconnect()
+    this.set({ email: null, phase: 'idle', error: undefined })
+  }
+
+  /** Si hay algo por subir y el acceso venció, cualquier clic en un botón lo renueva (~1 s). */
+  private renewOnClick(e: MouseEvent) {
+    const { auth } = this.deps
+    if (!this.state.email || !this.state.pending || !navigator.onLine || auth.hasToken()) return
+    if (!auth.ready() || Date.now() - this.lastRenew < RENEW_EVERY_MS) return
+    if (!(e.target instanceof Element) || !e.target.closest('button, a')) return
+    if ((e.target as Element).closest('[data-no-renew]')) return
+    this.lastRenew = Date.now()
+    auth.renew().then(
+      () => this.schedule(0),
+      () => {},
+    )
+  }
+}
+
+const BackupContext = createContext<BackupController | null>(null)
+export const BackupProvider = BackupContext.Provider
+
+export function useBackup() {
+  return useContext(BackupContext)
+}
+
+const OFF: BackupState = { email: null, online: true, pending: 0, phase: 'idle' }
+const noop = () => () => {}
+export function useBackupState(): BackupState {
+  const c = useBackup()
+  return useSyncExternalStore(c?.subscribe ?? noop, c?.getState ?? (() => OFF))
+}

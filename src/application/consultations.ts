@@ -17,6 +17,7 @@ export async function openOrStartConsultation(
   store: StoragePort,
   patientId: string,
   now = new Date(),
+  profileId?: string,
 ): Promise<Consultation> {
   const draft = (await store.listConsultations(patientId)).find((c) => c.status === 'borrador')
   if (draft) return draft
@@ -24,6 +25,7 @@ export async function openOrStartConsultation(
   const c: Consultation = {
     id: crypto.randomUUID(),
     patientId,
+    ...(profileId ? { profileId } : {}),
     date: localDate(now),
     kind: DEFAULT_KIND,
     status: 'borrador',

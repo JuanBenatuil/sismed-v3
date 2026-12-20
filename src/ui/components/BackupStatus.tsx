@@ -1,31 +1,29 @@
-import { useOnline } from '../useOnline'
+import { useBackup, useBackupState } from '../backup'
 import { Icon } from './Icon'
 
 /**
  * Dónde están los datos, al pie del menú (docs/DISENO.md §3). Texto simple, sin píldora ni punto:
- * solo se pinta de advertencia cuando hay algo realmente en riesgo (sin internet).
- * Por ahora no hay nube conectada: el adaptador de Drive llega en el MVP (#6, #9).
+ * solo se pinta de advertencia cuando hay algo realmente en riesgo.
  */
-export function BackupStatus({
-  cloudConnected,
-  onConnect,
-}: {
-  cloudConnected: boolean
-  onConnect: () => void
-}) {
-  const online = useOnline()
-  if (!online) {
+export function BackupStatus({ onConnect }: { onConnect: () => void }) {
+  const backup = useBackup()
+  const s = useBackupState()
+  const n = s.pending === 1 ? '1 cambio por subir' : `${s.pending} cambios por subir`
+
+  if (!s.online) {
     return (
       <div className="backup backup--warn" role="status">
         <Icon name="wifiOff" size={16} />
         <span>
           Sin internet
-          <span className="backup__sub">Se sube a Drive al volver</span>
+          <span className="backup__sub">
+            {s.email && s.pending ? `${n} al volver` : 'Todo queda en este equipo'}
+          </span>
         </span>
       </div>
     )
   }
-  if (!cloudConnected) {
+  if (!s.email) {
     return (
       <div className="backup" role="status">
         <Icon name="monitor" size={16} />
@@ -33,6 +31,32 @@ export function BackupStatus({
           Guardado solo en este equipo
           <button type="button" className="backup__link" onClick={onConnect}>
             Conectar Google Drive
+          </button>
+        </span>
+      </div>
+    )
+  }
+  if (s.phase === 'uploading') {
+    return (
+      <div className="backup" role="status">
+        <Icon name="upload" size={16} />
+        <span>Subiendo a Drive…</span>
+      </div>
+    )
+  }
+  if (s.pending) {
+    return (
+      <div className={s.phase === 'error' ? 'backup backup--warn' : 'backup'} role="status">
+        <Icon name="upload" size={16} />
+        <span>
+          {s.phase === 'error' ? 'No se pudo subir todo' : n}
+          <button
+            type="button"
+            className="backup__link"
+            data-no-renew
+            onClick={() => void backup?.uploadNow().catch(() => {})}
+          >
+            {s.phase === 'error' ? 'Reintentar' : 'Subir ahora'}
           </button>
         </span>
       </div>
