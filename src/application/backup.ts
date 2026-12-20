@@ -1,0 +1,219 @@
+import type { Consultation, Photo } from '../domain/consultation'
+import type { Patient } from '../domain/patient'
+import { mergeProfiles, parseProfiles, type Profile } from '../domain/profile'
+import { formatRun } from '../domain/run'
+import { NeedsReconnect, type CloudPort } from '../ports/CloudPort'
+import type { StoragePort } from '../ports/StoragePort'
+import type { OutboxItem, SyncStatePort } from '../ports/SyncStatePort'
+
+/**
+ * Envuelve el almacenamiento local: guarda primero en el equipo y deja cada cambio en la
+ * bandeja de salida para subirlo después (ADR 0004). Lecturas: directo al local.
+ */
+export class SyncingStorage implements StoragePort {
+  private local: StoragePort
+  private sync: SyncStatePort
+  private onChange: () => void
+
+  constructor(local: StoragePort, sync: SyncStatePort, onChange: () => void = () => {}) {
+    this.local = local
+    this.sync = sync
+    this.onChange = onChange
+  }
+
+  private async mark(kind: OutboxItem['kind'], id: string, consultationId?: string) {
+    const at = new Date().toISOString()
+    await this.sync.enqueue({
+      key: `${kind}:${id}`,
+      kind,
+      id,
+      at,
+      ...(consultationId ? { consultationId } : {}),
+    })
+    this.onChange()
+  }
+
+  async savePatient(p: Patient) {
+    await this.local.savePatient(p)
+    await this.mark('patient', p.id)
+  }
+  getPatient(id: string) {
+    return this.local.getPatient(id)
+  }
+  findPatientByRun(runBody: number) {
+    return this.local.findPatientByRun(runBody)
+  }
+  listPatients() {
+    return this.local.listPatients()
+  }
+  async saveConsultation(c: Consultation) {
+    await this.local.saveConsultation(c)
+    await this.mark('consultation', c.id)
+  }
+  getConsultation(id: string) {
+    return this.local.getConsultation(id)
+  }
+  listConsultations(patientId: string) {
+    return this.local.listConsultations(patientId)
+  }
+  async addPhoto(photo: Photo, image: Blob) {
+    await this.local.addPhoto(photo, image)
+    await this.mark('photo', photo.id, photo.consultationId)
+    await this.mark('consultation', photo.consultationId)
+  }
+  async updatePhoto(photo: Photo) {
+    await this.local.updatePhoto(photo)
+    // La selección, el orden y el rótulo van en consulta.json.
+    await this.mark('consultation', photo.consultationId)
+  }
+  listPhotos(consultationId: string) {
+    return this.local.listPhotos(consultationId)
+  }
+  getPhotoImage(photoId: string) {
+    return this.local.getPhotoImage(photoId)
+  }
+}
+
+/** Deja el PDF del informe en la bandeja de salida (reemplaza al anterior de la misma consulta). */
+export async function queueReportPdf(sync: SyncStatePort, consultationId: string, pdf: Blob) {
+  await sync.enqueue({
+    key: `pdf:${consultationId}`,
+    kind: 'pdf',
+    id: consultationId,
+    at: new Date().toISOString(),
+    blob: pdf,
+  })
+}
+
+/** Nombre válido como carpeta en Drive y en Windows. */
+export function safeName(s: string) {
+  return (
+    s
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 100) || 'Sin nombre'
+  )
+}
+
+export const ROOT_FOLDER = 'SisMed'
+export const NO_PROFILE = 'Sin perfil'
+
+/** SisMed/<Perfil>/<Paciente RUN>/<AAAA-MM-DD Tipo> */
+export function consultationPath(profileName: string, patient: Patient, c: Consultation) {
+  return [
+    ROOT_FOLDER,
+    safeName(profileName),
+    safeName(`${patient.name} ${formatRun(patient.runBody)}`),
+    safeName(`${c.date} ${c.kind}`),
+  ]
+}
+
+function photoFileName(photo: Photo, type: string) {
+  const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'
+  return `foto ${photo.takenAt.slice(0, 19).replace(/[T:]/g, '-')} ${photo.id.slice(0, 6)}.${ext}`
+}
+
+export type BackupResult = {
+  uploaded: number
+  failed: number
+  /** El token venció: la subida espera un clic del médico. */
+  needsReconnect: boolean
+}
+
+type Ctx = {
+  store: StoragePort
+  sync: SyncStatePort
+  cloud: CloudPort
+  profileName: (id?: string) => string
+}
+
+async function folderFor(ctx: Ctx, consultationId: string) {
+  const c = await ctx.store.getConsultation(consultationId)
+  if (!c) throw new Error('La consulta no existe en este equipo')
+  const patient = await ctx.store.getPatient(c.patientId)
+  if (!patient) throw new Error('El paciente no existe en este equipo')
+  const path = consultationPath(ctx.profileName(c.profileId), patient, c)
+  // Se recuerda la carpeta de cada consulta: si después cambia el nombre, no se duplica.
+  const known = await ctx.sync.getRemoteId(`folder:${c.id}`)
+  if (known) return { c, patient, folderId: known }
+  const folderId = await ctx.cloud.ensureFolder(path)
+  await ctx.sync.setRemoteId(`folder:${c.id}`, folderId)
+  return { c, patient, folderId }
+}
+
+async function put(ctx: Ctx, folderId: string, name: string, content: Blob, remoteKey: string) {
+  const existing = await ctx.sync.getRemoteId(remoteKey)
+  const id = await ctx.cloud.putFile(folderId, name, content, existing)
+  if (id !== existing) await ctx.sync.setRemoteId(remoteKey, id)
+}
+
+const json = (data: unknown) => new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+
+async function upload(ctx: Ctx, item: OutboxItem) {
+  switch (item.kind) {
+    case 'patient': {
+      const p = await ctx.store.getPatient(item.id)
+      if (p) await ctx.cloud.writeAppFile(`paciente-${p.id}.json`, JSON.stringify(p))
+      return
+    }
+    case 'consultation': {
+      const { c, patient, folderId } = await folderFor(ctx, item.id)
+      const photos = await ctx.store.listPhotos(c.id)
+      const data = { version: 1, consultation: c, patient, photos }
+      await put(ctx, folderId, 'consulta.json', json(data), `file:consulta:${c.id}`)
+      return
+    }
+    case 'photo': {
+      const image = await ctx.store.getPhotoImage(item.id)
+      const photos = item.consultationId ? await ctx.store.listPhotos(item.consultationId) : []
+      const photo = photos.find((p) => p.id === item.id)
+      if (!image || !photo) return
+      const { folderId } = await folderFor(ctx, photo.consultationId)
+      await put(ctx, folderId, photoFileName(photo, image.type), image, `file:photo:${photo.id}`)
+      return
+    }
+    case 'pdf': {
+      if (!item.blob) return
+      const { folderId } = await folderFor(ctx, item.id)
+      await put(ctx, folderId, 'informe.pdf', item.blob, `file:pdf:${item.id}`)
+      return
+    }
+  }
+}
+
+/**
+ * Sube la bandeja de salida, lo más antiguo primero. Un error en un elemento no frena a los demás;
+ * si el token venció, se detiene y espera un clic. Nunca borra nada local.
+ */
+export async function runBackup(ctx: Ctx): Promise<BackupResult> {
+  const result: BackupResult = { uploaded: 0, failed: 0, needsReconnect: false }
+  for (const item of await ctx.sync.list()) {
+    try {
+      await upload(ctx, item)
+      await ctx.sync.done(item.key, item.at)
+      result.uploaded++
+    } catch (e) {
+      if (e instanceof NeedsReconnect) {
+        result.needsReconnect = true
+        break
+      }
+      await ctx.sync.failed(item.key, e instanceof Error ? e.message : String(e))
+      result.failed++
+    }
+  }
+  return result
+}
+
+export const PROFILES_FILE = 'perfiles.json'
+
+/** Une los perfiles del equipo con los de la nube y deja ambos iguales. */
+export async function syncProfiles(cloud: CloudPort, local: Profile[]): Promise<Profile[]> {
+  const raw = await cloud.readAppFile(PROFILES_FILE)
+  const remote = raw ? parseProfiles(JSON.parse(raw)) : []
+  const merged = mergeProfiles(local, remote)
+  if (JSON.stringify(merged) !== JSON.stringify(remote)) {
+    await cloud.writeAppFile(PROFILES_FILE, JSON.stringify({ version: 1, profiles: merged }, null, 2))
+  }
+  return merged
+}

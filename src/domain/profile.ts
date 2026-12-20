@@ -1,0 +1,52 @@
+import { cleanLetterhead, type Letterhead } from './letterhead'
+
+/** Perfil de médico, tipo Netflix y sin PIN (ADR 0002). Ordena carpetas y lleva su membrete. */
+export interface Profile {
+  id: string
+  name: string
+  letterhead: Letterhead
+  createdAt: string
+  updatedAt: string
+}
+
+export const PROFILE_LIMITS = { name: 40 } as const
+
+export function cleanProfileName(name: string) {
+  return name.replace(/\s+/g, ' ').trim().slice(0, PROFILE_LIMITS.name)
+}
+
+export function newProfile(name: string, letterhead: Letterhead, now = new Date()): Profile {
+  const iso = now.toISOString()
+  return {
+    id: crypto.randomUUID(),
+    name: cleanProfileName(name),
+    letterhead: cleanLetterhead(letterhead),
+    createdAt: iso,
+    updatedAt: iso,
+  }
+}
+
+/** Une dos listas por id; gana la versión más nueva. Nunca se pierde un perfil. */
+export function mergeProfiles(a: Profile[], b: Profile[]): Profile[] {
+  const byId = new Map<string, Profile>()
+  for (const p of [...a, ...b]) {
+    const prev = byId.get(p.id)
+    if (!prev || p.updatedAt > prev.updatedAt) byId.set(p.id, p)
+  }
+  return [...byId.values()].sort((x, y) => x.createdAt.localeCompare(y.createdAt))
+}
+
+/** Lee perfiles de JSON externo (Drive o equipo) descartando lo que no tenga forma de perfil. */
+export function parseProfiles(raw: unknown): Profile[] {
+  const list = Array.isArray(raw) ? raw : (raw as { profiles?: unknown })?.profiles
+  if (!Array.isArray(list)) return []
+  return list
+    .filter((p): p is Profile => typeof p?.id === 'string' && typeof p?.name === 'string')
+    .map((p) => ({
+      id: p.id,
+      name: cleanProfileName(p.name),
+      letterhead: cleanLetterhead(p.letterhead ?? {}),
+      createdAt: String(p.createdAt ?? ''),
+      updatedAt: String(p.updatedAt ?? ''),
+    }))
+}
