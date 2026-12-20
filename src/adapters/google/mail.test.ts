@@ -44,7 +44,10 @@ describe('GmailMail', () => {
       f,
     )
     await gmail.send(mail)
-    expect(calls[0].headers).toMatchObject({ Authorization: 'Bearer tok', 'Content-Type': 'application/json' })
+    expect(calls[0].headers).toMatchObject({
+      Authorization: 'Bearer tok',
+      'Content-Type': 'application/json',
+    })
     const raw = JSON.parse(calls[0].body as string).raw as string
     expect(raw).not.toMatch(/[+/=]/)
     expect(atob(raw.replace(/-/g, '+').replace(/_/g, '/'))).toContain('To: paciente@ejemplo.cl')
