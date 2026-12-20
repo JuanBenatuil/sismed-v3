@@ -72,7 +72,7 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation, onOpenCon
                   <span className="muted small">{formatDate(c.date)}</span>
                 </span>
                 <span className={c.status === 'borrador' ? 'status status--warn' : 'status'}>
-                  {STATUS_LABEL[c.status]}
+                  {c.imported ? 'Importada' : STATUS_LABEL[c.status]}
                 </span>
               </button>
             ))}

@@ -17,6 +17,8 @@ export interface Consultation {
   /** Último envío por correo al paciente (#15). */
   sentTo?: string
   sentAt?: string
+  /** Informe antiguo traído desde una carpeta (#62): su PDF original es el informe. */
+  imported?: { fileName: string; hash: string }
   createdAt: string
   updatedAt: string
 }

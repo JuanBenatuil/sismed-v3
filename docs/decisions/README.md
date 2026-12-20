@@ -18,3 +18,4 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | [0010](0010-pdf-con-pdf-lib.md) | PDF del informe con pdf-lib | Aceptada |
 | [0011](0011-publicar-en-github-pages.md) | Publicar la app instalable en GitHub Pages | Aceptada |
 | [0012](0012-pacientes-por-perfil.md) | Cada perfil tiene sus propios pacientes | Aceptada |
+| [0013](0013-importar-historial-pdf.md) | Importar historial: leer PDF con pdf.js y agrupar por RUN | Aceptada |

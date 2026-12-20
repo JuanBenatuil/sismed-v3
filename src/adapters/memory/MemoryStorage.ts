@@ -8,6 +8,7 @@ export class MemoryStorage implements StoragePort {
   private consultations = new Map<string, Consultation>()
   private photos = new Map<string, Photo>()
   private images = new Map<string, Blob>()
+  private reportFiles = new Map<string, Blob>()
 
   async savePatient(patient: Patient) {
     const clash = [...this.patients.values()].find(
@@ -59,5 +60,12 @@ export class MemoryStorage implements StoragePort {
   }
   async getPhotoImage(photoId: string) {
     return this.images.get(photoId)
+  }
+
+  async saveReportFile(consultationId: string, pdf: Blob) {
+    this.reportFiles.set(consultationId, pdf)
+  }
+  async getReportFile(consultationId: string) {
+    return this.reportFiles.get(consultationId)
   }
 }
