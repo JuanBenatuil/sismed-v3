@@ -168,13 +168,29 @@ async function put(ctx: Ctx, folderId: string, name: string, content: Blob, remo
   if (id !== existing) await ctx.sync.setRemoteId(remoteKey, id)
 }
 
+/** Huella corta de un texto (FNV-1a), para saber si algo cambió sin guardar la copia. */
+export function fingerprint(text: string) {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(16)
+}
+
+/** Lo que define una consulta para comparar versiones entre PCs (sin la copia del paciente). */
+export function consultationFingerprint(c: Consultation, photos: Photo[]) {
+  const sorted = [...photos].sort((a, b) => a.id.localeCompare(b.id))
+  return fingerprint(JSON.stringify({ c, sorted }))
+}
+
 const json = (data: unknown) => new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
 
 async function upload(ctx: Ctx, item: OutboxItem) {
   switch (item.kind) {
     case 'patient': {
       const p = await ctx.store.getPatient(item.id)
-      if (p) await ctx.cloud.writeAppFile(`paciente-${p.id}.json`, JSON.stringify(p))
+      if (!p) return
+      const text = JSON.stringify(p)
+      await ctx.cloud.writeAppFile(`paciente-${p.id}.json`, text)
+      await ctx.sync.setRemoteId(`synced:patient:${p.id}`, fingerprint(text))
       return
     }
     case 'consultation': {
@@ -182,6 +198,7 @@ async function upload(ctx: Ctx, item: OutboxItem) {
       const photos = await ctx.store.listPhotos(c.id)
       const data = { version: 1, consultation: c, patient, photos }
       await put(ctx, folderId, 'consulta.json', json(data), `file:consulta:${c.id}`)
+      await ctx.sync.setRemoteId(`synced:consultation:${c.id}`, consultationFingerprint(c, photos))
       return
     }
     case 'photo': {

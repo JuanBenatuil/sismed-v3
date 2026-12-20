@@ -19,9 +19,11 @@ void navigator.storage?.persist?.()
 const sync = new DexieSyncState()
 const auth = new GoogleAuth()
 let backup: BackupController | undefined
-const store = new SyncingStorage(new DexieStorage(), sync, () => backup?.schedule())
+const local = new DexieStorage()
+const store = new SyncingStorage(local, sync, () => backup?.schedule())
 backup = new BackupController({
   store,
+  local,
   sync,
   cloud: auth.drive,
   mail: auth.mail,

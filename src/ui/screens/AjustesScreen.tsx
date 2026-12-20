@@ -168,6 +168,21 @@ export function AccountCard({ intro }: { intro?: string }) {
       <p className="muted" style={{ margin: 0 }} role="status">
         {describe(state)}
       </p>
+      {state.notice && (
+        <div className="stack" style={{ gap: 'var(--space-2)' }}>
+          <p className="status status--warn" role="alert" style={{ margin: 0 }}>
+            {state.notice}
+          </p>
+          <button
+            type="button"
+            className="link"
+            onClick={() => backup.dismissNotice()}
+            style={{ alignSelf: 'flex-start' }}
+          >
+            Entendido
+          </button>
+        </div>
+      )}
       <div className="actions">
         {state.pending > 0 && (
           <button

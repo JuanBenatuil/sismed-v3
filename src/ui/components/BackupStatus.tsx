@@ -36,6 +36,19 @@ export function BackupStatus({ onConnect }: { onConnect: () => void }) {
       </div>
     )
   }
+  if (s.notice) {
+    return (
+      <div className="backup backup--warn" role="status">
+        <Icon name="cloud" size={16} />
+        <span>
+          Hay un aviso del respaldo
+          <button type="button" className="backup__link" onClick={onConnect}>
+            Ver en Ajustes
+          </button>
+        </span>
+      </div>
+    )
+  }
   if (s.phase === 'uploading') {
     return (
       <div className="backup" role="status">
