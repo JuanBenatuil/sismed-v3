@@ -39,6 +39,9 @@ const RENEW_EVERY_MS = 10 * 60 * 1000
  * Coordina el respaldo: sube la bandeja de salida cuando hay red y acceso, y renueva el acceso
  * dentro de un clic del médico cuando venció (no hay otra forma sin backend, ver PoC #4).
  */
+/** Nombre del candado compartido entre pestañas (Web Locks API). */
+const BACKUP_LOCK = 'sismed-respaldo'
+
 export class BackupController {
   private deps: Deps
   private state: BackupState
@@ -101,6 +104,24 @@ export class BackupController {
     }
     this.running = true
     try {
+      // Con varias pestañas abiertas, solo una sube a la vez (si no, un correo podía salir repetido).
+      const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+      if (locks) {
+        await locks.request(BACKUP_LOCK, { ifAvailable: true }, async (lock) => {
+          if (lock) await this.runOnce()
+        })
+      } else await this.runOnce()
+    } finally {
+      this.running = false
+      if (this.again) {
+        this.again = false
+        this.schedule(0)
+      }
+    }
+  }
+
+  private async runOnce() {
+    try {
       const { sync, auth } = this.deps
       const pending = (await sync.list()).length
       this.set({ pending })
@@ -129,12 +150,6 @@ export class BackupController {
     } catch (e) {
       if (e instanceof NeedsReconnect) return this.set({ phase: 'needsClick' })
       this.set({ phase: 'error', error: e instanceof Error ? e.message : String(e) })
-    } finally {
-      this.running = false
-      if (this.again) {
-        this.again = false
-        this.schedule(0)
-      }
     }
   }
 
