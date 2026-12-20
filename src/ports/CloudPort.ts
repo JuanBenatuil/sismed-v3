@@ -10,6 +10,27 @@ export interface CloudPort {
   /** Archivo oculto de la app (configuración). `undefined` si no existe. */
   readAppFile(name: string): Promise<string | undefined>
   writeAppFile(name: string, content: string): Promise<void>
+  /** Busca archivos que creó la app (#8). `since`: solo modificados después (ISO). */
+  listFiles(q: FileQuery): Promise<RemoteFile[]>
+  readFile(id: string): Promise<Blob>
+}
+
+export interface FileQuery {
+  /** Nombre exacto. */
+  name?: string
+  /** El nombre empieza así. */
+  namePrefix?: string
+  /** Buscar en la carpeta oculta de la app en vez de las visibles. */
+  appData?: boolean
+  parentId?: string
+  since?: string
+}
+
+export interface RemoteFile {
+  id: string
+  name: string
+  parentId?: string
+  modifiedTime: string
 }
 
 /** La cuenta necesita un clic del médico para renovar el acceso (token vencido). */

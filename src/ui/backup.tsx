@@ -1,5 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import { queueReportMail, queueReportPdf, runBackup, syncProfiles } from '../application/backup'
+import { runPull } from '../application/pull'
+import { notifyDataChanged } from './storage'
 import type { Profile } from '../domain/profile'
 import type { AuthPort } from '../ports/AuthPort'
 import { NeedsReconnect, type CloudPort } from '../ports/CloudPort'
@@ -14,10 +16,15 @@ export type BackupState = {
   /** idle: al día o esperando; needsClick: el acceso venció y espera un clic. */
   phase: 'idle' | 'uploading' | 'needsClick' | 'error'
   error?: string
+  /** Aviso de la última vez que se trajeron datos de otro PC (conflicto, RUN repetido). */
+  notice?: string
 }
 
 type Deps = {
+  /** Con bandeja de salida (lo que se sube). */
   store: StoragePort
+  /** Directo al equipo, para guardar lo que llega de otro PC sin volver a subirlo. */
+  local: StoragePort
   sync: SyncStatePort
   cloud: CloudPort
   mail?: MailPort
@@ -101,6 +108,17 @@ export class BackupController {
       if (!auth.hasToken()) return this.set({ phase: pending ? 'needsClick' : 'idle' })
       this.set({ phase: 'uploading', error: undefined })
       this.deps.profiles.merge(await syncProfiles(this.deps.cloud, this.deps.profiles.list()))
+      const pulled = await runPull(this.deps)
+      if (pulled.patients || pulled.consultations) notifyDataChanged()
+      const notices = [
+        ...(pulled.conflicts
+          ? [
+              'Una consulta cambió en dos equipos: quedó la versión más nueva y la otra se guardó como copia en Drive.',
+            ]
+          : []),
+        ...pulled.warnings,
+      ]
+      if (notices.length) this.set({ notice: notices.join(' ') })
       const r = await runBackup({ ...this.deps, profileName: this.profileName })
       const left = await sync.list()
       this.set({
@@ -156,6 +174,10 @@ export class BackupController {
   /** Correo de esta consulta que espera en la bandeja de salida, si hay. */
   async pendingMail(consultationId: string) {
     return (await this.deps.sync.list()).find((i) => i.key === `mail:${consultationId}`)
+  }
+
+  dismissNotice() {
+    this.set({ notice: undefined })
   }
 
   disconnect() {

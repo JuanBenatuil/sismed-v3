@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest'
+import { MemoryCloud } from '../adapters/memory/MemoryCloud'
+import { MemoryStorage } from '../adapters/memory/MemoryStorage'
+import { MemorySyncState } from '../adapters/memory/MemorySyncState'
+import { fakeImage, makeConsultation, makePatient, makePhoto } from '../test/storageContract'
+import { runBackup, SyncingStorage } from './backup'
+import { runPull } from './pull'
+
+/** Un PC: base local, bandeja de salida y la nube compartida. */
+function pc(cloud: MemoryCloud) {
+  const local = new MemoryStorage()
+  const sync = new MemorySyncState()
+  const store = new SyncingStorage(local, sync)
+  const ctx = { local, sync, cloud, store, profileName: () => 'Dra Ficticia' }
+  return {
+    local,
+    sync,
+    store,
+    push: () => runBackup(ctx),
+    pull: () => runPull(ctx),
+  }
+}
+
+function twoPcs() {
+  const cloud = new MemoryCloud()
+  const other = new MemoryCloud()
+  cloud.shareWith(other)
+  return { a: pc(cloud), b: pc(other), cloud }
+}
+
+describe('traer de otro PC', () => {
+  it('trae pacientes, consultas y fotos hechas en otro PC', async () => {
+    const { a, b } = twoPcs()
+    const p = makePatient({ name: 'Paciente Ficticio' })
+    const c = makeConsultation(p.id, { report: 'Mucosa normal.' })
+    const photo = makePhoto(c.id)
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    await a.store.addPhoto(photo, fakeImage('foto-a'))
+    await a.push()
+
+    const r = await b.pull()
+    expect(r).toMatchObject({ patients: 1, consultations: 1, conflicts: 0 })
+    expect(await b.local.getPatient(p.id)).toEqual(p)
+    expect((await b.local.getConsultation(c.id))?.report).toBe('Mucosa normal.')
+    expect(await (await b.local.getPhotoImage(photo.id))!.text()).toBe('foto-a')
+    expect(await b.sync.list()).toEqual([]) // lo traído no vuelve a subirse
+
+    // Una segunda pasada no trae nada de nuevo.
+    expect(await b.pull()).toMatchObject({ patients: 0, consultations: 0 })
+  })
+
+  it('al editar en el otro PC sube al mismo archivo, sin duplicar', async () => {
+    const { a, b, cloud } = twoPcs()
+    const p = makePatient()
+    const c = makeConsultation(p.id)
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    await a.push()
+    await b.pull()
+    await b.store.saveConsultation({
+      ...c,
+      report: 'Desde B',
+      updatedAt: new Date(Date.now() + 1000).toISOString(),
+    })
+    await b.push()
+    expect(cloud.paths().filter((x) => x.endsWith('consulta.json'))).toHaveLength(1)
+    await a.pull()
+    expect((await a.local.getConsultation(c.id))?.report).toBe('Desde B')
+  })
+
+  it('si cambió en los dos PCs gana la más nueva y la otra queda como copia', async () => {
+    const { a, b, cloud } = twoPcs()
+    const p = makePatient()
+    const c = makeConsultation(p.id, { updatedAt: '2026-12-20T10:00:00.000Z' })
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    await a.push()
+    await b.pull()
+
+    // A edita y sube; B edita después, sin red, y aún no sube.
+    await a.store.saveConsultation({ ...c, report: 'Versión A', updatedAt: '2026-12-20T11:00:00.000Z' })
+    await a.push()
+    await b.store.saveConsultation({ ...c, report: 'Versión B', updatedAt: '2026-12-20T12:00:00.000Z' })
+
+    const r = await b.pull()
+    expect(r.conflicts).toBe(1)
+    expect((await b.local.getConsultation(c.id))?.report).toBe('Versión B')
+    const copy = cloud.paths().find((x) => x.includes('copia de otro equipo'))
+    expect(copy).toBeTruthy()
+    await b.push()
+    await a.pull()
+    expect((await a.local.getConsultation(c.id))?.report).toBe('Versión B')
+  })
+
+  it('si la versión de la nube es más nueva, la de este PC queda como copia', async () => {
+    const { a, b, cloud } = twoPcs()
+    const p = makePatient()
+    const c = makeConsultation(p.id, { updatedAt: '2026-12-20T10:00:00.000Z' })
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    await a.push()
+    await b.pull()
+    await b.store.saveConsultation({ ...c, report: 'Versión B', updatedAt: '2026-12-20T11:00:00.000Z' })
+    await a.store.saveConsultation({ ...c, report: 'Versión A', updatedAt: '2026-12-20T12:00:00.000Z' })
+    await a.push()
+
+    await b.pull()
+    expect((await b.local.getConsultation(c.id))?.report).toBe('Versión A')
+    expect(cloud.paths().some((x) => x.includes('copia de este equipo'))).toBe(true)
+    expect((await b.sync.list()).map((i) => i.key)).not.toContain(`consultation:${c.id}`)
+  })
+
+  it('no duplica un RUN registrado en los dos PCs: avisa y deja el local', async () => {
+    const { a, b } = twoPcs()
+    await a.store.savePatient(makePatient({ runBody: 12345678, name: 'Ficticio A' }))
+    await a.push()
+    await b.local.savePatient(makePatient({ runBody: 12345678, name: 'Ficticio B' }))
+    const r = await b.pull()
+    expect(r.warnings[0]).toMatch(/mismo RUN/)
+    expect((await b.local.findPatientByRun(12345678))?.name).toBe('Ficticio B')
+  })
+})

@@ -11,12 +11,14 @@ import { BackupController } from './backup'
 
 function setup() {
   const sync = new MemorySyncState()
-  const store = new SyncingStorage(new MemoryStorage(), sync)
+  const local = new MemoryStorage()
+  const store = new SyncingStorage(local, sync)
   const cloud = new MemoryCloud()
   const auth = fakeAuth()
   let profiles: Profile[] = [newProfile('Dra. Ficticia', { name: '', specialty: '', contact: '' })]
   const backup = new BackupController({
     store,
+    local,
     sync,
     cloud,
     auth,

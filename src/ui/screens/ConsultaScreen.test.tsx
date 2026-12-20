@@ -131,6 +131,7 @@ describe('Enviar por correo', () => {
     const sent: OutgoingMail[] = []
     const backup = new BackupController({
       store,
+      local,
       sync,
       cloud: new MemoryCloud(),
       mail: { send: async (m) => void sent.push(m) },

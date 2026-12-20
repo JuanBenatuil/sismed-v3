@@ -1,4 +1,4 @@
-import { NeedsReconnect, type CloudPort } from '../../ports/CloudPort'
+import { NeedsReconnect, type CloudPort, type FileQuery, type RemoteFile } from '../../ports/CloudPort'
 
 const API = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
@@ -108,6 +108,42 @@ export class GoogleDrive implements CloudPort {
     const blob = new Blob([content], { type: 'application/json' })
     const meta = { name, mimeType: 'application/json' }
     await this.upload(id ? meta : { ...meta, parents: ['appDataFolder'] }, blob, id)
+  }
+
+  async listFiles(q: FileQuery): Promise<RemoteFile[]> {
+    const parts = ['trashed = false']
+    if (q.name) parts.push(`name = '${escapeQ(q.name)}'`)
+    if (q.namePrefix) parts.push(`name contains '${escapeQ(q.namePrefix)}'`)
+    if (q.parentId) parts.push(`'${escapeQ(q.parentId)}' in parents`)
+    if (q.since) parts.push(`modifiedTime > '${q.since}'`)
+    const out: RemoteFile[] = []
+    let pageToken = ''
+    do {
+      const params = new URLSearchParams({
+        q: parts.join(' and '),
+        spaces: q.appData ? 'appDataFolder' : 'drive',
+        fields: 'nextPageToken,files(id,name,parents,modifiedTime)',
+        pageSize: '1000',
+        ...(pageToken ? { pageToken } : {}),
+      })
+      const data = await (await this.call(`${API}/files?${params}`)).json()
+      for (const f of data.files as {
+        id: string
+        name: string
+        parents?: string[]
+        modifiedTime: string
+      }[]) {
+        // "contains" de Drive busca palabras: se confirma que de verdad empiece así.
+        if (q.namePrefix && !f.name.startsWith(q.namePrefix)) continue
+        out.push({ id: f.id, name: f.name, parentId: f.parents?.[0], modifiedTime: f.modifiedTime })
+      }
+      pageToken = data.nextPageToken ?? ''
+    } while (pageToken)
+    return out
+  }
+
+  async readFile(id: string) {
+    return (await this.call(`${API}/files/${encodeURIComponent(id)}?alt=media`)).blob()
   }
 
   /** Correo de la cuenta conectada. */
