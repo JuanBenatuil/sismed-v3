@@ -8,7 +8,9 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt' sin mostrar aviso: la versión nueva se descarga en segundo plano y se aplica
+      // la próxima vez que se abre la app, nunca en medio de una consulta (ADR 0011).
+      registerType: 'prompt',
       includeAssets: ['favicon.png'],
       manifest: {
         name: 'SisMed',
