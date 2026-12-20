@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { LETTERHEAD_LIMITS, type Letterhead } from '../../domain/letterhead'
+import { addDesigns, BASIC_DESIGN, parseDesignFile } from '../../domain/pdfDesign'
 import { PROFILE_LIMITS, type Profile } from '../../domain/profile'
 import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { useBackup, useBackupState } from '../backup'
@@ -7,7 +8,7 @@ import { ScreenHeader } from '../components/ScreenHeader'
 import { useProfiles } from '../profiles'
 
 const FIELDS: { key: keyof Letterhead; label: string; placeholder: string }[] = [
-  { key: 'name', label: 'Nombre en el membrete', placeholder: 'Dra. Ana Pérez' },
+  { key: 'name', label: 'Nombre en el informe', placeholder: 'Dra. Ana Pérez' },
   { key: 'specialty', label: 'Especialidad', placeholder: 'Otorrinolaringología' },
   {
     key: 'contact',
@@ -25,6 +26,7 @@ export function AjustesScreen() {
         <div className="settings">
           <div className="settings__col stack">
             {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
+            {active && <DesignCard profile={active} />}
             <AccountCard />
           </div>
           {active && <TemplatesCard key={active.id} profile={active} />}
@@ -54,7 +56,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
         Perfil de {profile.name}
       </h2>
       <p className="muted small" style={{ margin: 0 }}>
-        El membrete va arriba de cada página del PDF.
+        Tu nombre va en la ficha y la firma del PDF; el contacto, al pie.
       </p>
       <div className="form-grid">
         <div className="field">
@@ -99,6 +101,91 @@ function ProfileForm({ profile }: { profile: Profile }) {
         )}
       </div>
     </form>
+  )
+}
+
+/** Diseños del PDF: el básico de la app y los que se importan para este perfil (#56). */
+function DesignCard({ profile }: { profile: Profile }) {
+  const { update } = useProfiles()
+  const [message, setMessage] = useState<{ text: string; error?: boolean }>()
+  const designs = [BASIC_DESIGN, ...(profile.designs ?? [])]
+  const current = designs.find((d) => d.id === profile.designId) ?? BASIC_DESIGN
+
+  const importFile = async (file: File) => {
+    try {
+      if (file.size > 3_000_000) throw new Error('El archivo es demasiado grande.')
+      const incoming = parseDesignFile(await file.text())
+      update(profile.id, {
+        designs: addDesigns(profile.designs ?? [], incoming),
+        designId: incoming[0].id,
+      })
+      setMessage({
+        text: incoming.length === 1 ? 'Diseño importado.' : `${incoming.length} diseños importados.`,
+      })
+    } catch (e) {
+      setMessage({ text: e instanceof Error ? e.message : 'No se pudo importar.', error: true })
+    }
+  }
+
+  return (
+    <div className="card form-card">
+      <h2 className="card__title">Diseño del PDF</h2>
+      <p className="muted small" style={{ margin: 0 }}>
+        Logo, colores y encabezado del informe. Se importan como archivo y quedan guardados en este perfil.
+      </p>
+      <div className="design-row">
+        <div className="field">
+          <label htmlFor="pdf-design">Diseño</label>
+          <select
+            id="pdf-design"
+            value={current.id}
+            onChange={(e) => update(profile.id, { designId: e.target.value })}
+          >
+            {designs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <label className="btn btn--secondary">
+          Importar diseño
+          <input
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) void importFile(file)
+            }}
+          />
+        </label>
+        {current.id !== BASIC_DESIGN.id && (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => {
+              update(profile.id, {
+                designs: (profile.designs ?? []).filter((d) => d.id !== current.id),
+                designId: BASIC_DESIGN.id,
+              })
+              setMessage({ text: `Se quitó "${current.name}".` })
+            }}
+          >
+            Quitar
+          </button>
+        )}
+      </div>
+      {message && (
+        <span
+          className={`field__hint ${message.error ? 'field__hint--error' : 'field__hint--ok'}`}
+          role="status"
+        >
+          {message.text}
+        </span>
+      )}
+    </div>
   )
 }
 

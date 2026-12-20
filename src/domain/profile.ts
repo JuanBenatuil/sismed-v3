@@ -1,4 +1,5 @@
 import { cleanLetterhead, type Letterhead } from './letterhead'
+import { cleanDesigns, type PdfDesign } from './pdfDesign'
 import { cleanTemplates, DEFAULT_TEMPLATES, type ReportTemplate } from './reportTemplate'
 
 /** Perfil de médico, tipo Netflix y sin PIN (ADR 0002). Ordena carpetas y lleva su membrete. */
@@ -8,6 +9,10 @@ export interface Profile {
   letterhead: Letterhead
   /** Plantillas de informe del médico (#35). */
   templates: ReportTemplate[]
+  /** Diseños del PDF importados para este perfil (#56). El básico no se guarda: siempre está. */
+  designs?: PdfDesign[]
+  /** Diseño elegido; si falta o no existe, se usa el básico. */
+  designId?: string
   createdAt: string
   updatedAt: string
 }
@@ -62,6 +67,8 @@ export function parseProfiles(raw: unknown): Profile[] {
       name: cleanProfileName(p.name),
       letterhead: cleanLetterhead(p.letterhead ?? {}),
       templates: cleanTemplates(p.templates),
+      ...(Array.isArray(p.designs) && p.designs.length ? { designs: cleanDesigns(p.designs) } : {}),
+      ...(typeof p.designId === 'string' ? { designId: p.designId } : {}),
       createdAt: String(p.createdAt ?? ''),
       updatedAt: String(p.updatedAt ?? ''),
     }))
