@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   addPhoto,
+  applyTemplate,
   labelPhoto,
   movePhoto,
   saveReport,
@@ -8,7 +9,9 @@ import {
   togglePhoto,
 } from '../../application/consultations'
 import { CONSULTATION_LIMITS, reportPhotos, type Consultation, type Photo } from '../../domain/consultation'
+import { DEFAULT_TEMPLATES, type ReportTemplate } from '../../domain/reportTemplate'
 import { formatRun } from '../../domain/run'
+import { useProfiles } from '../profiles'
 import { CameraPanel } from '../components/CameraPanel'
 import { Icon } from '../components/Icon'
 import { PdfStep } from '../components/PdfStep'
@@ -57,6 +60,19 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
   const refresh = () => setVersion((v) => v + 1)
   const [error, setError] = useState('')
   const report = useAutosavedReport(initial)
+  const [kind, setKind] = useState(initial.kind)
+  const [keptText, setKeptText] = useState<ReportTemplate>()
+  const templates = useProfiles().active?.templates ?? DEFAULT_TEMPLATES
+
+  const chooseTemplate = async (t: ReportTemplate) => {
+    report.flush()
+    // Si el texto sigue igual a una plantilla (o vacío), se cambia; si el médico ya escribió, se respeta.
+    const untouched = !report.text.trim() || templates.some((x) => x.text === report.text)
+    const next = await applyTemplate(store, initial, t, untouched)
+    setKind(next.kind)
+    if (untouched) report.load(next)
+    setKeptText(untouched ? undefined : t)
+  }
 
   const onCapture = useCallback(
     async (image: Blob) => {
@@ -76,7 +92,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
 
   return (
     <>
-      <ScreenHeader crumb={crumb} title={`${initial.kind} · ${formatDate(initial.date)}`} onBack={onBack} />
+      <ScreenHeader crumb={crumb} title={`${kind} · ${formatDate(initial.date)}`} onBack={onBack} />
       <div className="content content--fill">
         <div className="steps-bar">
           <ol className="steps" aria-label="Pasos de la consulta">
@@ -181,6 +197,39 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
         {step === 2 && (
           <div className="split split--fill">
             <section className="card split__main editor">
+              <div className="editor__bar">
+                <label htmlFor="examen">Examen</label>
+                <select
+                  id="examen"
+                  value={templates.find((t) => t.name === kind)?.id ?? ''}
+                  onChange={(e) => {
+                    const t = templates.find((x) => x.id === e.target.value)
+                    if (t) void chooseTemplate(t)
+                  }}
+                >
+                  {!templates.some((t) => t.name === kind) && <option value="">{kind}</option>}
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                {keptText && (
+                  <span className="muted small editor__note">
+                    Se mantuvo el texto ya escrito.{' '}
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => {
+                        report.change(keptText.text)
+                        setKeptText(undefined)
+                      }}
+                    >
+                      Usar el texto de la plantilla
+                    </button>
+                  </span>
+                )}
+              </div>
               <label htmlFor="informe" className="sr-only">
                 Texto del informe
               </label>
@@ -239,7 +288,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
         {step === 3 && patient && (
           <PdfStep
             patient={patient}
-            consultation={{ ...initial, report: report.text }}
+            consultation={{ ...initial, kind, report: report.text }}
             photos={inReport}
             onBack={() => setStep(2)}
           />
@@ -280,7 +329,15 @@ function useAutosavedReport(initial: Consultation) {
   // Al salir de la pantalla, guardar lo pendiente.
   useEffect(() => flush, [flush])
 
-  return { text, saving, change, flush }
+  /** Toma un texto ya guardado (por ejemplo, al aplicar una plantilla). */
+  const load = useCallback((c: Consultation) => {
+    clearTimeout(timer.current)
+    pending.current = null
+    latest.current = c
+    setText(c.report ?? '')
+  }, [])
+
+  return { text, saving, change, flush, load }
 }
 
 function PhotoToggle({

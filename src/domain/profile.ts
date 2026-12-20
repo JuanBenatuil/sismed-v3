@@ -1,10 +1,13 @@
 import { cleanLetterhead, type Letterhead } from './letterhead'
+import { cleanTemplates, DEFAULT_TEMPLATES, type ReportTemplate } from './reportTemplate'
 
 /** Perfil de médico, tipo Netflix y sin PIN (ADR 0002). Ordena carpetas y lleva su membrete. */
 export interface Profile {
   id: string
   name: string
   letterhead: Letterhead
+  /** Plantillas de informe del médico (#35). */
+  templates: ReportTemplate[]
   createdAt: string
   updatedAt: string
 }
@@ -21,6 +24,7 @@ export function newProfile(name: string, letterhead: Letterhead, now = new Date(
     id: crypto.randomUUID(),
     name: cleanProfileName(name),
     letterhead: cleanLetterhead(letterhead),
+    templates: DEFAULT_TEMPLATES,
     createdAt: iso,
     updatedAt: iso,
   }
@@ -46,6 +50,7 @@ export function parseProfiles(raw: unknown): Profile[] {
       id: p.id,
       name: cleanProfileName(p.name),
       letterhead: cleanLetterhead(p.letterhead ?? {}),
+      templates: cleanTemplates(p.templates),
       createdAt: String(p.createdAt ?? ''),
       updatedAt: String(p.updatedAt ?? ''),
     }))

@@ -123,7 +123,13 @@ function Shell() {
             onBack={() => setView({ s: 'pacientes' })}
             onEdit={() => setView({ s: 'editar', id: view.id })}
             onNewConsultation={async () => {
-              const c = await openOrStartConsultation(store, view.id, new Date(), active?.id)
+              const c = await openOrStartConsultation(
+                store,
+                view.id,
+                new Date(),
+                active?.id,
+                active?.templates[0],
+              )
               openConsultation(c.id, view.id)
             }}
             onOpenConsultation={(cid) => openConsultation(cid, view.id)}

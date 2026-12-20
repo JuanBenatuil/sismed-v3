@@ -169,3 +169,45 @@ describe('Enviar por correo', () => {
     expect(c).toMatchObject({ status: 'enviada', sentTo: 'paciente@ejemplo.cl' })
   })
 })
+
+describe('Plantillas', () => {
+  it('se editan en Ajustes y se eligen en el informe sin pisar lo ya escrito', async () => {
+    const store = new MemoryStorage()
+    const user = userEvent.setup()
+    const p = makePatient({ name: 'Paciente De Prueba' })
+    await store.savePatient(p)
+    render(<App store={store} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Ajustes' }))
+    await user.click(screen.getByRole('button', { name: 'Agregar plantilla' }))
+    const name = screen.getByLabelText('Nombre del examen')
+    await user.clear(name)
+    await user.type(name, 'Laringoscopía')
+    await user.type(screen.getByLabelText('Texto de la plantilla'), 'Cuerdas vocales:')
+    await user.click(screen.getByRole('button', { name: 'Guardar plantillas' }))
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+    await user.click(await screen.findByText('Paciente De Prueba'))
+    await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
+    await user.click(await screen.findByRole('button', { name: 'Continuar al informe' }))
+    const examen = screen.getByLabelText('Examen')
+    const texto = screen.getByLabelText('Texto del informe') as HTMLTextAreaElement
+    expect(texto.value).toContain('Hallazgos:')
+
+    // Texto sin tocar: se cambia por el de la plantilla.
+    await user.selectOptions(examen, 'Laringoscopía')
+    await waitFor(() => expect(texto.value).toBe('Cuerdas vocales:'))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Laringoscopía')
+
+    // Texto ya escrito: se mantiene y se ofrece reemplazarlo.
+    await user.type(texto, ' normales.')
+    await user.selectOptions(examen, 'Nasofibroscopía')
+    expect(await screen.findByText(/Se mantuvo el texto ya escrito/)).toBeInTheDocument()
+    expect(texto.value).toBe('Cuerdas vocales: normales.')
+    const [c] = await store.listConsultations(p.id)
+    await waitFor(async () => expect((await store.getConsultation(c.id))?.kind).toBe('Nasofibroscopía'))
+    await user.click(screen.getByRole('button', { name: 'Usar el texto de la plantilla' }))
+    expect(texto.value).toContain('Hallazgos:')
+  })
+})

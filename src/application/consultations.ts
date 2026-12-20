@@ -1,8 +1,6 @@
 import { CONSULTATION_LIMITS, type Consultation, type Photo } from '../domain/consultation'
-import { DEFAULT_REPORT_TEMPLATE } from '../domain/reportTemplate'
+import { DEFAULT_TEMPLATES, type ReportTemplate } from '../domain/reportTemplate'
 import type { StoragePort } from '../ports/StoragePort'
-
-const DEFAULT_KIND = 'Nasofibroscopía'
 
 function localDate(d: Date) {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -18,6 +16,7 @@ export async function openOrStartConsultation(
   patientId: string,
   now = new Date(),
   profileId?: string,
+  template: ReportTemplate = DEFAULT_TEMPLATES[0],
 ): Promise<Consultation> {
   const draft = (await store.listConsultations(patientId)).find((c) => c.status === 'borrador')
   if (draft) return draft
@@ -27,9 +26,9 @@ export async function openOrStartConsultation(
     patientId,
     ...(profileId ? { profileId } : {}),
     date: localDate(now),
-    kind: DEFAULT_KIND,
+    kind: template.name,
     status: 'borrador',
-    report: DEFAULT_REPORT_TEMPLATE,
+    report: template.text,
     createdAt: iso,
     updatedAt: iso,
   }
@@ -107,6 +106,28 @@ export async function saveReport(store: StoragePort, c: Consultation, report: st
   const next = {
     ...current,
     report: report.slice(0, CONSULTATION_LIMITS.report),
+    updatedAt: now.toISOString(),
+  }
+  await store.saveConsultation(next)
+  return next
+}
+
+/**
+ * Cambia el examen de la consulta según una plantilla. El texto se reemplaza solo si se pide
+ * (por ejemplo, si el médico aún no lo había tocado). Se relee para no pisar otros cambios.
+ */
+export async function applyTemplate(
+  store: StoragePort,
+  c: Consultation,
+  template: ReportTemplate,
+  replaceText: boolean,
+  now = new Date(),
+) {
+  const current = (await store.getConsultation(c.id)) ?? c
+  const next = {
+    ...current,
+    kind: template.name,
+    ...(replaceText ? { report: template.text } : {}),
     updatedAt: now.toISOString(),
   }
   await store.saveConsultation(next)
