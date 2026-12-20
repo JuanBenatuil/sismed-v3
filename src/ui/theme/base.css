@@ -1031,3 +1031,68 @@ a.btn {
   line-height: 1.4;
   resize: none;
 }
+
+/* Ajustes en dos columnas: perfil y cuenta | plantillas (#35) */
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  flex: 1;
+  min-height: 0;
+}
+.settings__col {
+  min-height: 0;
+  overflow-y: auto;
+}
+.settings__col .form-card {
+  max-width: none;
+}
+.settings__templates {
+  min-height: 0;
+}
+.settings__text {
+  flex: 1;
+  min-height: 120px;
+}
+.settings__text textarea {
+  flex: 1;
+  min-height: 0;
+}
+@media (max-width: 900px) {
+  .settings {
+    grid-template-columns: 1fr;
+  }
+}
+.editor__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 22px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.editor__bar select {
+  height: 34px;
+  max-width: 260px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.editor__note {
+  font-weight: 400;
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-soft-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

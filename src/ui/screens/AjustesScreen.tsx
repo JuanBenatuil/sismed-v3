@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { LETTERHEAD_LIMITS, type Letterhead } from '../../domain/letterhead'
 import { PROFILE_LIMITS, type Profile } from '../../domain/profile'
+import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { useBackup, useBackupState } from '../backup'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { useProfiles } from '../profiles'
@@ -20,9 +21,14 @@ export function AjustesScreen() {
   return (
     <>
       <ScreenHeader title="Ajustes" />
-      <div className="content">
-        {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
-        <AccountCard />
+      <div className="content content--fill">
+        <div className="settings">
+          <div className="settings__col stack">
+            {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
+            <AccountCard />
+          </div>
+          {active && <TemplatesCard key={active.id} profile={active} />}
+        </div>
       </div>
     </>
   )
@@ -199,4 +205,112 @@ function describe(s: ReturnType<typeof useBackupState>) {
   if (s.phase === 'error') return `No se pudo subir todo (${s.error ?? 'error de Drive'}). Se reintenta solo.`
   if (s.pending) return `${n} por subir. Se sube al usar la app o con "Subir ahora".`
   return 'Copia en Drive al día.'
+}
+
+/** Plantillas del informe del perfil activo (#35). El nombre es el examen de la consulta. */
+function TemplatesCard({ profile }: { profile: Profile }) {
+  const { update } = useProfiles()
+  const [list, setList] = useState<ReportTemplate[]>(profile.templates)
+  const [selected, setSelected] = useState(profile.templates[0]?.id)
+  const [saved, setSaved] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState('')
+  const current = list.find((t) => t.id === selected) ?? list[0]
+
+  const edit = (changes: Partial<ReportTemplate>) => {
+    setList(list.map((t) => (t.id === current.id ? { ...t, ...changes } : t)))
+    setSaved(false)
+    setError('')
+  }
+  const save = (next = list) => {
+    if (next.some((t) => !t.name.trim())) return setError('Cada plantilla necesita el nombre del examen.')
+    update(profile.id, { templates: next })
+    setSaved(true)
+  }
+  const add = () => {
+    const t = { id: crypto.randomUUID(), name: 'Examen nuevo', text: '' }
+    setList([...list, t])
+    setSelected(t.id)
+    setSaved(false)
+  }
+  const remove = () => {
+    if (!confirmDelete) return setConfirmDelete(true)
+    const next = list.filter((t) => t.id !== current.id)
+    setList(next)
+    setSelected(next[0]?.id)
+    setConfirmDelete(false)
+    save(next)
+  }
+
+  return (
+    <section className="card stack settings__templates">
+      <h2 className="card__title">Plantillas de informe</h2>
+      <div className="form-grid">
+        <div className="field">
+          <label htmlFor="tpl-pick">Plantilla</label>
+          <select
+            id="tpl-pick"
+            value={current.id}
+            onChange={(e) => {
+              setSelected(e.target.value)
+              setConfirmDelete(false)
+            }}
+          >
+            {list.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name || 'Sin nombre'}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="tpl-name">Nombre del examen</label>
+          <input
+            id="tpl-name"
+            value={current.name}
+            maxLength={TEMPLATE_LIMITS.name}
+            aria-invalid={error && !current.name.trim() ? true : undefined}
+            onChange={(e) => edit({ name: e.target.value })}
+          />
+        </div>
+      </div>
+      <div className="field settings__text">
+        <label htmlFor="tpl-text">Texto de la plantilla</label>
+        <textarea
+          id="tpl-text"
+          className="mail-text"
+          value={current.text}
+          maxLength={TEMPLATE_LIMITS.text}
+          onChange={(e) => edit({ text: e.target.value })}
+          spellCheck
+        />
+      </div>
+      {error && (
+        <p className="field__hint field__hint--error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <button type="button" className="btn" onClick={() => save()}>
+          Guardar plantillas
+        </button>
+        <button
+          type="button"
+          className="btn btn--secondary"
+          disabled={list.length >= TEMPLATE_LIMITS.count}
+          onClick={add}
+        >
+          Agregar plantilla
+        </button>
+        <button type="button" className="btn btn--secondary" disabled={list.length <= 1} onClick={remove}>
+          {confirmDelete ? 'Confirmar: eliminar' : 'Eliminar plantilla'}
+        </button>
+        {saved && (
+          <span className="field__hint field__hint--ok" role="status" style={{ alignSelf: 'center' }}>
+            Guardado
+          </span>
+        )}
+      </div>
+    </section>
+  )
 }
