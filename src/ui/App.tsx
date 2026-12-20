@@ -7,6 +7,7 @@ import { BackupStatus } from './components/BackupStatus'
 import { Icon, type IconName } from './components/Icon'
 import { AjustesScreen } from './screens/AjustesScreen'
 import { ConsultaScreen } from './screens/ConsultaScreen'
+import { ImportarScreen } from './screens/ImportarScreen'
 import { PacientesScreen } from './screens/PacientesScreen'
 import { PatientFormScreen } from './screens/PatientFormScreen'
 import { PatientScreen } from './screens/PatientScreen'
@@ -23,6 +24,7 @@ type View =
   | { s: 'editar'; id: string }
   | { s: 'consulta'; id?: string; patientId?: string }
   | { s: 'ajustes' }
+  | { s: 'importar' }
 
 const sections: { id: Section; label: string; icon: IconName }[] = [
   { id: 'pacientes', label: 'Pacientes', icon: 'users' },
@@ -31,7 +33,7 @@ const sections: { id: Section; label: string; icon: IconName }[] = [
 ]
 
 function sectionOf(v: View): Section {
-  return v.s === 'consulta' ? 'consulta' : v.s === 'ajustes' ? 'ajustes' : 'pacientes'
+  return v.s === 'consulta' ? 'consulta' : v.s === 'ajustes' || v.s === 'importar' ? 'ajustes' : 'pacientes'
 }
 
 /** Si lo buscado parece un RUN, se usa para prellenar el formulario de paciente nuevo. */
@@ -148,7 +150,13 @@ function Shell() {
             onBack={view.patientId ? () => setView({ s: 'paciente', id: view.patientId! }) : undefined}
           />
         )}
-        {view.s === 'ajustes' && <AjustesScreen />}
+        {view.s === 'ajustes' && <AjustesScreen onImport={() => setView({ s: 'importar' })} />}
+        {view.s === 'importar' && (
+          <ImportarScreen
+            onBack={() => setView({ s: 'ajustes' })}
+            onDone={() => setView({ s: 'pacientes' })}
+          />
+        )}
       </main>
     </div>
   )

@@ -12,6 +12,11 @@ export default defineConfig({
       // la próxima vez que se abre la app, nunca en medio de una consulta (ADR 0011).
       registerType: 'prompt',
       includeAssets: ['favicon.png'],
+      workbox: {
+        // El lector de PDF (importar historial, #62) es un .mjs de ~1,3 MB: también debe andar sin internet.
+        globPatterns: ['**/*.{js,mjs,css,html}'],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+      },
       manifest: {
         name: 'SisMed',
         short_name: 'SisMed',

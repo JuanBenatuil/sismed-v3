@@ -3,7 +3,7 @@ import type { Patient } from '../domain/patient'
 import { NeedsReconnect, type CloudPort, type RemoteFile } from '../ports/CloudPort'
 import type { StoragePort } from '../ports/StoragePort'
 import type { SyncStatePort } from '../ports/SyncStatePort'
-import { consultationFingerprint, fingerprint } from './backup'
+import { consultationFingerprint, fingerprint, reportFileName } from './backup'
 
 /**
  * Trae a este PC lo que otros PCs subieron a la nube (#8).
@@ -150,7 +150,8 @@ async function pullConsultation(ctx: Ctx, f: RemoteFile, now: Date, r: PullResul
     if (!(await savePatientSafe(ctx, data.patient, r))) return
   }
   await ctx.local.saveConsultation(remote)
-  const complete = await pullPhotos(ctx, remote.id, photos, f.parentId)
+  const complete =
+    (await pullPhotos(ctx, remote.id, photos, f.parentId)) && (await pullReportFile(ctx, remote, f.parentId))
   if (complete) await ctx.sync.setRemoteId(`synced:${key}`, hash)
   else r.incomplete = true
   r.consultations++
@@ -179,4 +180,15 @@ async function pullPhotos(ctx: Ctx, consultationId: string, photos: Photo[], fol
     await ctx.sync.setRemoteId(`file:photo:${p.id}`, file.id)
   }
   return complete
+}
+
+/** Informe importado (#62): su PDF original. Devuelve false si aún no está en la nube. */
+async function pullReportFile(ctx: Ctx, c: Consultation, folderId?: string) {
+  if (!c.imported || (await ctx.local.getReportFile(c.id))) return true
+  if (!folderId) return false
+  const [file] = await ctx.cloud.listFiles({ parentId: folderId, name: reportFileName(c) })
+  if (!file) return false
+  await ctx.local.saveReportFile(c.id, await ctx.cloud.readFile(file.id))
+  await ctx.sync.setRemoteId(`file:pdf:${c.id}`, file.id)
+  return true
 }

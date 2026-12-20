@@ -25,4 +25,8 @@ export interface StoragePort {
   /** Fotos de una consulta, por hora de captura. */
   listPhotos(consultationId: string): Promise<Photo[]>
   getPhotoImage(photoId: string): Promise<Blob | undefined>
+
+  /** PDF que es el informe de la consulta (informes importados, #62). Reemplaza al anterior. */
+  saveReportFile(consultationId: string, pdf: Blob): Promise<void>
+  getReportFile(consultationId: string): Promise<Blob | undefined>
 }

@@ -10,6 +10,7 @@ export class DexieStorage implements StoragePort {
     consultations: EntityTable<Consultation, 'id'>
     photos: EntityTable<Photo, 'id'>
     photoImages: EntityTable<{ id: string; image: Blob }, 'id'>
+    reportFiles: EntityTable<{ id: string; pdf: Blob }, 'id'>
   }
 
   constructor(name = 'sismed') {
@@ -28,6 +29,10 @@ export class DexieStorage implements StoragePort {
     // (Los pacientes sin perfil no entran al índice compuesto; se les asigna uno al abrir la app.)
     this.db.version(3).stores({
       patients: 'id, runBody, updatedAt, profileId, &[profileId+runBody]',
+    })
+    // v4: PDF de los informes importados (#62), por id de consulta.
+    this.db.version(4).stores({
+      reportFiles: 'id',
     })
   }
 
@@ -81,5 +86,12 @@ export class DexieStorage implements StoragePort {
 
   close() {
     this.db.close()
+  }
+
+  async saveReportFile(consultationId: string, pdf: Blob) {
+    await this.db.reportFiles.put({ id: consultationId, pdf })
+  }
+  async getReportFile(consultationId: string) {
+    return (await this.db.reportFiles.get(consultationId))?.pdf
   }
 }

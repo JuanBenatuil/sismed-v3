@@ -25,7 +25,7 @@ const FIELDS: { key: keyof Letterhead; label: string; placeholder: string }[] = 
   },
 ]
 
-export function AjustesScreen() {
+export function AjustesScreen({ onImport }: { onImport?: () => void }) {
   const { active, update } = useProfiles()
   // Diseño del PDF que se está creando o editando (#57); mientras, ocupa toda la pantalla.
   const [editing, setEditing] = useState<PdfDesign>()
@@ -62,6 +62,17 @@ export function AjustesScreen() {
             {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
             {active && <DesignCard profile={active} onEdit={setEditing} />}
             <AccountCard />
+            {active && onImport && (
+              <section className="card form-card empty">
+                <h2 className="card__title">Informes antiguos</h2>
+                <p className="muted" style={{ margin: 0 }}>
+                  Trae los informes en PDF que tienes en una carpeta del computador.
+                </p>
+                <button type="button" className="btn btn--secondary" onClick={onImport}>
+                  Importar historial
+                </button>
+              </section>
+            )}
           </div>
           {active && <TemplatesCard key={active.id} profile={active} />}
         </div>

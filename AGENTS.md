@@ -90,7 +90,7 @@ src/
   domain/        entidades y reglas (Paciente, Consulta, Informe, Perfil, RUN) — sin dependencias externas
   application/   casos de uso (crearConsulta, generarInforme, sincronizar…)
   ports/         interfaces (StoragePort, MailPort, CameraPort…)
-  adapters/      implementaciones (local/ Dexie, memory/ para tests, google/ GIS + Drive, onedrive/, camera/)
+  adapters/      implementaciones (local/ Dexie, memory/ para tests, google/ GIS + Drive, onedrive/, camera/, pdf/ pdf.js)
                  todo adaptador de StoragePort pasa src/test/storageContract.ts;
                  toda bandeja de salida (SyncStatePort) pasa src/test/syncStateContract.ts
   ui/            componentes, pantallas React y theme/ (tokens.css = tokens de docs/DISENO.md)

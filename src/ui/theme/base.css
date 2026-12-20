@@ -1287,3 +1287,78 @@ button.picker__card:focus-visible {
     min-height: 480px;
   }
 }
+
+/* Importar historial (#62): pacientes | por revisar, cada lista se desplaza dentro de su panel */
+.import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1;
+  min-height: 0;
+}
+.import__panel {
+  display: flex;
+  flex-direction: column;
+}
+.split--fill > .import__panel {
+  overflow: hidden;
+}
+.import__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.import__row {
+  flex-wrap: nowrap;
+}
+.import__name input,
+.import__review input {
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-base);
+}
+.import__name input[aria-invalid='true'],
+.import__review input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.import__review {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-3) 18px;
+  border-bottom: 1px solid var(--border);
+}
+.import__review-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  font-weight: 600;
+}
+.import__review-head .link {
+  flex: none;
+  white-space: nowrap;
+}
+.import__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.import__foot > p {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.import-progress {
+  width: 100%;
+  max-width: 480px;
+  accent-color: var(--primary);
+}

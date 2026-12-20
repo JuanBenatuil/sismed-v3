@@ -73,6 +73,14 @@ export class SyncingStorage implements StoragePort {
   getPhotoImage(photoId: string) {
     return this.local.getPhotoImage(photoId)
   }
+  async saveReportFile(consultationId: string, pdf: Blob) {
+    await this.local.saveReportFile(consultationId, pdf)
+    await queueReportPdf(this.sync, consultationId, pdf)
+    this.onChange()
+  }
+  getReportFile(consultationId: string) {
+    return this.local.getReportFile(consultationId)
+  }
 }
 
 /** Deja el PDF del informe en la bandeja de salida (reemplaza al anterior de la misma consulta). */
@@ -125,6 +133,13 @@ export function consultationPath(profileName: string, patient: Patient, c: Consu
     safeName(`${patient.name} ${formatRun(patient.runBody)}`),
     safeName(`${c.date} ${c.kind}`),
   ]
+}
+
+/** En Drive, un informe importado conserva el nombre de su archivo original (#62). */
+export function reportFileName(c: Consultation) {
+  if (!c.imported) return 'informe.pdf'
+  const name = safeName(c.imported.fileName.replace(/\.pdf$/i, ''))
+  return `${name}.pdf`
 }
 
 function photoFileName(photo: Photo, type: string) {
@@ -236,8 +251,8 @@ async function upload(ctx: Ctx, item: OutboxItem) {
     }
     case 'pdf': {
       if (!item.blob) return
-      const { folderId } = await folderFor(ctx, item.id)
-      await put(ctx, folderId, 'informe.pdf', item.blob, `file:pdf:${item.id}`)
+      const { c, folderId } = await folderFor(ctx, item.id)
+      await put(ctx, folderId, reportFileName(c), item.blob, `file:pdf:${item.id}`)
       return
     }
   }

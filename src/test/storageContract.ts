@@ -146,5 +146,13 @@ export function storageContract(name: string, makeStore: () => StoragePort) {
       expect(await (await store.getPhotoImage(p.id))?.text()).toBe('x')
       await expect(store.updatePhoto(makePhoto('c1'))).rejects.toThrow()
     })
+
+    it('guarda el PDF de un informe importado y lo reemplaza (#62)', async () => {
+      const store = makeStore()
+      expect(await store.getReportFile('c1')).toBeUndefined()
+      await store.saveReportFile('c1', new Blob(['pdf-ficticio-1'], { type: 'application/pdf' }))
+      await store.saveReportFile('c1', new Blob(['pdf-ficticio-2'], { type: 'application/pdf' }))
+      expect(await (await store.getReportFile('c1'))?.text()).toBe('pdf-ficticio-2')
+    })
   })
 }

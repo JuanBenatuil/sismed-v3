@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   addPhoto,
   applyTemplate,
@@ -50,7 +50,47 @@ export function ConsultaScreen({ consultationId, onBack }: { consultationId?: st
     )
   }
   if (!consultation) return <ScreenHeader title="" onBack={onBack} />
+  if (consultation.imported) return <ImportedReport consultation={consultation} onBack={onBack} />
   return <ConsultaEditor key={consultation.id} initial={consultation} onBack={onBack} />
+}
+
+/** Informe antiguo importado (#62): se muestra su PDF original, sin editar. */
+function ImportedReport({ consultation: c, onBack }: { consultation: Consultation; onBack?: () => void }) {
+  const patient = useLoad((s) => s.getPatient(c.patientId), c.patientId)
+  const pdf = useLoad((s) => s.getReportFile(c.id).then((b) => b ?? null), c.id)
+  const url = useMemo(() => (pdf ? URL.createObjectURL(pdf) : undefined), [pdf])
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
+  const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
+  const name = c.imported?.fileName ?? ''
+  return (
+    <>
+      <ScreenHeader crumb={crumb} title={`${c.kind} · ${formatDate(c.date)}`} onBack={onBack} />
+      <div className="content content--fill">
+        <div className="steps-bar">
+          <span className="muted small truncate" title={name}>
+            Informe importado: {name}
+          </span>
+          {url && (
+            <a className="btn btn--secondary btn--sm" href={url} target="_blank" rel="noopener">
+              Abrir en otra pestaña
+            </a>
+          )}
+        </div>
+        {url ? (
+          <section className="card pdf-preview split--fill">
+            <iframe className="pdf-preview__frame" src={url} title={`Informe ${name}`} />
+          </section>
+        ) : (
+          <section className="card empty">
+            <p className="muted" style={{ margin: 0 }}>
+              {pdf === null &&
+                'El PDF de este informe todavía no llega a este equipo. Se trae solo desde la nube.'}
+            </p>
+          </section>
+        )}
+      </div>
+    </>
+  )
 }
 
 function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: () => void }) {
