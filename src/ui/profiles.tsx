@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cleanLetterhead, EMPTY_LETTERHEAD, type Letterhead } from '../domain/letterhead'
+import { cleanDesigns, type PdfDesign } from '../domain/pdfDesign'
 import { cleanTemplates, type ReportTemplate } from '../domain/reportTemplate'
 import { cleanProfileName, newProfile, parseProfiles, type Profile } from '../domain/profile'
 import { useBackup } from './backup'
@@ -39,7 +40,13 @@ type Ctx = {
   add: (name: string) => Profile
   update: (
     id: string,
-    changes: { name?: string; letterhead?: Letterhead; templates?: ReportTemplate[] },
+    changes: {
+      name?: string
+      letterhead?: Letterhead
+      templates?: ReportTemplate[]
+      designs?: PdfDesign[]
+      designId?: string
+    },
   ) => void
 }
 
@@ -88,6 +95,8 @@ export function ProfilesProvider({ children }: { children: ReactNode }) {
                   ...(changes.name !== undefined ? { name: cleanProfileName(changes.name) } : {}),
                   ...(changes.letterhead ? { letterhead: cleanLetterhead(changes.letterhead) } : {}),
                   ...(changes.templates ? { templates: cleanTemplates(changes.templates) } : {}),
+                  ...(changes.designs ? { designs: cleanDesigns(changes.designs) } : {}),
+                  ...(changes.designId !== undefined ? { designId: changes.designId } : {}),
                   updatedAt: now,
                 }
               : p,

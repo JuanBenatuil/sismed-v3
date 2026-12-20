@@ -4,6 +4,7 @@ import type { Consultation, Photo } from '../../domain/consultation'
 import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
 import { EMPTY_LETTERHEAD, type Letterhead } from '../../domain/letterhead'
+import { activeDesign, type PdfDesign } from '../../domain/pdfDesign'
 import { MAIL_LIMITS, reportMessage, reportSubject } from '../../domain/mail'
 import { isValidEmail } from '../../domain/patient'
 import { useBackup, useBackupState } from '../backup'
@@ -34,6 +35,7 @@ async function toPdfPhoto(blob: Blob, label?: string): Promise<PdfPhoto> {
 async function makePdf(
   store: StoragePort,
   letterhead: Letterhead,
+  design: PdfDesign,
   patient: Patient,
   consultation: Consultation,
   photos: Photo[],
@@ -47,6 +49,7 @@ async function makePdf(
   const { buildReportPdf } = await import('../../application/reportPdf')
   const bytes = await buildReportPdf({
     letterhead,
+    design,
     patient,
     consultation,
     photos: pdfPhotos,
@@ -77,28 +80,31 @@ export function PdfStep({
 }) {
   const store = useStorage()
   const backup = useBackup()
-  const letterhead = useProfiles().active?.letterhead
+  const profile = useProfiles().active
+  const letterhead = profile?.letterhead
+  const design = activeDesign(profile?.designs, profile?.designId)
   const noLetterhead = !letterhead?.name
   const photoKey = photos.map((p) => `${p.id}:${p.label ?? ''}`).join(',')
   const key = [
     JSON.stringify(letterhead ?? {}),
+    JSON.stringify({ ...design, logo: design.logo?.length }),
     patient.id,
     consultation.kind,
     consultation.date,
     consultation.report,
     photoKey,
   ].join('|')
-  const inputs = useRef({ patient, consultation, photos, letterhead, backup })
+  const inputs = useRef({ patient, consultation, photos, letterhead, design, backup })
   useEffect(() => {
-    inputs.current = { patient, consultation, photos, letterhead, backup }
+    inputs.current = { patient, consultation, photos, letterhead, design, backup }
   })
   const [result, setResult] = useState<{ key: string; url?: string; blob?: Blob; error?: string }>()
 
   useEffect(() => {
     let alive = true
     let created: string | undefined
-    const { patient, consultation, photos, letterhead, backup } = inputs.current
-    makePdf(store, letterhead ?? EMPTY_LETTERHEAD, patient, consultation, photos)
+    const { patient, consultation, photos, letterhead, design, backup } = inputs.current
+    makePdf(store, letterhead ?? EMPTY_LETTERHEAD, design, patient, consultation, photos)
       .then((blob) => {
         if (!alive) return
         void backup?.queuePdf(consultation.id, blob)

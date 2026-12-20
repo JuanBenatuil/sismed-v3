@@ -1,21 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import {
-  HEADER_STYLES,
-  LETTERHEAD_LIMITS,
-  type HeaderStyle,
-  type LetterheadTextField,
-} from '../../domain/letterhead'
+import { LETTERHEAD_LIMITS, type Letterhead } from '../../domain/letterhead'
+import { addDesigns, BASIC_DESIGN, parseDesignFile } from '../../domain/pdfDesign'
 import { PROFILE_LIMITS, type Profile } from '../../domain/profile'
 import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { useBackup, useBackupState } from '../backup'
 import { ScreenHeader } from '../components/ScreenHeader'
-import { logoToDataUrl } from '../logo'
 import { useProfiles } from '../profiles'
 
-const FIELDS: { key: LetterheadTextField; label: string; placeholder: string }[] = [
-  { key: 'brand', label: 'Centro o marca', placeholder: 'Centro Médico Ejemplo' },
-  { key: 'tagline', label: 'Lema del centro (opcional)', placeholder: 'Cuidamos tu salud' },
-  { key: 'name', label: 'Nombre del médico (ficha y firma)', placeholder: 'Dra. Ana Pérez' },
+const FIELDS: { key: keyof Letterhead; label: string; placeholder: string }[] = [
+  { key: 'name', label: 'Nombre en el informe', placeholder: 'Dra. Ana Pérez' },
   { key: 'specialty', label: 'Especialidad', placeholder: 'Otorrinolaringología' },
   {
     key: 'contact',
@@ -33,6 +26,7 @@ export function AjustesScreen() {
         <div className="settings">
           <div className="settings__col stack">
             {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
+            {active && <DesignCard profile={active} />}
             <AccountCard />
           </div>
           {active && <TemplatesCard key={active.id} profile={active} />}
@@ -62,8 +56,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
         Perfil de {profile.name}
       </h2>
       <p className="muted small" style={{ margin: 0 }}>
-        Así sale en el PDF: el logo (o el centro) arriba, el médico en la ficha y la firma, y el contacto al
-        pie.
+        Tu nombre va en la ficha y la firma del PDF; el contacto, al pie.
       </p>
       <div className="form-grid">
         <div className="field">
@@ -86,7 +79,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
             <label htmlFor={`lh-${f.key}`}>{f.label}</label>
             <input
               id={`lh-${f.key}`}
-              value={letterhead[f.key] ?? ''}
+              value={letterhead[f.key]}
               placeholder={f.placeholder}
               maxLength={LETTERHEAD_LIMITS[f.key]}
               onChange={(e) => {
@@ -96,30 +89,6 @@ function ProfileForm({ profile }: { profile: Profile }) {
             />
           </div>
         ))}
-        <div className="field">
-          <label htmlFor="lh-style">Encabezado del PDF</label>
-          <select
-            id="lh-style"
-            value={letterhead.headerStyle ?? 'claro'}
-            onChange={(e) => {
-              setLetterhead({ ...letterhead, headerStyle: e.target.value as HeaderStyle })
-              setSaved(false)
-            }}
-          >
-            {HEADER_STYLES.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <LogoField
-          value={letterhead.logo}
-          onChange={(logo) => {
-            setLetterhead({ ...letterhead, logo })
-            setSaved(false)
-          }}
-        />
       </div>
       <div className="actions">
         <button type="submit" className="btn">
@@ -135,41 +104,87 @@ function ProfileForm({ profile }: { profile: Profile }) {
   )
 }
 
-function LogoField({ value, onChange }: { value?: string; onChange: (logo?: string) => void }) {
-  const [error, setError] = useState('')
+/** Diseños del PDF: el básico de la app y los que se importan para este perfil (#56). */
+function DesignCard({ profile }: { profile: Profile }) {
+  const { update } = useProfiles()
+  const [message, setMessage] = useState<{ text: string; error?: boolean }>()
+  const designs = [BASIC_DESIGN, ...(profile.designs ?? [])]
+  const current = designs.find((d) => d.id === profile.designId) ?? BASIC_DESIGN
+
+  const importFile = async (file: File) => {
+    try {
+      if (file.size > 3_000_000) throw new Error('El archivo es demasiado grande.')
+      const incoming = parseDesignFile(await file.text())
+      update(profile.id, {
+        designs: addDesigns(profile.designs ?? [], incoming),
+        designId: incoming[0].id,
+      })
+      setMessage({
+        text: incoming.length === 1 ? 'Diseño importado.' : `${incoming.length} diseños importados.`,
+      })
+    } catch (e) {
+      setMessage({ text: e instanceof Error ? e.message : 'No se pudo importar.', error: true })
+    }
+  }
+
   return (
-    <div className="field">
-      <span className="field__label">Logo del centro</span>
-      <div className="logo-field">
-        {value ? (
-          <img className="logo-field__preview" src={value} alt="Logo actual" />
-        ) : (
-          <span className="muted small">Sin logo</span>
-        )}
-        <label className="btn btn--secondary btn--sm">
-          {value ? 'Cambiar' : 'Subir logo'}
+    <div className="card form-card">
+      <h2 className="card__title">Diseño del PDF</h2>
+      <p className="muted small" style={{ margin: 0 }}>
+        Logo, colores y encabezado del informe. Se importan como archivo y quedan guardados en este perfil.
+      </p>
+      <div className="design-row">
+        <div className="field">
+          <label htmlFor="pdf-design">Diseño</label>
+          <select
+            id="pdf-design"
+            value={current.id}
+            onChange={(e) => update(profile.id, { designId: e.target.value })}
+          >
+            {designs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <label className="btn btn--secondary">
+          Importar diseño
           <input
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept=".json,application/json"
             hidden
             onChange={(e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
-              if (!file) return
-              setError('')
-              logoToDataUrl(file)
-                .then(onChange)
-                .catch((err) => setError(err instanceof Error ? err.message : 'No se pudo usar la imagen.'))
+              if (file) void importFile(file)
             }}
           />
         </label>
-        {value && (
-          <button type="button" className="btn btn--secondary btn--sm" onClick={() => onChange(undefined)}>
+        {current.id !== BASIC_DESIGN.id && (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => {
+              update(profile.id, {
+                designs: (profile.designs ?? []).filter((d) => d.id !== current.id),
+                designId: BASIC_DESIGN.id,
+              })
+              setMessage({ text: `Se quitó "${current.name}".` })
+            }}
+          >
             Quitar
           </button>
         )}
       </div>
-      {error && <span className="field__hint field__hint--error">{error}</span>}
+      {message && (
+        <span
+          className={`field__hint ${message.error ? 'field__hint--error' : 'field__hint--ok'}`}
+          role="status"
+        >
+          {message.text}
+        </span>
+      )}
     </div>
   )
 }

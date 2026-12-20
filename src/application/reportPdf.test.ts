@@ -1,6 +1,7 @@
 import { PDFDocument } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
 import { EMPTY_LETTERHEAD } from '../domain/letterhead'
+import { cleanDesign } from '../domain/pdfDesign'
 import { buildReportPdf, parseReport, wrapText, type ReportPdfInput } from './reportPdf'
 
 // PNG de 1×1 px generado a mano (no es una foto real).
@@ -57,20 +58,21 @@ describe('buildReportPdf', () => {
     expect(await pages(bytes)).toBe(1)
   })
 
-  it('arma los tres encabezados, con y sin logo', async () => {
+  it('arma los tres encabezados, con y sin logo, y el diseño básico', async () => {
+    const logo = `data:image/png;base64,${btoa(String.fromCharCode(...PIXEL))}`
+    expect(await pages(await buildReportPdf(base))).toBe(1)
     for (const headerStyle of ['claro', 'franja', 'centrado'] as const) {
-      for (const logo of [undefined, `data:image/png;base64,${btoa(String.fromCharCode(...PIXEL))}`]) {
-        const bytes = await buildReportPdf({
-          ...base,
-          letterhead: {
-            ...base.letterhead,
-            brand: 'Centro Ficticio',
-            tagline: 'Lema de prueba',
-            headerStyle,
-            logo,
-          },
-        })
-        expect(await pages(bytes)).toBe(1)
+      for (const withLogo of [false, true]) {
+        const design = cleanDesign({
+          id: 'x',
+          name: 'Prueba',
+          headerStyle,
+          brand: 'Centro Ficticio',
+          tagline: 'Lema de prueba',
+          colors: { primary: '#223344', accent: '#88CCCC', onPrimary: '#EEFFFF' },
+          ...(withLogo ? { logo } : {}),
+        })!
+        expect(await pages(await buildReportPdf({ ...base, design }))).toBe(1)
       }
     }
   })

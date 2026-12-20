@@ -15,15 +15,16 @@ Usar **pdf-lib** (`src/application/reportPdf.ts`):
 - Fuente estándar Helvetica (sin descargar fuentes): cubre español (tildes, ñ, comillas). Los caracteres que no
   puede dibujar (emojis) se omiten.
 - Fotos JPEG/PNG se incrustan tal cual; otros formatos se pasan a JPEG en la UI antes.
-- Diseño carta (#56), de documento impreso y no de app: arriba el logo del centro (o su nombre) y a la derecha el
-  tipo de examen en serif con la fecha; ficha del paciente como tabla con líneas finas; fotos en grilla (hasta 4
-  por fila) antes de la descripción; texto con su estructura (rótulos "Nariz:" en negrita, secciones en mayúsculas
-  como CONCLUSIÓN, listas numeradas); firma a la derecha; franja azul al pie con el centro y el contacto. Paleta
-  propia del PDF (azul tinta `#1F2A47`, acento menta `#7FCFC8`), Helvetica para el texto y Times para títulos.
-- Tres encabezados a elegir en Ajustes: **claro** (logo y centro a la izquierda, examen a la derecha), **franja**
-  (franja azul a sangre, pide el logo claro) y **centrado**. El centro lleva un lema opcional.
-- El logo se sube en Ajustes, se achica a 600 px y se guarda en el perfil como data URL (viaja con el perfil a la
-  nube). Nunca se guarda en el repo.
+- Diseño carta (#56), de documento impreso: encabezado con logo y nombre del centro, tipo de examen en serif con
+  la fecha; ficha del paciente como tabla con líneas finas; fotos en grilla (hasta 4 por fila) antes de la
+  descripción; texto con su estructura (rótulos "Nariz:" en negrita, secciones en mayúsculas como CONCLUSIÓN,
+  listas numeradas); firma a la derecha; franja al pie con el centro y el contacto. Helvetica para el texto y
+  Times para títulos.
+- **Diseños del PDF** (`src/domain/pdfDesign.ts`): la identidad de cada centro (logo, nombre, lema, colores y uno de
+  tres encabezados: claro, franja o centrado) **no vive en el código**. La app trae solo un diseño "Básico" neutro.
+  Los diseños de un centro se importan en Ajustes desde un archivo JSON (`{ "designs": [...] }`, logos como data
+  URL PNG/JPEG) y se guardan en el perfil, que viaja a la nube. Así los logos y marcas de un cliente nunca entran
+  al repo (que es público).
 - Membrete: mientras no existan perfiles (#9) se guarda en este equipo desde Ajustes.
 
 ## Consecuencias

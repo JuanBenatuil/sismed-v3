@@ -8,7 +8,8 @@ import {
   type PDFPage,
 } from 'pdf-lib'
 import type { Consultation } from '../domain/consultation'
-import { logoBytes, type Letterhead } from '../domain/letterhead'
+import type { Letterhead } from '../domain/letterhead'
+import { BASIC_DESIGN, logoBytes, type PdfDesign } from '../domain/pdfDesign'
 import { ageOn, type Patient } from '../domain/patient'
 import { formatRun } from '../domain/run'
 
@@ -21,6 +22,8 @@ export interface PdfPhoto {
 
 export interface ReportPdfInput {
   letterhead: Letterhead
+  /** Diseño del PDF (#56). Sin diseño se usa el básico de la app. */
+  design?: PdfDesign
   patient: Pick<Patient, 'name' | 'runBody' | 'birthDate'>
   consultation: Pick<Consultation, 'date' | 'kind' | 'report'>
   photos: PdfPhoto[]
@@ -32,12 +35,9 @@ const FOOTER_H = 34
 const M = { x: 56, top: 44, bottom: FOOTER_H + 40 }
 const CONTENT_W = PAGE.w - M.x * 2
 
-// Paleta del documento impreso: azul tinta, un acento menta para líneas y texto casi negro.
+// Grises fijos del documento; los colores de marca vienen del diseño elegido.
 const hex = (h: string) =>
   rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255)
-const NAVY = hex('#1F2A47')
-const ACCENT = hex('#7FCFC8')
-const ACCENT_LIGHT = hex('#BBF1E8')
 const INK = hex('#1B1F27')
 const MUTED = hex('#5B6475')
 const RULE = hex('#C9CFD8')
@@ -152,7 +152,11 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
   doc.setTitle(drawable(regular, `Informe ${consultation.kind} - ${patient.name}`))
   doc.setCreator('SisMed')
 
-  const logoData = lh.logo ? logoBytes(lh.logo) : null
+  const design = input.design ?? BASIC_DESIGN
+  const NAVY = hex(design.colors.primary)
+  const ACCENT = hex(design.colors.accent)
+  const ACCENT_LIGHT = hex(design.colors.onPrimary)
+  const logoData = design.logo ? logoBytes(design.logo) : null
   const logo = logoData
     ? await (logoData.format === 'png' ? doc.embedPng(logoData.bytes) : doc.embedJpg(logoData.bytes)).catch(
         () => null,
@@ -191,8 +195,8 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     page.drawLine({ start: { x: x0, y: yy }, end: { x: x1, y: yy }, thickness, color })
 
   const kind = consultation.kind.trim() || 'Informe'
-  const brand = lh.brand || lh.name
-  const style = lh.headerStyle ?? 'claro'
+  const brand = design.brand || lh.name
+  const style = design.headerStyle
 
   /** Membrete completo en la primera página; uno discreto en las siguientes. */
   const newPage = () => {
@@ -210,7 +214,7 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     }
     const rx = PAGE.w - M.x
     const date = longDate(consultation.date)
-    const tagline = lh.tagline ?? ''
+    const tagline = design.tagline ?? ''
     /** Logo escalado a una altura (con tope de ancho). */
     const logoBox = (h: number, maxW: number) => {
       if (!logo) return { w: 0, h: 0 }
@@ -452,14 +456,14 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     page.drawRectangle({ x: 0, y: FOOTER_H, width: PAGE.w, height: 2, color: ACCENT })
     const fy = FOOTER_H / 2 - 3
     let left = 0
-    if (lh.brand) {
-      const b = fit(lh.brand.toUpperCase(), 7.5, bold, CONTENT_W * 0.4, 1.4)
+    if (design.brand) {
+      const b = fit(design.brand.toUpperCase(), 7.5, bold, CONTENT_W * 0.4, 1.4)
       draw(b, M.x, fy, 7.5, bold, WHITE, 1.4)
       left = width(b, 7.5, bold, 1.4) + 24
     }
     if (lh.contact) {
       const c = fit(lh.contact, 8, regular, CONTENT_W - left)
-      const cx = lh.brand ? PAGE.w - M.x - width(c, 8) : (PAGE.w - width(c, 8)) / 2
+      const cx = design.brand ? PAGE.w - M.x - width(c, 8) : (PAGE.w - width(c, 8)) / 2
       draw(c, cx, fy, 8, regular, ACCENT_LIGHT)
     }
     if (pages.length > 1) {
