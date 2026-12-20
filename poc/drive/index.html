@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SisMed · PoC Google Drive</title>
+    <script src="https://accounts.google.com/gsi/client" async></script>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 860px; margin: 1.5rem auto; padding: 0 1rem; color: #1d2433; }
+      h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin-top: 1.6rem; }
+      section { border: 1px solid #d6dbe4; border-radius: 10px; padding: 1rem; margin-top: 1rem; }
+      .bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; font-size: .9rem; background: #f3f5f9; padding: .6rem .8rem; border-radius: 8px; }
+      .ok { color: #1b7a3a; } .warn { color: #a65b00; } .bad { color: #b3261e; }
+      button { padding: .45rem .8rem; border-radius: 7px; border: 1px solid #9aa6bd; background: white; cursor: pointer; }
+      button.primary { background: #1f5fbf; color: white; border-color: #1f5fbf; }
+      input, select { padding: .4rem; border-radius: 6px; border: 1px solid #b9c2d3; }
+      .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .4rem 0; }
+      .perfiles { display: flex; gap: .8rem; flex-wrap: wrap; }
+      .perfil { width: 110px; height: 90px; border-radius: 10px; border: 2px solid #c7cfdd; display: grid; place-items: center; text-align: center; cursor: pointer; background: #fafbfd; }
+      .perfil.sel { border-color: #1f5fbf; background: #e9f0fc; }
+      pre { background: #10141c; color: #d6e2ff; padding: .8rem; border-radius: 8px; max-height: 320px; overflow: auto; font-size: .78rem; white-space: pre-wrap; }
+      small { color: #5b6578; }
+    </style>
+  </head>
+  <body>
+    <h1>SisMed · Prueba de concepto: Google Drive</h1>
+    <small>Usa solo datos ficticios. Nada de pacientes reales.</small>
+    <div class="bar" id="estado"></div>
+
+    <section id="sec-config">
+      <h2>1. Client ID</h2>
+      <div class="row">
+        <input id="client-id" size="70" placeholder="xxxx.apps.googleusercontent.com" />
+        <button id="btn-guardar-cid">Guardar</button>
+      </div>
+      <small>Es público (no es el secreto). Se guarda en este navegador.</small>
+    </section>
+
+    <section>
+      <h2>2. Cuenta</h2>
+      <div class="row">
+        <button class="primary" id="btn-conectar">Conectar con Google</button>
+        <button id="btn-olvidar">Desconectar cuenta</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Perfiles (perfiles.json oculto en Drive)</h2>
+      <div class="perfiles" id="perfiles"></div>
+      <div class="row">
+        <input id="nuevo-perfil" placeholder="Dr. Ejemplo" />
+        <button id="btn-agregar-perfil">Agregar perfil</button>
+        <button id="btn-sync-perfiles">Sincronizar perfiles</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Consulta de prueba</h2>
+      <div class="row">
+        <input id="paciente" placeholder="Paciente ficticio" value="Prueba Juan" />
+        <input id="run" placeholder="RUN ficticio" value="11.111.111-1" />
+      </div>
+      <div class="row">
+        <label>Foto: <input type="file" id="foto" accept="image/*" capture="environment" /></label>
+      </div>
+      <div class="row"><input id="notas" size="70" placeholder="Texto del informe" value="Informe de prueba generado por la PoC." /></div>
+      <div class="row">
+        <button class="primary" id="btn-guardar">Guardar consulta</button>
+        <button id="btn-subir">Subir pendientes</button>
+      </div>
+      <div id="resultado"></div>
+    </section>
+
+    <section>
+      <h2>5. Experimentos de renovación</h2>
+      <div class="row">
+        <button id="btn-expirar">Simular token vencido</button>
+        <button id="btn-renovar">Renovar ahora (con clic, prompt vacío)</button>
+        <button id="btn-renovar-none">Renovar (prompt none)</button>
+        <button id="btn-sin-gesto">Renovar SIN clic (en 3 s)</button>
+      </div>
+      <small>Anota si viste una ventana, si parpadeó o si pidió elegir cuenta. El registro mide cuánto tardó.</small>
+    </section>
+
+    <section>
+      <h2>Registro</h2>
+      <div class="row">
+        <button id="btn-copiar-log">Copiar registro</button>
+        <button id="btn-borrar-log">Borrar registro</button>
+      </div>
+      <pre id="log"></pre>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
