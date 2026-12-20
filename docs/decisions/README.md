@@ -7,7 +7,7 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | # | Decisión | Estado |
 |---|---|---|
 | [0001](0001-pwa-local-first.md) | PWA local-first con Vite + TypeScript + React | Aceptada |
-| [0002](0002-identidad-y-perfiles.md) | Sin login propio: la cuenta es Google/Microsoft; perfiles sin PIN | Aceptada |
+| [0002](0002-identidad-y-perfiles.md) | Sin login propio: la cuenta es Google/Microsoft; perfiles sin PIN | Aceptada ("todos ven todo" reemplazado por 0012) |
 | [0003](0003-almacenamiento-enchufable.md) | Almacenamiento enchufable (StoragePort) y arquitectura hexagonal | Aceptada |
 | [0004](0004-offline-y-sincronizacion.md) | Offline sin bloqueo y cola de sincronización | Aceptada |
 | [0005](0005-informe-pdf-y-correo.md) | Informe con plantilla, PDF en cliente, envío por correo del médico | Aceptada (detalles en Propuesta) |
@@ -17,3 +17,4 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | [0009](0009-diseno-visual-navy.md) | Diseño visual "Navy" y guía `docs/DISENO.md` | Aceptada |
 | [0010](0010-pdf-con-pdf-lib.md) | PDF del informe con pdf-lib | Aceptada |
 | [0011](0011-publicar-en-github-pages.md) | Publicar la app instalable en GitHub Pages | Aceptada |
+| [0012](0012-pacientes-por-perfil.md) | Cada perfil tiene sus propios pacientes | Aceptada |

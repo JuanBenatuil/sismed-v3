@@ -1,6 +1,6 @@
 # 0002. Sin login propio: la cuenta es Google/Microsoft; perfiles sin PIN
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada. La parte "todos ven todo" la reemplaza [0012](0012-pacientes-por-perfil.md): cada perfil ve solo sus pacientes.
 - **Fecha:** 2026-12-19
 - **Decide:** JuanDi
 

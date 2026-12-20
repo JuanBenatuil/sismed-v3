@@ -11,7 +11,7 @@ export class MemoryStorage implements StoragePort {
 
   async savePatient(patient: Patient) {
     const clash = [...this.patients.values()].find(
-      (p) => p.runBody === patient.runBody && p.id !== patient.id,
+      (p) => p.runBody === patient.runBody && p.profileId === patient.profileId && p.id !== patient.id,
     )
     if (clash) throw new Error(`Ya existe un paciente con el RUN ${patient.runBody}`)
     this.patients.set(patient.id, structuredClone(patient))
@@ -20,12 +20,13 @@ export class MemoryStorage implements StoragePort {
     const p = this.patients.get(id)
     return p && structuredClone(p)
   }
-  async findPatientByRun(runBody: number) {
-    const p = [...this.patients.values()].find((x) => x.runBody === runBody)
+  async findPatientByRun(runBody: number, profileId?: string) {
+    const p = [...this.patients.values()].find((x) => x.runBody === runBody && x.profileId === profileId)
     return p && structuredClone(p)
   }
-  async listPatients() {
+  async listPatients(profileId?: string) {
     return [...this.patients.values()]
+      .filter((p) => profileId === undefined || p.profileId === profileId)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .map((p) => structuredClone(p))
   }

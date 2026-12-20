@@ -131,6 +131,31 @@ describe('Perfiles', () => {
     expect(list.getByRole('button', { name: /Agregar perfil/ })).toBeInTheDocument()
   })
 
+  it('cada perfil ve solo sus pacientes (#55)', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await user.type(screen.getByLabelText('Nombre del médico'), 'Dra. Uno')
+    await user.click(screen.getByRole('button', { name: 'Crear perfil' }))
+    await screen.findByText('Todavía no hay pacientes')
+    await registrar(user, '123456785', 'Paciente De Uno')
+    await screen.findByRole('heading', { level: 1, name: 'Paciente De Uno' })
+
+    await user.click(screen.getByRole('button', { name: 'Cambiar' }))
+    await user.click(screen.getByRole('button', { name: /Agregar perfil/ }))
+    await user.type(screen.getByLabelText('Agregar perfil'), 'Dr. Dos')
+    await user.click(screen.getByRole('button', { name: 'Agregar' }))
+    expect(await screen.findByText('Todavía no hay pacientes')).toBeInTheDocument()
+    // El mismo RUN puede ser paciente de los dos médicos.
+    await registrar(user, '123456785', 'Paciente De Dos')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Paciente De Dos' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Cambiar' }))
+    await user.click(screen.getByRole('button', { name: /Dra\. Uno/ }))
+    expect(await screen.findByText('Paciente De Uno')).toBeInTheDocument()
+    expect(screen.queryByText('Paciente De Dos')).not.toBeInTheDocument()
+  })
+
   it('usa el membrete guardado antes de los perfiles para crear el primero', async () => {
     localStorage.clear()
     localStorage.setItem(
