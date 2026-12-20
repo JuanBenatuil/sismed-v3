@@ -75,7 +75,7 @@ export async function runPull(ctx: Ctx): Promise<PullResult> {
 }
 
 async function savePatientSafe(ctx: Ctx, p: Patient, r: PullResult) {
-  const sameRun = await ctx.local.findPatientByRun(p.runBody)
+  const sameRun = await ctx.local.findPatientByRun(p.runBody, p.profileId)
   if (sameRun && sameRun.id !== p.id) {
     r.warnings.push(
       `El paciente ${p.name} está registrado dos veces con el mismo RUN; se dejó el de este equipo.`,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryStorage } from '../adapters/memory/MemoryStorage'
-import { registerPatient, searchPatients, updatePatient } from './patients'
+import { makeConsultation, makePatient } from '../test/storageContract'
+import { assignPatientOwners, registerPatient, searchPatients, updatePatient } from './patients'
 
 const base = { run: '12.345.678-5', name: '  José   Muñoz Vera ', email: 'jose@ejemplo.cl' }
 
@@ -81,5 +82,63 @@ describe('pacientes', () => {
     }
     expect(await searchPatients(store, '')).toHaveLength(2)
     expect(await searchPatients(store, 'nadie')).toHaveLength(0)
+  })
+})
+
+describe('pacientes por perfil (#55)', () => {
+  const base = { run: '12.345.678-5', name: 'José Muñoz Vera' }
+
+  it('cada perfil registra y busca solo los suyos; el mismo RUN puede estar en dos perfiles', async () => {
+    const store = new MemoryStorage()
+    const a = await registerPatient(store, base, new Date(), 'perfil-a')
+    const b = await registerPatient(store, base, new Date(), 'perfil-b')
+    expect(a.ok && a.patient.profileId).toBe('perfil-a')
+    expect(b.ok).toBe(true)
+    const again = await registerPatient(store, base, new Date(), 'perfil-a')
+    expect(again.ok).toBe(false)
+    await registerPatient(store, { run: '9.876.543-3', name: 'Camila Fuentes' }, new Date(), 'perfil-b')
+    expect((await searchPatients(store, '', 'perfil-a')).map((p) => p.name)).toEqual(['José Muñoz Vera'])
+    expect(await searchPatients(store, 'camila', 'perfil-a')).toHaveLength(0)
+    expect(await searchPatients(store, '', 'perfil-b')).toHaveLength(2)
+  })
+
+  it('asigna los pacientes antiguos al perfil de su última consulta o al primer perfil', async () => {
+    const store = new MemoryStorage()
+    const profiles = [
+      { id: 'perfil-b', createdAt: '2026-12-02T00:00:00.000Z' },
+      { id: 'perfil-a', createdAt: '2026-12-01T00:00:00.000Z' },
+    ]
+    const conConsulta = makePatient()
+    const sinConsulta = makePatient()
+    await store.savePatient(conConsulta)
+    await store.savePatient(sinConsulta)
+    await store.saveConsultation(makeConsultation(conConsulta.id, { profileId: 'perfil-b' }))
+
+    expect(await assignPatientOwners(store, profiles)).toBe(2)
+    expect((await store.getPatient(conConsulta.id))?.profileId).toBe('perfil-b')
+    expect(await store.getPatient(sinConsulta.id)).toEqual({ ...sinConsulta, profileId: 'perfil-a' })
+    expect(await assignPatientOwners(store, profiles)).toBe(0)
+  })
+
+  it('si el RUN ya existe en ese perfil, el antiguo pasa al siguiente perfil', async () => {
+    const store = new MemoryStorage()
+    const profiles = [
+      { id: 'perfil-a', createdAt: '2026-12-01T00:00:00.000Z' },
+      { id: 'perfil-b', createdAt: '2026-12-02T00:00:00.000Z' },
+    ]
+    const nuevo = makePatient({ profileId: 'perfil-a' })
+    const antiguo = makePatient({ runBody: nuevo.runBody })
+    await store.savePatient(nuevo)
+    await store.savePatient(antiguo)
+    await assignPatientOwners(store, profiles)
+    expect((await store.getPatient(antiguo.id))?.profileId).toBe('perfil-b')
+  })
+
+  it('sin perfiles no toca nada', async () => {
+    const store = new MemoryStorage()
+    const p = makePatient()
+    await store.savePatient(p)
+    expect(await assignPatientOwners(store, [])).toBe(0)
+    expect(await store.getPatient(p.id)).toEqual(p)
   })
 })

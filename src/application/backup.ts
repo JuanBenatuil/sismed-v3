@@ -41,11 +41,11 @@ export class SyncingStorage implements StoragePort {
   getPatient(id: string) {
     return this.local.getPatient(id)
   }
-  findPatientByRun(runBody: number) {
-    return this.local.findPatientByRun(runBody)
+  findPatientByRun(runBody: number, profileId?: string) {
+    return this.local.findPatientByRun(runBody, profileId)
   }
-  listPatients() {
-    return this.local.listPatients()
+  listPatients(profileId?: string) {
+    return this.local.listPatients(profileId)
   }
   async saveConsultation(c: Consultation) {
     await this.local.saveConsultation(c)

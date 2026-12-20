@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { openOrStartConsultation } from '../application/consultations'
+import { assignPatientOwners } from '../application/patients'
 import type { StoragePort } from '../ports/StoragePort'
 import { BackupProvider, type BackupController } from './backup'
 import { BackupStatus } from './components/BackupStatus'
@@ -11,7 +12,7 @@ import { PatientFormScreen } from './screens/PatientFormScreen'
 import { PatientScreen } from './screens/PatientScreen'
 import { ProfilePicker } from './screens/ProfilePicker'
 import { ProfilesProvider, useProfiles } from './profiles'
-import { StorageContext, useLoad, useStorage } from './storage'
+import { notifyDataChanged, StorageContext, useLoad, useStorage } from './storage'
 
 type Section = 'pacientes' | 'consulta' | 'ajustes'
 
@@ -51,7 +52,13 @@ export function App({ store, backup = null }: { store: StoragePort; backup?: Bac
 }
 
 function ProfileGate() {
-  const { active } = useProfiles()
+  const { active, profiles } = useProfiles()
+  // Pacientes sin perfil (de antes de #55 o traídos de otro PC): se asignan apenas hay perfiles.
+  // Se vuelve a mirar cada vez que llegan datos de la nube.
+  useLoad(
+    (s) => assignPatientOwners(s, profiles).then((n) => n > 0 && notifyDataChanged()),
+    profiles.map((p) => p.id).join(),
+  )
   return active ? <Shell key={active.id} /> : <ProfilePicker />
 }
 

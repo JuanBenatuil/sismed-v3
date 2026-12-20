@@ -11,6 +11,7 @@ import { splitPhone } from '../../domain/phone'
 import { parseBirthDate } from '../../domain/birthDate'
 import { checkRun, formatRun } from '../../domain/run'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { useProfiles } from '../profiles'
 import { useStorage } from '../storage'
 
 interface Props {
@@ -43,6 +44,7 @@ const digitsOnly = (v: string) => v.replace(/\D/g, '')
 
 export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExisting, onCancel }: Props) {
   const store = useStorage()
+  const { active } = useProfiles()
   const [today] = useState(() => new Date())
   const phone = splitPhone(patient?.phone)
   const [form, setForm] = useState<PatientInput>({
@@ -71,7 +73,9 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
   async function submit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
-    const result = patient ? await updatePatient(store, patient.id, form) : await registerPatient(store, form)
+    const result = patient
+      ? await updatePatient(store, patient.id, form)
+      : await registerPatient(store, form, new Date(), active?.id)
     setSaving(false)
     if (result.ok) return onSaved(result.patient.id)
     setErrors(result.errors)
