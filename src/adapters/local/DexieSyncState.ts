@@ -21,8 +21,10 @@ export class DexieSyncState implements SyncStatePort {
     return this.db.outbox.orderBy('at').toArray()
   }
   async done(key: string, at: string) {
-    await this.db.transaction('rw', this.db.outbox, async () => {
-      if ((await this.db.outbox.get(key))?.at === at) await this.db.outbox.delete(key)
+    return this.db.transaction('rw', this.db.outbox, async () => {
+      if ((await this.db.outbox.get(key))?.at !== at) return false
+      await this.db.outbox.delete(key)
+      return true
     })
   }
   async failed(key: string, error: string) {

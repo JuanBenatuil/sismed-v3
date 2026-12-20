@@ -22,8 +22,11 @@ export interface SyncStatePort {
   enqueue(item: Omit<OutboxItem, 'attempts'>): Promise<void>
   /** Más antiguos primero. */
   list(): Promise<OutboxItem[]>
-  /** Saca el elemento solo si no cambió desde `at` (si cambió mientras subía, queda para otra pasada). */
-  done(key: string, at: string): Promise<void>
+  /**
+   * Saca el elemento solo si no cambió desde `at` (si cambió mientras subía, queda para otra pasada).
+   * Devuelve `true` solo a quien lo sacó: sirve para reclamarlo cuando hay varias pestañas.
+   */
+  done(key: string, at: string): Promise<boolean>
   failed(key: string, error: string): Promise<void>
   getRemoteId(key: string): Promise<string | undefined>
   setRemoteId(key: string, id: string): Promise<void>

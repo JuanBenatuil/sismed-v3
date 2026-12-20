@@ -12,7 +12,9 @@ export class MemorySyncState implements SyncStatePort {
     return [...this.items.values()].sort((a, b) => a.at.localeCompare(b.at))
   }
   async done(key: string, at: string) {
-    if (this.items.get(key)?.at === at) this.items.delete(key)
+    if (this.items.get(key)?.at !== at) return false
+    this.items.delete(key)
+    return true
   }
   async failed(key: string, error: string) {
     const it = this.items.get(key)

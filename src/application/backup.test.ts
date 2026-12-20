@@ -4,8 +4,9 @@ import { MemoryStorage } from '../adapters/memory/MemoryStorage'
 import { MemorySyncState } from '../adapters/memory/MemorySyncState'
 import { newProfile } from '../domain/profile'
 import { NeedsReconnect } from '../ports/CloudPort'
+import type { OutgoingMail as Mail } from '../ports/MailPort'
 import { fakeImage, makeConsultation, makePatient, makePhoto, storageContract } from '../test/storageContract'
-import { queueReportPdf, runBackup, syncProfiles, SyncingStorage } from './backup'
+import { queueReportMail, queueReportPdf, runBackup, syncProfiles, SyncingStorage } from './backup'
 
 storageContract('SyncingStorage', () => new SyncingStorage(new MemoryStorage(), new MemorySyncState()))
 
@@ -96,6 +97,43 @@ describe('respaldo en la nube', () => {
     expect(r).toEqual({ uploaded: 1, failed: 1, needsReconnect: false })
     const [left] = await sync.list()
     expect(left).toMatchObject({ kind: 'consultation', attempts: 1 })
+  })
+})
+
+describe('correo al paciente', () => {
+  const mail = { to: 'paciente@ejemplo.cl', subject: 'Informe', text: 'Adjunto.', fileName: 'informe.pdf' }
+
+  async function withMail(send: (m: Mail) => Promise<void>) {
+    const s = setup()
+    const p = makePatient()
+    const c = makeConsultation(p.id)
+    await s.store.savePatient(p)
+    await s.store.saveConsultation(c)
+    await runBackup(s.ctx)
+    await queueReportMail(s.sync, c.id, new Blob(['%PDF']), mail)
+    return { ...s, c, ctx: { ...s.ctx, mail: { send } } }
+  }
+
+  it('dos pasadas al mismo tiempo (dos pestañas) envían el correo una sola vez', async () => {
+    const sent: Mail[] = []
+    const { ctx, store, c } = await withMail(async (m) => {
+      await new Promise((r) => setTimeout(r, 5))
+      sent.push(m)
+    })
+    await Promise.all([runBackup(ctx), runBackup(ctx), runBackup(ctx)])
+    await runBackup(ctx)
+    expect(sent).toHaveLength(1)
+    expect((await store.getConsultation(c.id))?.sentTo).toBe(mail.to)
+  })
+
+  it('si el envío falla, el correo queda en la bandeja para reintentar', async () => {
+    const { ctx, sync } = await withMail(async () => {
+      throw new Error('Sin red')
+    })
+    const r = await runBackup(ctx)
+    expect(r.failed).toBe(1)
+    const [item] = await sync.list()
+    expect(item).toMatchObject({ kind: 'mail', error: 'Sin red', mail })
   })
 })
 
