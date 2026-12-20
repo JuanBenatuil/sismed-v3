@@ -10,11 +10,13 @@ import {
   tokenOrThrow,
   validToken,
 } from './gis'
+import { GmailMail } from './GmailMail'
 import { GoogleDrive } from './GoogleDrive'
 
-/** Cuenta Google con GIS. La nube que usa es `drive`. */
+/** Cuenta Google con GIS: respaldo en `drive` y envío con `mail`. */
 export class GoogleAuth implements AuthPort {
   drive = new GoogleDrive(tokenOrThrow, invalidateToken)
+  mail = new GmailMail(tokenOrThrow, invalidateToken)
 
   email() {
     return connectedEmail()

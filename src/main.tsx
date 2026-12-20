@@ -24,6 +24,7 @@ backup = new BackupController({
   store,
   sync,
   cloud: auth.drive,
+  mail: auth.mail,
   auth,
   profiles: {
     list: loadProfiles,

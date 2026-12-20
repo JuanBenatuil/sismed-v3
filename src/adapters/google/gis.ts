@@ -11,6 +11,8 @@ export const CLIENT_ID =
 export const SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
   'https://www.googleapis.com/auth/drive.appdata',
+  // Enviar el informe al paciente desde la cuenta del médico (#15). Solo enviar: no lee correos.
+  'https://www.googleapis.com/auth/gmail.send',
 ]
 
 const TOKEN_KEY = 'sismed.google.token'

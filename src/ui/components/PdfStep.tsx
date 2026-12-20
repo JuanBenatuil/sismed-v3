@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PdfPhoto } from '../../application/reportPdf'
 import type { Consultation, Photo } from '../../domain/consultation'
 import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
 import { EMPTY_LETTERHEAD, type Letterhead } from '../../domain/letterhead'
-import { useBackup } from '../backup'
+import { MAIL_LIMITS, reportMessage, reportSubject } from '../../domain/mail'
+import { isValidEmail } from '../../domain/patient'
+import { useBackup, useBackupState } from '../backup'
+import { formatDate } from '../format'
 import { useProfiles } from '../profiles'
-import { useStorage } from '../storage'
+import { useLoad, useStorage } from '../storage'
 
 /** JPEG y PNG van directo al PDF; otros formatos (webp, etc.) se pasan a JPEG. */
 async function toPdfPhoto(blob: Blob, label?: string): Promise<PdfPhoto> {
@@ -89,7 +92,7 @@ export function PdfStep({
   useEffect(() => {
     inputs.current = { patient, consultation, photos, letterhead, backup }
   })
-  const [result, setResult] = useState<{ key: string; url?: string; error?: string }>()
+  const [result, setResult] = useState<{ key: string; url?: string; blob?: Blob; error?: string }>()
 
   useEffect(() => {
     let alive = true
@@ -100,7 +103,7 @@ export function PdfStep({
         if (!alive) return
         void backup?.queuePdf(consultation.id, blob)
         created = URL.createObjectURL(blob)
-        setResult({ key, url: created })
+        setResult({ key, url: created, blob })
       })
       .catch(
         () =>
@@ -119,6 +122,7 @@ export function PdfStep({
   const current = result?.key === key ? result : undefined
   const url = current?.url
   const error = current?.error
+  const doctor = letterhead?.name || ''
 
   return (
     <div className="split split--fill">
@@ -132,30 +136,160 @@ export function PdfStep({
         )}
       </section>
       <aside className="split__side stack">
-        <section className="card stack">
-          <h2 className="card__title">PDF del informe</h2>
-          {noLetterhead && (
-            <p className="muted small" style={{ margin: 0 }}>
-              El PDF va sin membrete. Complétalo en Ajustes.
-            </p>
-          )}
-          <p className="muted small" style={{ margin: 0 }}>
-            El envío por correo al paciente llega cuando se conecte la cuenta Google.
-          </p>
-          {url ? (
-            <a className="btn" href={url} download={fileName(patient, consultation)}>
-              Descargar PDF
-            </a>
-          ) : (
-            <button type="button" className="btn" disabled>
-              Descargar PDF
-            </button>
-          )}
-          <button type="button" className="btn btn--secondary" onClick={onBack}>
-            Volver al informe
-          </button>
-        </section>
+        <SendCard
+          patient={patient}
+          consultation={consultation}
+          pdf={current?.blob}
+          fileName={fileName(patient, consultation)}
+          doctor={doctor}
+          note={noLetterhead ? 'El PDF va sin membrete. Complétalo en Ajustes.' : ''}
+          pdfActions={
+            <div className="actions actions--tight">
+              {url ? (
+                <a
+                  className="btn btn--secondary btn--sm"
+                  href={url}
+                  download={fileName(patient, consultation)}
+                >
+                  Descargar PDF
+                </a>
+              ) : (
+                <button type="button" className="btn btn--secondary btn--sm" disabled>
+                  Descargar PDF
+                </button>
+              )}
+              <button type="button" className="btn btn--secondary btn--sm" onClick={onBack}>
+                Volver al informe
+              </button>
+            </div>
+          }
+        />
       </aside>
     </div>
+  )
+}
+
+function SendCard({
+  patient,
+  consultation,
+  pdf,
+  fileName,
+  doctor,
+  note,
+  pdfActions,
+}: {
+  patient: Patient
+  consultation: Consultation
+  pdf?: Blob
+  fileName: string
+  doctor: string
+  note: string
+  pdfActions: ReactNode
+}) {
+  const backup = useBackup()
+  const state = useBackupState()
+  const dateLabel = formatDate(consultation.date)
+  const [to, setTo] = useState(patient.email ?? '')
+  const [text, setText] = useState(() => reportMessage(patient.name, consultation.kind, dateLabel, doctor))
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  // Se vuelve a leer al cambiar el estado del respaldo: ahí se sabe si el correo salió.
+  const saved = useLoad(
+    (s) => s.getConsultation(consultation.id),
+    `${consultation.id}:${state.pending}:${state.phase}`,
+  )
+  const [queued, setQueued] = useState(false)
+  useEffect(() => {
+    let alive = true
+    backup?.pendingMail(consultation.id).then((m) => alive && setQueued(Boolean(m)))
+    return () => {
+      alive = false
+    }
+  }, [backup, consultation.id, state.pending, state.phase])
+
+  const send = () => {
+    if (!pdf || !backup) return
+    const clean = to.trim()
+    if (!isValidEmail(clean)) return setError('Revisa el correo del paciente.')
+    setError('')
+    setBusy(true)
+    backup
+      .queueMail(consultation.id, pdf, {
+        to: clean,
+        subject: reportSubject(consultation.kind, dateLabel),
+        text: text.slice(0, MAIL_LIMITS.text),
+        fileName,
+      })
+      .then(() => backup.pendingMail(consultation.id))
+      .then((m) => setQueued(Boolean(m)))
+      .finally(() => setBusy(false))
+  }
+
+  const status = queued
+    ? !state.online
+      ? 'En la bandeja de salida: se envía al volver internet.'
+      : state.phase === 'error'
+        ? `No se pudo enviar (${state.error ?? 'error de Gmail'}). Se reintenta solo.`
+        : 'En la bandeja de salida: se envía en un momento.'
+    : saved?.sentAt
+      ? `Enviado a ${saved.sentTo} el ${formatDate(saved.sentAt)}.`
+      : ''
+
+  return (
+    <section className="card stack">
+      <h2 className="card__title">Enviar al paciente</h2>
+      {note && (
+        <p className="muted small" style={{ margin: 0 }}>
+          {note}
+        </p>
+      )}
+      {!backup || !state.email ? (
+        <p className="muted small" style={{ margin: 0 }}>
+          Para enviar por correo, conecta la cuenta Google en Ajustes.
+        </p>
+      ) : (
+        <>
+          <div className="field">
+            <label htmlFor="mail-to">Correo del paciente</label>
+            <input
+              id="mail-to"
+              type="email"
+              value={to}
+              maxLength={MAIL_LIMITS.to}
+              aria-invalid={error ? true : undefined}
+              onChange={(e) => {
+                setTo(e.target.value)
+                setError('')
+              }}
+            />
+            {error && <span className="field__hint field__hint--error">{error}</span>}
+          </div>
+          <div className="field">
+            <label htmlFor="mail-text">Mensaje</label>
+            <textarea
+              id="mail-text"
+              className="mail-text"
+              rows={6}
+              value={text}
+              maxLength={MAIL_LIMITS.text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </div>
+          {status && (
+            <p
+              className={state.phase === 'error' && queued ? 'status status--warn' : 'muted small'}
+              role="status"
+              style={{ margin: 0 }}
+            >
+              {status}
+            </p>
+          )}
+          <button type="button" className="btn" data-no-renew disabled={!pdf || busy} onClick={send}>
+            {saved?.sentAt && !queued ? 'Enviar de nuevo' : 'Enviar por correo'}
+          </button>
+        </>
+      )}
+      {pdfActions}
+    </section>
   )
 }

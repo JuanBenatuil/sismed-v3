@@ -1,8 +1,8 @@
 /** Algo que falta subir a la nube. Se agrupa por `key`: varios cambios = una subida. */
 export interface OutboxItem {
-  /** `patient:<id>`, `consultation:<id>`, `photo:<id>` o `pdf:<consultationId>` */
+  /** `patient:<id>`, `consultation:<id>`, `photo:<id>`, `pdf:<consultationId>` o `mail:<consultationId>` */
   key: string
-  kind: 'patient' | 'consultation' | 'photo' | 'pdf'
+  kind: 'patient' | 'consultation' | 'photo' | 'pdf' | 'mail'
   id: string
   /** Solo para `photo`: su consulta. */
   consultationId?: string
@@ -10,8 +10,10 @@ export interface OutboxItem {
   at: string
   attempts: number
   error?: string
-  /** Solo para `pdf`: el archivo a subir. */
+  /** Para `pdf` y `mail`: el PDF. */
   blob?: Blob
+  /** Solo para `mail`: el correo a enviar (bandeja de salida, ADR 0005). */
+  mail?: { to: string; subject: string; text: string; fileName: string }
 }
 
 /** Bandeja de salida y ids remotos conocidos (ADR 0004). Vive en el equipo. */

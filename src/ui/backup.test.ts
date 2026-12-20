@@ -5,36 +5,9 @@ import { MemorySyncState } from '../adapters/memory/MemorySyncState'
 import { SyncingStorage } from '../application/backup'
 import { newProfile, type Profile } from '../domain/profile'
 import { NeedsReconnect } from '../ports/CloudPort'
-import type { AuthPort } from '../ports/AuthPort'
+import { fakeAuth } from '../test/fakeAuth'
 import { makePatient } from '../test/storageContract'
 import { BackupController } from './backup'
-
-function fakeAuth() {
-  const a = {
-    mail: null as string | null,
-    token: false,
-    renewals: 0,
-    email: () => a.mail,
-    hasToken: () => a.token,
-    prepare: async () => {},
-    ready: () => true,
-    connect: async () => {
-      a.token = true
-      a.mail = 'cuenta@ejemplo.cl'
-      return a.mail
-    },
-    renew: async () => {
-      a.renewals++
-      a.token = true
-    },
-    disconnect: () => {
-      a.mail = null
-      a.token = false
-    },
-    onChange: () => () => {},
-  }
-  return a satisfies AuthPort
-}
 
 function setup() {
   const sync = new MemorySyncState()
