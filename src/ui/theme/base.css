@@ -962,47 +962,162 @@ a.btn {
   text-decoration: none;
 }
 
-/* Elegir perfil (#9): sin avatares, solo nombres. */
+/* Elegir perfil (#9): tarjetas grandes sobre navy, como el prototipo B. Las iniciales se permiten aquí
+   (pantalla de bienvenida con pocos perfiles, pedido de JuanDi), no en listas de datos (DISENO.md §8). */
 .picker {
   display: grid;
   place-items: center;
   min-height: 100vh;
-  padding: var(--space-4);
-  background: var(--bg);
+  padding: var(--space-6);
+  background: var(--navy);
+  color: var(--on-dark);
 }
 .picker__box {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  width: min(440px, 100%);
+  align-items: center;
+  gap: var(--space-6);
+  width: min(1000px, 100%);
 }
 .picker__brand {
-  color: var(--text);
-  padding: 0;
-}
-.picker__list {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-title);
+  font-weight: 700;
+}
+.picker__brand img {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius);
+}
+.picker__title {
+  margin: 0;
+  font-size: var(--fs-hero);
+  font-weight: 700;
+  text-align: center;
+}
+.picker__grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--border);
 }
-.picker__item {
+.picker__grid > li {
   display: flex;
-  width: 100%;
-  padding: var(--space-3) var(--space-2);
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: none;
-  color: var(--text);
+}
+.picker__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 180px;
+  min-height: 176px;
+  padding: var(--space-6) var(--space-4) var(--space-5);
+  border: 1px solid var(--picker-card-border);
+  border-radius: var(--radius);
+  background: var(--navy-active);
+  color: var(--on-dark);
   font: inherit;
-  font-weight: 600;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
-.picker__item:hover {
-  background: var(--primary-soft);
+button.picker__card:hover,
+button.picker__card:focus-visible {
+  border-color: var(--nav-text);
+  background: var(--picker-card-hover);
+}
+.picker__card > .truncate {
+  max-width: 100%;
+}
+.picker__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  margin-bottom: var(--space-2);
+  border-radius: 50%;
+  background: var(--primary);
+  font-size: var(--fs-figure);
+  font-weight: 700;
+}
+.picker__grid > li:nth-child(even) .picker__avatar {
+  background: var(--navy);
+}
+.picker__name {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.picker__sub {
+  color: var(--nav-text);
+  font-size: var(--fs-sm);
+}
+.picker__card--add {
+  border-style: dashed;
+  background: transparent;
+}
+.picker__grid > li .picker__avatar--add {
+  border: 1px dashed var(--nav-muted);
+  background: transparent;
+  font-weight: 400;
+}
+.picker__card--form {
+  width: 280px;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--space-3);
+  text-align: left;
+  cursor: default;
+}
+.picker__card--form input {
+  height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.picker__error {
+  color: var(--warn-bg);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.picker__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.picker__actions .btn {
+  flex: 1;
+  justify-content: center;
+}
+.picker__cancel {
+  border: 1px solid var(--nav-muted);
+  background: transparent;
+}
+.picker__account {
+  max-width: 100%;
+  margin: 0;
+  color: var(--nav-text);
+  font-size: var(--fs-sm);
+}
+.picker__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--on-dark);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.picker__connect {
+  width: min(520px, 100%);
+  color: var(--text);
 }
 .sidebar__profile {
   display: flex;

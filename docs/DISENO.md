@@ -142,7 +142,8 @@ hecha con IA y **no se usan** en SisMed, salvo que JuanDi lo pida:
 - **Píldoras con punto de color** para estados ("● Sin copia en la nube", "● Live"). Un estado normal es
   texto; el color se guarda para lo que de verdad requiere atención.
 - **Indicadores que no cambian nada**: puntos verdes "en línea", badges "Nuevo", animaciones de pulso.
-- **Avatares de iniciales** en cada fila de una lista de datos.
+- **Avatares de iniciales** en cada fila de una lista de datos. Única excepción: las tarjetas grandes de
+  "¿Quién atiende hoy?" al elegir perfil (pocos perfiles, pantalla de bienvenida; pedido de JuanDi 2026-12-20).
 - **Pasos con números en círculos** dentro de píldoras.
 - **Etiqueta chica sobre el título** que no aporta ("SisMed" encima de "Pacientes").
 - **Inter para todo**, degradados morado-azul, texto con degradado, glassmorphism, brillos.

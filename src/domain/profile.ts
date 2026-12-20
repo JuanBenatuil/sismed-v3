@@ -18,6 +18,17 @@ export function cleanProfileName(name: string) {
   return name.replace(/\s+/g, ' ').trim().slice(0, PROFILE_LIMITS.name)
 }
 
+/** "DR. JUAN BENATUIL" → "JB". Ignora el título (Dr., Dra.). */
+export function profileInitials(name: string) {
+  const words = name
+    .split(/\s+/)
+    .filter((w) => w && !/^(dr|dra|drs)\.?$/i.test(w))
+    .map((w) => w.replace(/[^\p{L}]/gu, ''))
+    .filter(Boolean)
+  const picked = words.length > 1 ? [words[0], words[words.length - 1]] : words
+  return picked.map((w) => w[0].toUpperCase()).join('') || '?'
+}
+
 export function newProfile(name: string, letterhead: Letterhead, now = new Date()): Profile {
   const iso = now.toISOString()
   return {
