@@ -114,6 +114,8 @@ async function pullPatient(ctx: Ctx, f: RemoteFile, now: Date, r: PullResult) {
 
 async function pullConsultation(ctx: Ctx, f: RemoteFile, now: Date, r: PullResult) {
   const data = await readJson<ConsultaFile>(ctx.cloud, f)
+  // Archivos con otro formato (por ejemplo, los de la prueba de concepto de Drive) se ignoran.
+  if (data?.version !== 1 || typeof data.consultation?.id !== 'string' || !data.consultation.patientId) return
   const remote = data.consultation
   const photos = data.photos ?? []
   const key = `consultation:${remote.id}`

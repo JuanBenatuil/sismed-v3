@@ -121,3 +121,18 @@ describe('traer de otro PC', () => {
     expect((await b.local.findPatientByRun(12345678))?.name).toBe('Ficticio B')
   })
 })
+
+describe('archivos ajenos', () => {
+  it('ignora consulta.json con otro formato (como los de la prueba de concepto) sin avisar', async () => {
+    const { a, cloud } = twoPcs()
+    const folder = await cloud.ensureFolder(['SisMed', 'Perfil PoC', '2026-12', 'Ficticio 1-9'])
+    await cloud.putFile(
+      folder,
+      'consulta.json',
+      new Blob([JSON.stringify({ paciente: 'Ficticio', informe: 'x' })]),
+    )
+    const r = await a.pull()
+    expect(r).toMatchObject({ consultations: 0, warnings: [] })
+    expect(r.incomplete).toBeFalsy()
+  })
+})
