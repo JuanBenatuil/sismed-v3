@@ -4,11 +4,13 @@ import {
   applyTemplate,
   labelPhoto,
   movePhoto,
+  saveReason,
   saveReport,
   selectAllPhotos,
   togglePhoto,
 } from '../../application/consultations'
 import { CONSULTATION_LIMITS, reportPhotos, type Consultation, type Photo } from '../../domain/consultation'
+import { activeDesign, fichaLabels } from '../../domain/pdfDesign'
 import { DEFAULT_TEMPLATES, type ReportTemplate } from '../../domain/reportTemplate'
 import { formatRun } from '../../domain/run'
 import { useProfiles } from '../profiles'
@@ -61,8 +63,11 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
   const [error, setError] = useState('')
   const report = useAutosavedReport(initial)
   const [kind, setKind] = useState(initial.kind)
+  const [reason, setReason] = useState(initial.reason ?? '')
   const [keptText, setKeptText] = useState<ReportTemplate>()
-  const templates = useProfiles().active?.templates ?? DEFAULT_TEMPLATES
+  const profile = useProfiles().active
+  const templates = profile?.templates ?? DEFAULT_TEMPLATES
+  const reasonLabel = fichaLabels(activeDesign(profile?.designs, profile?.designId)).reason
 
   const chooseTemplate = async (t: ReportTemplate) => {
     report.flush()
@@ -214,6 +219,19 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                     </option>
                   ))}
                 </select>
+                <label htmlFor="motivo" className="truncate" title={reasonLabel}>
+                  {reasonLabel}
+                </label>
+                <input
+                  id="motivo"
+                  className="editor__reason"
+                  value={reason}
+                  maxLength={CONSULTATION_LIMITS.reason}
+                  placeholder="Ej. Disfonía de 1 año"
+                  title={reason || undefined}
+                  onChange={(e) => setReason(e.target.value)}
+                  onBlur={() => void saveReason(store, initial, reason)}
+                />
                 {keptText && (
                   <span className="muted small editor__note">
                     Se mantuvo el texto ya escrito.{' '}
@@ -288,7 +306,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
         {step === 3 && patient && (
           <PdfStep
             patient={patient}
-            consultation={{ ...initial, kind, report: report.text }}
+            consultation={{ ...initial, kind, reason: reason.trim() || undefined, report: report.text }}
             photos={inReport}
             onBack={() => setStep(2)}
           />

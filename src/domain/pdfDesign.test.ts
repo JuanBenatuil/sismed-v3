@@ -5,6 +5,7 @@ import {
   BASIC_DESIGN,
   cleanDesign,
   cleanDesigns,
+  fichaLabels,
   logoBytes,
   parseDesignFile,
 } from './pdfDesign'
@@ -65,5 +66,16 @@ describe('logoBytes', () => {
     const r = logoBytes('data:image/jpeg;base64,/9j/')
     expect(r?.format).toBe('jpg')
     expect(Array.from(r!.bytes)).toEqual([0xff, 0xd8, 0xff])
+  })
+})
+
+describe('rótulos de la ficha (#57)', () => {
+  it('guarda los rótulos limpios y usa los de la app donde falten', () => {
+    const d = cleanDesign({ id: 'x', labels: { run: '  Historia ', reason: '   ' } })!
+    expect(d.labels).toEqual({ run: 'Historia' })
+    expect(fichaLabels(d)).toEqual({ run: 'Historia', reason: 'Motivo' })
+    expect(fichaLabels(BASIC_DESIGN)).toEqual({ run: 'RUN', reason: 'Motivo' })
+    expect(cleanDesign({ id: 'x', labels: { run: 'R'.repeat(50) } })!.labels!.run).toHaveLength(20)
+    expect(cleanDesign({ id: 'x', labels: 'nada' })!.labels).toBeUndefined()
   })
 })

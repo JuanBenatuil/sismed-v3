@@ -26,9 +26,20 @@ export interface PdfDesign {
   tagline?: string
   /** Logo como data URL PNG o JPEG. */
   logo?: string
+  /** Rótulos de la ficha del paciente (#57), ej. "Historia" en vez de "RUN". */
+  labels?: Partial<FichaLabels>
 }
 
-export const DESIGN_LIMITS = { name: 40, brand: 60, tagline: 90, perProfile: 10 } as const
+export interface FichaLabels {
+  /** Rótulo del RUN. */
+  run: string
+  /** Rótulo del motivo o comentario de la consulta. */
+  reason: string
+}
+
+export const DEFAULT_LABELS: FichaLabels = { run: 'RUN', reason: 'Motivo' }
+
+export const DESIGN_LIMITS = { name: 40, brand: 60, tagline: 90, label: 20, perProfile: 10 } as const
 
 /** Tope del logo en caracteres de data URL (~300 KB de imagen). */
 export const LOGO_MAX_CHARS = 400_000
@@ -43,8 +54,8 @@ export const BASIC_DESIGN: PdfDesign = {
 const LOGO_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/
 const HEX_RE = /^#[0-9a-fA-F]{6}$/
 
-export function isValidLogo(v: unknown): v is string {
-  return typeof v === 'string' && v.length <= LOGO_MAX_CHARS && LOGO_RE.test(v)
+export function isValidLogo(v: unknown, max = LOGO_MAX_CHARS): v is string {
+  return typeof v === 'string' && v.length <= max && LOGO_RE.test(v)
 }
 
 /** Deja un diseño válido o null si no tiene forma de diseño. */
@@ -56,6 +67,11 @@ export function cleanDesign(raw: unknown): PdfDesign | null {
   const c = (d.colors ?? {}) as Partial<PdfDesign['colors']>
   const brand = text(d.brand, DESIGN_LIMITS.brand)
   const tagline = text(d.tagline, DESIGN_LIMITS.tagline)
+  const l = (d.labels ?? {}) as Partial<FichaLabels>
+  const labels = {
+    ...(text(l.run, DESIGN_LIMITS.label) ? { run: text(l.run, DESIGN_LIMITS.label) } : {}),
+    ...(text(l.reason, DESIGN_LIMITS.label) ? { reason: text(l.reason, DESIGN_LIMITS.label) } : {}),
+  }
   return {
     id: d.id.trim().slice(0, 60),
     name: text(d.name, DESIGN_LIMITS.name) || 'Diseño',
@@ -70,7 +86,13 @@ export function cleanDesign(raw: unknown): PdfDesign | null {
     ...(brand ? { brand } : {}),
     ...(tagline ? { tagline } : {}),
     ...(isValidLogo(d.logo) ? { logo: d.logo } : {}),
+    ...(Object.keys(labels).length ? { labels } : {}),
   }
+}
+
+/** Rótulos de la ficha del diseño, con los de la app donde falten. */
+export function fichaLabels(design: PdfDesign): FichaLabels {
+  return { ...DEFAULT_LABELS, ...design.labels }
 }
 
 /** Lista limpia, sin repetidos ni el básico (que siempre está), con tope por perfil. */
@@ -117,9 +139,9 @@ export function activeDesign(designs: PdfDesign[] | undefined, id: string | unde
   return designs?.find((d) => d.id === id) ?? BASIC_DESIGN
 }
 
-/** Bytes y formato del logo para incrustarlo en el PDF. */
+/** Bytes y formato de una imagen (logo o firma) para incrustarla en el PDF. */
 export function logoBytes(logo: string): { bytes: Uint8Array; format: 'png' | 'jpg' } | null {
-  if (!isValidLogo(logo)) return null
+  if (!LOGO_RE.test(logo)) return null
   const [head, b64] = logo.split(',')
   const bin = atob(b64)
   const bytes = new Uint8Array(bin.length)

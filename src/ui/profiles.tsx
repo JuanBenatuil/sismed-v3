@@ -2,7 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { cleanLetterhead, EMPTY_LETTERHEAD, type Letterhead } from '../domain/letterhead'
 import { cleanDesigns, type PdfDesign } from '../domain/pdfDesign'
 import { cleanTemplates, type ReportTemplate } from '../domain/reportTemplate'
-import { cleanProfileName, newProfile, parseProfiles, type Profile } from '../domain/profile'
+import {
+  cleanProfileName,
+  isValidSignature,
+  newProfile,
+  parseProfiles,
+  type Profile,
+} from '../domain/profile'
 import { useBackup } from './backup'
 
 /** Se emite cuando llegan perfiles desde la nube. */
@@ -46,6 +52,8 @@ type Ctx = {
       templates?: ReportTemplate[]
       designs?: PdfDesign[]
       designId?: string
+      /** Imagen de la firma; null la quita. */
+      signature?: string | null
     },
   ) => void
 }
@@ -91,12 +99,15 @@ export function ProfilesProvider({ children }: { children: ReactNode }) {
           loadProfiles().map((p) =>
             p.id === id
               ? {
-                  ...p,
+                  ...withoutSignature(p, changes.signature),
                   ...(changes.name !== undefined ? { name: cleanProfileName(changes.name) } : {}),
                   ...(changes.letterhead ? { letterhead: cleanLetterhead(changes.letterhead) } : {}),
                   ...(changes.templates ? { templates: cleanTemplates(changes.templates) } : {}),
                   ...(changes.designs ? { designs: cleanDesigns(changes.designs) } : {}),
                   ...(changes.designId !== undefined ? { designId: changes.designId } : {}),
+                  ...(changes.signature && isValidSignature(changes.signature)
+                    ? { signature: changes.signature }
+                    : {}),
                   updatedAt: now,
                 }
               : p,
@@ -107,6 +118,13 @@ export function ProfilesProvider({ children }: { children: ReactNode }) {
     [profiles, activeId, commit],
   )
   return <ProfilesContext.Provider value={value}>{children}</ProfilesContext.Provider>
+}
+
+/** Quita la firma si se pide (null); si no, deja el perfil igual. */
+function withoutSignature(p: Profile, signature: string | null | undefined): Profile {
+  if (signature !== null) return p
+  const { signature: _old, ...rest } = p
+  return rest
 }
 
 export function useProfiles(): Ctx {

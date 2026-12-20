@@ -9,6 +9,8 @@ export interface Consultation {
   /** AAAA-MM-DD */
   date: string
   kind: string
+  /** Motivo o comentario breve del estudio, va en la ficha del PDF (#57). */
+  reason?: string
   status: ConsultationStatus
   /** Texto del informe, sin HTML (ADR 0005, issue #13). */
   report?: string
@@ -33,6 +35,7 @@ export interface Photo {
 
 export const CONSULTATION_LIMITS = {
   report: 20_000,
+  reason: 120,
   photoLabel: 60,
   photosPerConsultation: 60,
 } as const

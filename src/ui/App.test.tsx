@@ -181,6 +181,24 @@ describe('Perfiles', () => {
       'Otorrinolaringología',
     )
   })
+
+  it('en Ajustes crea un diseño del PDF con rótulos propios (#57)', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    await user.click(screen.getByRole('button', { name: 'Crear diseño' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Diseño del PDF' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Guardar diseño' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Ponle un nombre al diseño.')
+    await user.type(screen.getByLabelText('Nombre del diseño'), 'Centro de prueba')
+    await user.type(screen.getByLabelText('Rótulo del RUN en la ficha'), 'Historia')
+    await user.click(screen.getByRole('button', { name: 'Guardar diseño' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ajustes' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Diseño')).toHaveDisplayValue('Centro de prueba')
+    const saved = JSON.parse(localStorage.getItem('sismed.profiles')!)[0]
+    expect(saved.designs[0]).toMatchObject({ name: 'Centro de prueba', labels: { run: 'Historia' } })
+    expect(saved.designId).toBe(saved.designs[0].id)
+  })
 })
 
 describe('initials del perfil', () => {

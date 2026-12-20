@@ -1,10 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { LETTERHEAD_LIMITS, type Letterhead } from '../../domain/letterhead'
-import { addDesigns, BASIC_DESIGN, parseDesignFile } from '../../domain/pdfDesign'
-import { PROFILE_LIMITS, type Profile } from '../../domain/profile'
+import {
+  addDesigns,
+  BASIC_DESIGN,
+  DESIGN_LIMITS,
+  parseDesignFile,
+  type PdfDesign,
+} from '../../domain/pdfDesign'
+import { PROFILE_LIMITS, SIGNATURE_MAX_CHARS, type Profile } from '../../domain/profile'
 import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { useBackup, useBackupState } from '../backup'
+import { DesignEditor } from '../components/DesignEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { imageToDataUrl } from '../images'
 import { useProfiles } from '../profiles'
 
 const FIELDS: { key: keyof Letterhead; label: string; placeholder: string }[] = [
@@ -18,7 +26,33 @@ const FIELDS: { key: keyof Letterhead; label: string; placeholder: string }[] = 
 ]
 
 export function AjustesScreen() {
-  const { active } = useProfiles()
+  const { active, update } = useProfiles()
+  // Diseño del PDF que se está creando o editando (#57); mientras, ocupa toda la pantalla.
+  const [editing, setEditing] = useState<PdfDesign>()
+
+  if (active && editing) {
+    return (
+      <>
+        <ScreenHeader title="Diseño del PDF" onBack={() => setEditing(undefined)} />
+        <div className="content content--fill">
+          <DesignEditor
+            initial={editing}
+            letterhead={active.letterhead}
+            signature={active.signature}
+            onCancel={() => setEditing(undefined)}
+            onSave={(d) => {
+              const others = (active.designs ?? []).filter((x) => x.id !== d.id)
+              const at = (active.designs ?? []).findIndex((x) => x.id === d.id)
+              const designs = at < 0 ? [...others, d] : [...others.slice(0, at), d, ...others.slice(at)]
+              update(active.id, { designs, designId: d.id })
+              setEditing(undefined)
+            }}
+          />
+        </div>
+      </>
+    )
+  }
+
   return (
     <>
       <ScreenHeader title="Ajustes" />
@@ -26,7 +60,7 @@ export function AjustesScreen() {
         <div className="settings">
           <div className="settings__col stack">
             {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
-            {active && <DesignCard profile={active} />}
+            {active && <DesignCard profile={active} onEdit={setEditing} />}
             <AccountCard />
           </div>
           {active && <TemplatesCard key={active.id} profile={active} />}
@@ -90,6 +124,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
           </div>
         ))}
       </div>
+      <SignatureField profile={profile} />
       <div className="actions">
         <button type="submit" className="btn">
           Guardar perfil
@@ -104,11 +139,79 @@ function ProfileForm({ profile }: { profile: Profile }) {
   )
 }
 
-/** Diseños del PDF: el básico de la app y los que se importan para este perfil (#56). */
-function DesignCard({ profile }: { profile: Profile }) {
+/** Firma escaneada del médico (#58): se guarda al subirla y va sobre la línea de firma del PDF. */
+function SignatureField({ profile }: { profile: Profile }) {
+  const { update } = useProfiles()
+  const [error, setError] = useState('')
+  const upload = async (file: File) => {
+    try {
+      update(profile.id, {
+        signature: await imageToDataUrl(file, { w: 600, h: 240 }, SIGNATURE_MAX_CHARS),
+      })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo leer la imagen.')
+    }
+  }
+  return (
+    <div className="field">
+      <span className="field__label">Firma</span>
+      <div className="image-row">
+        {profile.signature ? (
+          <img className="image-row__img" src={profile.signature} alt="Firma actual" />
+        ) : (
+          <span className="muted small">Foto o escaneo de tu firma o timbre (PNG o JPG).</span>
+        )}
+        <label className="btn btn--secondary">
+          {profile.signature ? 'Cambiar firma' : 'Subir firma'}
+          <input
+            type="file"
+            accept="image/png,image/jpeg"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              setError('')
+              if (file) void upload(file)
+            }}
+          />
+        </label>
+        {profile.signature && (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => update(profile.id, { signature: null })}
+          >
+            Quitar firma
+          </button>
+        )}
+      </div>
+      {error && (
+        <span className="field__hint field__hint--error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** Descarga un diseño como archivo, para llevarlo a otra cuenta con "Importar diseño". */
+function exportDesign(d: PdfDesign) {
+  const blob = new Blob([JSON.stringify({ designs: [d] }, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `diseno-${d.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'pdf'}.json`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Diseños del PDF: el básico de la app y los del perfil, importados o creados aquí (#56, #57). */
+function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesign) => void }) {
   const { update } = useProfiles()
   const [message, setMessage] = useState<{ text: string; error?: boolean }>()
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const designs = [BASIC_DESIGN, ...(profile.designs ?? [])]
+  const full = (profile.designs?.length ?? 0) >= DESIGN_LIMITS.perProfile
   const current = designs.find((d) => d.id === profile.designId) ?? BASIC_DESIGN
 
   const importFile = async (file: File) => {
@@ -131,7 +234,7 @@ function DesignCard({ profile }: { profile: Profile }) {
     <div className="card form-card">
       <h2 className="card__title">Diseño del PDF</h2>
       <p className="muted small" style={{ margin: 0 }}>
-        Logo, colores y encabezado del informe. Se importan como archivo y quedan guardados en este perfil.
+        Logo, colores, encabezado y rótulos del informe. Quedan guardados en este perfil.
       </p>
       <div className="design-row">
         <div className="field">
@@ -139,7 +242,10 @@ function DesignCard({ profile }: { profile: Profile }) {
           <select
             id="pdf-design"
             value={current.id}
-            onChange={(e) => update(profile.id, { designId: e.target.value })}
+            onChange={(e) => {
+              update(profile.id, { designId: e.target.value })
+              setConfirmRemove(false)
+            }}
           >
             {designs.map((d) => (
               <option key={d.id} value={d.id}>
@@ -148,8 +254,34 @@ function DesignCard({ profile }: { profile: Profile }) {
             ))}
           </select>
         </div>
+      </div>
+      <div className="actions">
+        {current.id === BASIC_DESIGN.id ? (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            disabled={full}
+            onClick={() => onEdit({ ...BASIC_DESIGN, id: crypto.randomUUID(), name: '' })}
+          >
+            Crear diseño
+          </button>
+        ) : (
+          <>
+            <button type="button" className="btn btn--secondary" onClick={() => onEdit(current)}>
+              Editar
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={full}
+              onClick={() => onEdit({ ...current, id: crypto.randomUUID(), name: '' })}
+            >
+              Duplicar
+            </button>
+          </>
+        )}
         <label className="btn btn--secondary">
-          Importar diseño
+          Importar
           <input
             type="file"
             accept=".json,application/json"
@@ -162,19 +294,26 @@ function DesignCard({ profile }: { profile: Profile }) {
           />
         </label>
         {current.id !== BASIC_DESIGN.id && (
-          <button
-            type="button"
-            className="btn btn--secondary"
-            onClick={() => {
-              update(profile.id, {
-                designs: (profile.designs ?? []).filter((d) => d.id !== current.id),
-                designId: BASIC_DESIGN.id,
-              })
-              setMessage({ text: `Se quitó "${current.name}".` })
-            }}
-          >
-            Quitar
-          </button>
+          <>
+            <button type="button" className="btn btn--secondary" onClick={() => exportDesign(current)}>
+              Exportar
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              onClick={() => {
+                if (!confirmRemove) return setConfirmRemove(true)
+                update(profile.id, {
+                  designs: (profile.designs ?? []).filter((d) => d.id !== current.id),
+                  designId: BASIC_DESIGN.id,
+                })
+                setConfirmRemove(false)
+                setMessage({ text: `Se quitó "${current.name}".` })
+              }}
+            >
+              {confirmRemove ? 'Confirmar: quitar' : 'Quitar'}
+            </button>
+          </>
         )}
       </div>
       {message && (

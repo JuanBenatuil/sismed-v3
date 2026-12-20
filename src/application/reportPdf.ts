@@ -9,7 +9,7 @@ import {
 } from 'pdf-lib'
 import type { Consultation } from '../domain/consultation'
 import type { Letterhead } from '../domain/letterhead'
-import { BASIC_DESIGN, logoBytes, type PdfDesign } from '../domain/pdfDesign'
+import { BASIC_DESIGN, fichaLabels, logoBytes, type PdfDesign } from '../domain/pdfDesign'
 import { ageOn, type Patient } from '../domain/patient'
 import { formatRun } from '../domain/run'
 
@@ -24,8 +24,10 @@ export interface ReportPdfInput {
   letterhead: Letterhead
   /** Diseño del PDF (#56). Sin diseño se usa el básico de la app. */
   design?: PdfDesign
+  /** Firma del médico como data URL PNG o JPEG (#58). Va sobre la línea de firma. */
+  signature?: string
   patient: Pick<Patient, 'name' | 'runBody' | 'birthDate'>
-  consultation: Pick<Consultation, 'date' | 'kind' | 'report'>
+  consultation: Pick<Consultation, 'date' | 'kind' | 'report' | 'reason'>
   photos: PdfPhoto[]
 }
 
@@ -156,12 +158,18 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
   const NAVY = hex(design.colors.primary)
   const ACCENT = hex(design.colors.accent)
   const ACCENT_LIGHT = hex(design.colors.onPrimary)
-  const logoData = design.logo ? logoBytes(design.logo) : null
-  const logo = logoData
-    ? await (logoData.format === 'png' ? doc.embedPng(logoData.bytes) : doc.embedJpg(logoData.bytes)).catch(
-        () => null,
-      )
-    : null
+  /** Incrusta una imagen guardada como data URL; si viene dañada, se omite sin romper el PDF. */
+  const embedDataUrl = async (dataUrl?: string) => {
+    const data = dataUrl ? logoBytes(dataUrl) : null
+    if (!data) return null
+    return (data.format === 'png' ? doc.embedPng(data.bytes) : doc.embedJpg(data.bytes)).catch(() => null)
+  }
+  const logo = await embedDataUrl(design.logo)
+  const signature = await embedDataUrl(input.signature)
+  const labels = fichaLabels(design)
+  // Alto que ocupa el bloque de firma (con imagen, más espacio sobre la línea).
+  const SIGN_GAP = signature ? 66 : 46
+  const SIGN_H = SIGN_GAP + 30
 
   let page!: PDFPage
   let y = 0
@@ -315,16 +323,18 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
   const age = patient.birthDate
     ? `${ageOn(patient.birthDate, new Date(`${consultation.date.slice(0, 10)}T12:00:00`))} años`
     : '—'
+  const reason = consultation.reason?.trim()
   const rows: [string, string, number][][] = [
     [
       ['Paciente', patient.name, 0.5],
-      ['RUN', formatRun(patient.runBody), 0.27],
+      [labels.run, formatRun(patient.runBody), 0.27],
       ['Edad', age, 0.23],
     ],
     [
       ['Tipo de estudio', kind, 0.5],
       ['Médico tratante', lh.name || '—', 0.5],
     ],
+    ...(reason ? [[[labels.reason, reason, 1]] as [string, string, number][]] : []),
   ]
   const rowH = 34
   for (const row of rows) {
@@ -413,7 +423,7 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
         n++
       // La última sección se lleva la firma consigo: la firma nunca queda sola en una página.
       const last = !blocks.slice(i + 1).some((x) => x.type === 'heading')
-      ensure(26 + Math.min(n, 6) * lead + (last && n <= 6 ? 76 : 0))
+      ensure(26 + Math.min(n, 6) * lead + (last && n <= 6 ? SIGN_H : 0))
       section(titleCase(b.text))
       if (b.rest) paragraph(b.rest, M.x)
     } else if (b.type === 'labeled') {
@@ -435,9 +445,16 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
 
   // Firma: a la derecha, con espacio para firmar sobre la línea.
   const signW = 200
-  ensure(76)
-  y -= 46
+  ensure(SIGN_H)
+  y -= SIGN_GAP
   const sx = PAGE.w - M.x - signW
+  if (signature) {
+    // La firma escaneada queda centrada y apoyada sobre la línea, como firmada a mano.
+    const scale = Math.min(170 / signature.width, (SIGN_GAP - 6) / signature.height)
+    const w = signature.width * scale
+    const h = signature.height * scale
+    page.drawImage(signature, { x: sx + (signW - w) / 2, y: y - 4, width: w, height: h })
+  }
   rule(y, INK, 0.5, sx, sx + signW)
   y -= 14
   const center = (s: string, sz: number, font: PDFFont, color = INK) =>

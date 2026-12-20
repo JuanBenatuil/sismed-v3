@@ -1,5 +1,5 @@
 import { cleanLetterhead, type Letterhead } from './letterhead'
-import { cleanDesigns, type PdfDesign } from './pdfDesign'
+import { cleanDesigns, isValidLogo, type PdfDesign } from './pdfDesign'
 import { cleanTemplates, DEFAULT_TEMPLATES, type ReportTemplate } from './reportTemplate'
 
 /** Perfil de médico, tipo Netflix y sin PIN (ADR 0002). Ordena carpetas y lleva su membrete. */
@@ -13,11 +13,20 @@ export interface Profile {
   designs?: PdfDesign[]
   /** Diseño elegido; si falta o no existe, se usa el básico. */
   designId?: string
+  /** Imagen de la firma o timbre del médico (PNG o JPEG como data URL), va sobre la línea de firma (#58). */
+  signature?: string
   createdAt: string
   updatedAt: string
 }
 
 export const PROFILE_LIMITS = { name: 40 } as const
+
+/** Tope de la firma en caracteres de data URL (~220 KB de imagen). */
+export const SIGNATURE_MAX_CHARS = 300_000
+
+export function isValidSignature(v: unknown): v is string {
+  return isValidLogo(v, SIGNATURE_MAX_CHARS)
+}
 
 export function cleanProfileName(name: string) {
   return name.replace(/\s+/g, ' ').trim().slice(0, PROFILE_LIMITS.name)
@@ -69,6 +78,7 @@ export function parseProfiles(raw: unknown): Profile[] {
       templates: cleanTemplates(p.templates),
       ...(Array.isArray(p.designs) && p.designs.length ? { designs: cleanDesigns(p.designs) } : {}),
       ...(typeof p.designId === 'string' ? { designId: p.designId } : {}),
+      ...(isValidSignature(p.signature) ? { signature: p.signature } : {}),
       createdAt: String(p.createdAt ?? ''),
       updatedAt: String(p.updatedAt ?? ''),
     }))
