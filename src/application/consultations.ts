@@ -133,3 +133,17 @@ export async function applyTemplate(
   await store.saveConsultation(next)
   return next
 }
+
+/** Guarda el motivo o comentario de la consulta (va en la ficha del PDF, #57). Se relee como el informe. */
+export async function saveReason(store: StoragePort, c: Consultation, reason: string, now = new Date()) {
+  const current = (await store.getConsultation(c.id)) ?? c
+  const clean = reason.replace(/\s+/g, ' ').trim().slice(0, CONSULTATION_LIMITS.reason)
+  const { reason: _old, ...rest } = current
+  const next: Consultation = {
+    ...rest,
+    ...(clean ? { reason: clean } : {}),
+    updatedAt: now.toISOString(),
+  }
+  await store.saveConsultation(next)
+  return next
+}

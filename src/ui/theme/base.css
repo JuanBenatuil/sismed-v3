@@ -1201,7 +1201,11 @@ button.picker__card:focus-visible {
   font-size: var(--fs-sm);
   font-weight: 500;
 }
-.editor__bar select {
+.editor__bar label {
+  max-width: 160px;
+}
+.editor__bar select,
+.editor__reason {
   height: 34px;
   max-width: 260px;
   padding: 0 var(--space-2);
@@ -1210,6 +1214,12 @@ button.picker__card:focus-visible {
   background: var(--surface);
   color: var(--text);
   font: inherit;
+}
+.editor__reason {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 420px;
+  font-weight: 400;
 }
 .editor__note {
   font-weight: 400;
@@ -1223,4 +1233,57 @@ button.picker__card:focus-visible {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* Imagen del perfil o del diseño (firma, logo) con sus botones (#57, #58) */
+.image-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.image-row__img {
+  max-width: 180px;
+  max-height: 56px;
+  object-fit: contain;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.color-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.color-row input[type='color'] {
+  width: 100%;
+  padding: var(--space-1);
+  cursor: pointer;
+}
+
+/* Editor de diseño del PDF: formulario | vista previa en vivo, todo el alto libre (#57) */
+.design-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  flex: 1;
+  min-height: 0;
+}
+.design-editor__form {
+  max-width: none;
+  min-height: 0;
+  overflow-y: auto;
+}
+.design-editor__preview {
+  min-height: 0;
+}
+@media (max-width: 900px) {
+  .design-editor {
+    grid-template-columns: 1fr;
+  }
+  .design-editor__preview {
+    min-height: 480px;
+  }
 }

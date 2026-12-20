@@ -102,4 +102,19 @@ describe('buildReportPdf', () => {
     })
     expect(await pages(bytes)).toBeGreaterThanOrEqual(1)
   })
+
+  it('pone la firma sobre la línea, el motivo y los rótulos del diseño (#57, #58)', async () => {
+    const signature = `data:image/png;base64,${btoa(String.fromCharCode(...PIXEL))}`
+    const design = cleanDesign({ id: 'd', labels: { run: 'Historia', reason: 'Comentario' } })!
+    const bytes = await buildReportPdf({
+      ...base,
+      design,
+      signature,
+      consultation: { ...base.consultation, reason: 'Disfonía de 1 año '.repeat(10) },
+    })
+    expect(await pages(bytes)).toBe(1)
+    // Una firma dañada no rompe el PDF: se omite.
+    const broken = await buildReportPdf({ ...base, signature: 'data:image/png;base64,AAAA' })
+    expect(await pages(broken)).toBe(1)
+  })
 })

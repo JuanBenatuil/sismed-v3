@@ -8,6 +8,7 @@ import {
   labelPhoto,
   movePhoto,
   openOrStartConsultation,
+  saveReason,
   saveReport,
   selectAllPhotos,
   togglePhoto,
@@ -97,5 +98,17 @@ describe('consultas', () => {
     const { store, c } = await setup()
     await saveReport(store, c, 'y'.repeat(CONSULTATION_LIMITS.report + 10), now)
     expect((await store.getConsultation(c.id))?.report).toHaveLength(CONSULTATION_LIMITS.report)
+  })
+
+  it('guarda el motivo limpio, con largo máximo, sin pisar el informe (#57)', async () => {
+    const { store, c } = await setup()
+    await saveReport(store, c, 'Texto del informe', now)
+    await saveReason(store, c, '  Disfonía   de 1 año ', now)
+    const saved = await store.getConsultation(c.id)
+    expect(saved).toMatchObject({ reason: 'Disfonía de 1 año', report: 'Texto del informe' })
+    await saveReason(store, c, 'z'.repeat(300), now)
+    expect((await store.getConsultation(c.id))?.reason).toHaveLength(CONSULTATION_LIMITS.reason)
+    await saveReason(store, c, '   ', now)
+    expect(await store.getConsultation(c.id)).not.toHaveProperty('reason')
   })
 })

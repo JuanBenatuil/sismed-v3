@@ -36,6 +36,7 @@ async function makePdf(
   store: StoragePort,
   letterhead: Letterhead,
   design: PdfDesign,
+  signature: string | undefined,
   patient: Patient,
   consultation: Consultation,
   photos: Photo[],
@@ -50,6 +51,7 @@ async function makePdf(
   const bytes = await buildReportPdf({
     letterhead,
     design,
+    signature,
     patient,
     consultation,
     photos: pdfPhotos,
@@ -83,28 +85,31 @@ export function PdfStep({
   const profile = useProfiles().active
   const letterhead = profile?.letterhead
   const design = activeDesign(profile?.designs, profile?.designId)
+  const signature = profile?.signature
   const noLetterhead = !letterhead?.name
   const photoKey = photos.map((p) => `${p.id}:${p.label ?? ''}`).join(',')
   const key = [
     JSON.stringify(letterhead ?? {}),
     JSON.stringify({ ...design, logo: design.logo?.length }),
+    `${signature?.length ?? 0}:${signature?.slice(-40) ?? ''}`,
+    consultation.reason ?? '',
     patient.id,
     consultation.kind,
     consultation.date,
     consultation.report,
     photoKey,
   ].join('|')
-  const inputs = useRef({ patient, consultation, photos, letterhead, design, backup })
+  const inputs = useRef({ patient, consultation, photos, letterhead, design, signature, backup })
   useEffect(() => {
-    inputs.current = { patient, consultation, photos, letterhead, design, backup }
+    inputs.current = { patient, consultation, photos, letterhead, design, signature, backup }
   })
   const [result, setResult] = useState<{ key: string; url?: string; blob?: Blob; error?: string }>()
 
   useEffect(() => {
     let alive = true
     let created: string | undefined
-    const { patient, consultation, photos, letterhead, design, backup } = inputs.current
-    makePdf(store, letterhead ?? EMPTY_LETTERHEAD, design, patient, consultation, photos)
+    const { patient, consultation, photos, letterhead, design, signature, backup } = inputs.current
+    makePdf(store, letterhead ?? EMPTY_LETTERHEAD, design, signature, patient, consultation, photos)
       .then((blob) => {
         if (!alive) return
         void backup?.queuePdf(consultation.id, blob)
