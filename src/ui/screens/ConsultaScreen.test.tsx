@@ -5,7 +5,13 @@ import { MemoryStorage } from '../../adapters/memory/MemoryStorage'
 import { reportPhotos } from '../../domain/consultation'
 import { makePatient } from '../../test/storageContract'
 import { seedProfile } from '../../test/profiles'
+import { MemoryCloud } from '../../adapters/memory/MemoryCloud'
+import { MemorySyncState } from '../../adapters/memory/MemorySyncState'
+import { SyncingStorage } from '../../application/backup'
+import type { OutgoingMail } from '../../ports/MailPort'
+import { fakeAuth } from '../../test/fakeAuth'
 import { App } from '../App'
+import { BackupController } from '../backup'
 
 const img = (name: string) => new File([name], `${name}.jpg`, { type: 'image/jpeg' })
 
@@ -112,5 +118,54 @@ describe('Consulta', () => {
     await user.click(screen.getByRole('button', { name: 'Pacientes' }))
     await user.click(screen.getByRole('button', { name: 'Consulta' }))
     expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
+  })
+})
+
+describe('Enviar por correo', () => {
+  it('deja el correo en la bandeja de salida, lo envía con el PDF y marca la consulta', async () => {
+    const sync = new MemorySyncState()
+    const local = new MemoryStorage()
+    const store = new SyncingStorage(local, sync)
+    const auth = fakeAuth()
+    await auth.connect()
+    const sent: OutgoingMail[] = []
+    const backup = new BackupController({
+      store,
+      sync,
+      cloud: new MemoryCloud(),
+      mail: { send: async (m) => void sent.push(m) },
+      auth,
+      profiles: { list: () => [], merge: () => {} },
+    })
+    const user = userEvent.setup()
+    const p = makePatient({ name: 'Paciente De Prueba', email: 'paciente@ejemplo.cl' })
+    await local.savePatient(p)
+    render(<App store={store} backup={backup} />)
+    await user.click(await screen.findByText('Paciente De Prueba'))
+    await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
+    await user.click(await screen.findByRole('button', { name: 'Continuar al informe' }))
+    await user.click(screen.getByRole('button', { name: 'Continuar a PDF y envío' }))
+    await screen.findByTitle('Vista previa del PDF')
+
+    expect(screen.getByLabelText('Correo del paciente')).toHaveValue('paciente@ejemplo.cl')
+    expect((screen.getByLabelText('Mensaje') as HTMLTextAreaElement).value).toContain('Hola Paciente:')
+    await user.clear(screen.getByLabelText('Correo del paciente'))
+    await user.type(screen.getByLabelText('Correo del paciente'), 'no-es-correo')
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    expect(screen.getByText('Revisa el correo del paciente.')).toBeInTheDocument()
+    expect(sent).toHaveLength(0)
+
+    await user.clear(screen.getByLabelText('Correo del paciente'))
+    await user.type(screen.getByLabelText('Correo del paciente'), 'paciente@ejemplo.cl')
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({
+      to: 'paciente@ejemplo.cl',
+      subject: expect.stringMatching(/^Informe de Nasofibroscopía del/),
+    })
+    expect(sent[0].attachment.name).toMatch(/\.pdf$/)
+    expect(await screen.findByText(/^Enviado a paciente@ejemplo\.cl/)).toBeInTheDocument()
+    const [c] = await store.listConsultations(p.id)
+    expect(c).toMatchObject({ status: 'enviada', sentTo: 'paciente@ejemplo.cl' })
   })
 })

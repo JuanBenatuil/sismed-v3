@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { NeedsReconnect } from '../../ports/CloudPort'
+import { GmailMail } from './GmailMail'
+import { buildMime } from './mime'
+
+const mail = {
+  to: 'paciente@ejemplo.cl',
+  subject: 'Informe de Nasofibroscopía',
+  text: 'Hola:\nAdjunto el informe.',
+  attachment: { name: 'Informe ñandú.pdf', content: new Blob(['%PDF-1.7'], { type: 'application/pdf' }) },
+}
+
+const decode = (b: string) => new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)))
+
+describe('correo MIME', () => {
+  it('lleva texto y PDF adjunto, con tildes bien codificadas', async () => {
+    const raw = await buildMime(mail, 'B')
+    expect(raw).toContain('To: paciente@ejemplo.cl\r\n')
+    const subject = raw.match(/Subject: =\?UTF-8\?B\?(.+)\?=/)![1]
+    expect(decode(subject)).toBe('Informe de Nasofibroscopía')
+    expect(raw).toContain('Content-Disposition: attachment; filename="=?UTF-8?B?')
+    const parts = raw.split('--B')
+    expect(decode(parts[1].split('\r\n\r\n')[1].replace(/\r\n/g, ''))).toBe('Hola:\r\nAdjunto el informe.')
+    expect(decode(parts[2].split('\r\n\r\n')[1].replace(/\r\n/g, ''))).toBe('%PDF-1.7')
+  })
+
+  it('no deja inyectar encabezados con saltos de línea', async () => {
+    const raw = await buildMime({ ...mail, to: 'a@ejemplo.cl\r\nBcc: otro@ejemplo.cl' }, 'B')
+    expect(raw).not.toMatch(/\r\nBcc:/)
+  })
+})
+
+describe('GmailMail', () => {
+  it('envía el correo crudo con el token y pide reconectar ante 401', async () => {
+    const calls: RequestInit[] = []
+    let status = 200
+    const f = (async (_url: string, init: RequestInit) => {
+      calls.push(init)
+      return new Response('{}', { status })
+    }) as typeof fetch
+    const gmail = new GmailMail(
+      () => 'tok',
+      () => {},
+      f,
+    )
+    await gmail.send(mail)
+    expect(calls[0].headers).toMatchObject({ Authorization: 'Bearer tok', 'Content-Type': 'message/rfc822' })
+    status = 401
+    await expect(gmail.send(mail)).rejects.toBeInstanceOf(NeedsReconnect)
+  })
+})

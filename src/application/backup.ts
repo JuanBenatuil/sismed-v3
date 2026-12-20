@@ -3,6 +3,7 @@ import type { Patient } from '../domain/patient'
 import { mergeProfiles, parseProfiles, type Profile } from '../domain/profile'
 import { formatRun } from '../domain/run'
 import { NeedsReconnect, type CloudPort } from '../ports/CloudPort'
+import type { MailPort } from '../ports/MailPort'
 import type { StoragePort } from '../ports/StoragePort'
 import type { OutboxItem, SyncStatePort } from '../ports/SyncStatePort'
 
@@ -85,6 +86,23 @@ export async function queueReportPdf(sync: SyncStatePort, consultationId: string
   })
 }
 
+/** Deja el correo con el informe en la bandeja de salida: se envía apenas haya red y acceso. */
+export async function queueReportMail(
+  sync: SyncStatePort,
+  consultationId: string,
+  pdf: Blob,
+  mail: NonNullable<OutboxItem['mail']>,
+) {
+  await sync.enqueue({
+    key: `mail:${consultationId}`,
+    kind: 'mail',
+    id: consultationId,
+    at: new Date().toISOString(),
+    blob: pdf,
+    mail,
+  })
+}
+
 /** Nombre válido como carpeta en Drive y en Windows. */
 export function safeName(s: string) {
   return (
@@ -126,6 +144,8 @@ type Ctx = {
   sync: SyncStatePort
   cloud: CloudPort
   profileName: (id?: string) => string
+  /** Sin correo (cuenta sin permiso o tests), los correos esperan en la bandeja. */
+  mail?: MailPort
 }
 
 async function folderFor(ctx: Ctx, consultationId: string) {
@@ -171,6 +191,18 @@ async function upload(ctx: Ctx, item: OutboxItem) {
       if (!image || !photo) return
       const { folderId } = await folderFor(ctx, photo.consultationId)
       await put(ctx, folderId, photoFileName(photo, image.type), image, `file:photo:${photo.id}`)
+      return
+    }
+    case 'mail': {
+      if (!item.blob || !item.mail) return
+      if (!ctx.mail) throw new Error('Falta permiso para enviar correos')
+      const { to, subject, text, fileName } = item.mail
+      await ctx.mail.send({ to, subject, text, attachment: { name: fileName, content: item.blob } })
+      const c = await ctx.store.getConsultation(item.id)
+      if (c) {
+        const now = new Date().toISOString()
+        await ctx.store.saveConsultation({ ...c, status: 'enviada', sentTo: to, sentAt: now, updatedAt: now })
+      }
       return
     }
     case 'pdf': {

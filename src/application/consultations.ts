@@ -102,7 +102,13 @@ export async function labelPhoto(store: StoragePort, photo: Photo, label: string
 
 /** Guarda el texto del informe (autoguardado). Corta en el largo máximo. */
 export async function saveReport(store: StoragePort, c: Consultation, report: string, now = new Date()) {
-  const next = { ...c, report: report.slice(0, CONSULTATION_LIMITS.report), updatedAt: now.toISOString() }
+  // Se relee: el envío por correo pudo cambiar el estado mientras se escribía.
+  const current = (await store.getConsultation(c.id)) ?? c
+  const next = {
+    ...current,
+    report: report.slice(0, CONSULTATION_LIMITS.report),
+    updatedAt: now.toISOString(),
+  }
   await store.saveConsultation(next)
   return next
 }

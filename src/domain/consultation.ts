@@ -12,6 +12,9 @@ export interface Consultation {
   status: ConsultationStatus
   /** Texto del informe, sin HTML (ADR 0005, issue #13). */
   report?: string
+  /** Último envío por correo al paciente (#15). */
+  sentTo?: string
+  sentAt?: string
   createdAt: string
   updatedAt: string
 }

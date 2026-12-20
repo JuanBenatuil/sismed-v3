@@ -1,10 +1,11 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import { queueReportPdf, runBackup, syncProfiles } from '../application/backup'
+import { queueReportMail, queueReportPdf, runBackup, syncProfiles } from '../application/backup'
 import type { Profile } from '../domain/profile'
 import type { AuthPort } from '../ports/AuthPort'
 import { NeedsReconnect, type CloudPort } from '../ports/CloudPort'
+import type { MailPort } from '../ports/MailPort'
 import type { StoragePort } from '../ports/StoragePort'
-import type { SyncStatePort } from '../ports/SyncStatePort'
+import type { OutboxItem, SyncStatePort } from '../ports/SyncStatePort'
 
 export type BackupState = {
   email: string | null
@@ -19,6 +20,7 @@ type Deps = {
   store: StoragePort
   sync: SyncStatePort
   cloud: CloudPort
+  mail?: MailPort
   auth: AuthPort
   /** Perfiles del equipo; tras subir se reciben los unidos con la nube. */
   profiles: { list: () => Profile[]; merge: (merged: Profile[]) => void }
@@ -142,6 +144,18 @@ export class BackupController {
   async queuePdf(consultationId: string, pdf: Blob) {
     await queueReportPdf(this.deps.sync, consultationId, pdf)
     this.schedule()
+  }
+
+  /** Deja el correo en la bandeja de salida y, si se puede, lo envía ya. Llamar dentro de un clic. */
+  async queueMail(consultationId: string, pdf: Blob, mail: NonNullable<OutboxItem['mail']>) {
+    await queueReportMail(this.deps.sync, consultationId, pdf, mail)
+    if (this.state.email && navigator.onLine) await this.uploadNow().catch(() => this.run())
+    else await this.run()
+  }
+
+  /** Correo de esta consulta que espera en la bandeja de salida, si hay. */
+  async pendingMail(consultationId: string) {
+    return (await this.deps.sync.list()).find((i) => i.key === `mail:${consultationId}`)
   }
 
   disconnect() {
