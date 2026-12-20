@@ -25,6 +25,8 @@
   --rec: #e2483a;
   --on-dark: #ffffff;
   --warn-border: #f3d19c;
+  --picker-card-border: rgba(199, 220, 234, 0.22);
+  --picker-card-hover: #276596;
 
   --font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
   --fs-xs: 12px;

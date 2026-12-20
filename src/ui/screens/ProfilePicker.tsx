@@ -1,15 +1,18 @@
 import { useState, type FormEvent } from 'react'
-import { PROFILE_LIMITS } from '../../domain/profile'
+import { PROFILE_LIMITS, profileInitials } from '../../domain/profile'
 import { useBackupState } from '../backup'
 import { useProfiles } from '../profiles'
 import { AccountCard } from './AjustesScreen'
 
-/** "¿Quién atiende?": elegir o crear perfil, sin PIN (ADR 0002). */
+/** "¿Quién atiende hoy?": elegir o crear perfil, sin PIN (ADR 0002). Tarjetas grandes sobre navy (prototipo B). */
 export function ProfilePicker() {
   const { profiles, choose, add } = useProfiles()
   const backup = useBackupState()
+  const first = profiles.length === 0
+  const [adding, setAdding] = useState(first)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
+  const [connecting, setConnecting] = useState(false)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -17,53 +20,100 @@ export function ProfilePicker() {
     choose(add(name).id)
   }
 
+  const cancel = () => {
+    setAdding(false)
+    setName('')
+    setError('')
+  }
+
   return (
     <main className="picker">
       <div className="picker__box">
-        <div className="sidebar__brand picker__brand">
+        <div className="picker__brand">
           <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
           SisMed
         </div>
-        <section className="card stack">
-          <h1 className="card__title">{profiles.length ? '¿Quién atiende?' : 'Crea tu perfil'}</h1>
-          {profiles.length > 0 && (
-            <ul className="picker__list" aria-label="Perfiles">
-              {profiles.map((p) => (
-                <li key={p.id}>
-                  <button type="button" className="picker__item" onClick={() => choose(p.id)}>
-                    <span className="truncate" title={p.name}>
-                      {p.name}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <form className="stack" onSubmit={submit} noValidate>
-            <div className="field">
-              <label htmlFor="new-profile">{profiles.length ? 'Agregar perfil' : 'Nombre del médico'}</label>
-              <input
-                id="new-profile"
-                value={name}
-                placeholder="Dra. Ana Pérez"
-                maxLength={PROFILE_LIMITS.name}
-                aria-invalid={error ? true : undefined}
-                onChange={(e) => {
-                  setName(e.target.value)
-                  setError('')
-                }}
-              />
-              {error && <span className="field__hint field__hint--error">{error}</span>}
-            </div>
-            <div className="actions">
-              <button type="submit" className={profiles.length ? 'btn btn--secondary' : 'btn'}>
-                {profiles.length ? 'Agregar' : 'Crear perfil'}
+        <h1 className="picker__title">{first ? 'Crea tu perfil' : '¿Quién atiende hoy?'}</h1>
+
+        <ul className="picker__grid" aria-label="Perfiles">
+          {profiles.map((p) => (
+            <li key={p.id}>
+              <button type="button" className="picker__card" onClick={() => choose(p.id)}>
+                <span className="picker__avatar" aria-hidden="true">
+                  {profileInitials(p.name)}
+                </span>
+                <span className="picker__name truncate" title={p.name}>
+                  {p.name}
+                </span>
+                {p.letterhead.specialty && (
+                  <span className="picker__sub truncate" title={p.letterhead.specialty}>
+                    {p.letterhead.specialty}
+                  </span>
+                )}
               </button>
-            </div>
-          </form>
-        </section>
-        {!backup.email && (
-          <AccountCard intro="¿Ya usan SisMed en otro equipo? Conecta la cuenta Google para traer los perfiles." />
+            </li>
+          ))}
+          <li>
+            {adding ? (
+              <form className="picker__card picker__card--form" onSubmit={submit} noValidate>
+                <label htmlFor="new-profile" className="picker__name">
+                  {first ? 'Nombre del médico' : 'Agregar perfil'}
+                </label>
+                <input
+                  id="new-profile"
+                  value={name}
+                  placeholder="Dra. Ana Pérez"
+                  maxLength={PROFILE_LIMITS.name}
+                  autoFocus={!first}
+                  aria-invalid={error ? true : undefined}
+                  onChange={(e) => {
+                    setName(e.target.value)
+                    setError('')
+                  }}
+                />
+                {error && <span className="picker__error">{error}</span>}
+                <div className="picker__actions">
+                  <button type="submit" className="btn">
+                    {first ? 'Crear perfil' : 'Agregar'}
+                  </button>
+                  {!first && (
+                    <button type="button" className="btn picker__cancel" onClick={cancel}>
+                      Cancelar
+                    </button>
+                  )}
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                className="picker__card picker__card--add"
+                onClick={() => setAdding(true)}
+              >
+                <span className="picker__avatar picker__avatar--add" aria-hidden="true">
+                  +
+                </span>
+                <span className="picker__name">Agregar perfil</span>
+                <span className="picker__sub">Otro médico</span>
+              </button>
+            )}
+          </li>
+        </ul>
+
+        {backup.email ? (
+          <p className="picker__account truncate" title={backup.email}>
+            Cuenta conectada: {backup.email} · Google Drive
+          </p>
+        ) : connecting ? (
+          <div className="picker__connect">
+            <AccountCard intro="Conecta la cuenta Google para traer los perfiles y respaldar todo en su Drive." />
+          </div>
+        ) : (
+          <p className="picker__account">
+            ¿Ya usan SisMed en otro equipo?{' '}
+            <button type="button" className="picker__link" onClick={() => setConnecting(true)}>
+              Conectar cuenta Google
+            </button>
+          </p>
         )}
       </div>
     </main>

@@ -1,3 +1,4 @@
+import { profileInitials as initials } from '../domain/profile'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
@@ -119,12 +120,15 @@ describe('Perfiles', () => {
     expect(screen.getByText('Dra. Uno')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cambiar' }))
 
-    expect(screen.getByRole('heading', { name: '¿Quién atiende?' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '¿Quién atiende hoy?' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Agregar perfil/ }))
     await user.type(screen.getByLabelText('Agregar perfil'), 'Dr. Dos')
     await user.click(screen.getByRole('button', { name: 'Agregar' }))
     expect(await screen.findByText('Dr. Dos')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cambiar' }))
-    expect(within(screen.getByRole('list', { name: 'Perfiles' })).getAllByRole('button')).toHaveLength(2)
+    const list = within(screen.getByRole('list', { name: 'Perfiles' }))
+    expect(list.getAllByRole('button')).toHaveLength(3)
+    expect(list.getByRole('button', { name: /Agregar perfil/ })).toBeInTheDocument()
   })
 
   it('usa el membrete guardado antes de los perfiles para crear el primero', async () => {
@@ -151,5 +155,14 @@ describe('Perfiles', () => {
     expect(JSON.parse(localStorage.getItem('sismed.profiles')!)[0].letterhead.specialty).toBe(
       'Otorrinolaringología',
     )
+  })
+})
+
+describe('initials del perfil', () => {
+  it('ignora el título y usa primer y último nombre', () => {
+    expect(initials('Dr. Juan Benatuil')).toBe('JB')
+    expect(initials('Dra. Ana María Rojas')).toBe('AR')
+    expect(initials('Dra. Uno')).toBe('U')
+    expect(initials('Dr.')).toBe('?')
   })
 })
