@@ -251,9 +251,6 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                   for (const f of files) await onCapture(f)
                 }}
               />
-              <button type="button" className="btn" onClick={() => setStep(2)}>
-                Continuar al informe
-              </button>
             </section>
           </div>
         )}
@@ -347,9 +344,6 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                   Cambiar fotos
                 </button>
               </section>
-              <button type="button" className="btn" onClick={() => goTo(3)}>
-                Continuar a PDF y envío
-              </button>
             </aside>
           </div>
         )}
@@ -359,11 +353,46 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
             patient={patient}
             consultation={{ ...current, kind, reason: reason.trim() || undefined, report: report.text }}
             photos={inReport}
-            onBack={() => setStep(2)}
           />
         )}
+
+        <StepNav step={step} onGo={goTo} />
       </div>
     </>
+  )
+}
+
+const STEP_HINT: Record<Step, string> = {
+  1: 'toma las fotos y marca las que van al informe',
+  2: 'escribe el informe y ordena las fotos',
+  3: 'revisa el PDF y envíalo al paciente',
+}
+
+/** Barra fija abajo: Atrás / dónde vas / Siguiente, siempre en el mismo lugar (#66). */
+function StepNav({ step, onGo }: { step: Step; onGo: (n: Step) => void }) {
+  const prev = STEPS.find((s) => s.n === step - 1)
+  const next = STEPS.find((s) => s.n === step + 1)
+  return (
+    <nav className="step-nav" aria-label="Avanzar en la consulta">
+      <button
+        type="button"
+        className="btn btn--secondary"
+        disabled={!prev}
+        onClick={() => prev && onGo(prev.n)}
+      >
+        ‹ {prev ? `Atrás: ${prev.label}` : 'Atrás'}
+      </button>
+      <span className="muted step-nav__hint truncate">
+        Paso {step} de {STEPS.length}: {STEP_HINT[step]}
+      </span>
+      {next ? (
+        <button type="button" className="btn step-nav__next" onClick={() => onGo(next.n)}>
+          Siguiente: {next.label} ›
+        </button>
+      ) : (
+        <span className="step-nav__next" />
+      )}
+    </nav>
   )
 }
 

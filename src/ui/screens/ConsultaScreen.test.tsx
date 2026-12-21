@@ -76,7 +76,7 @@ describe('Consulta', () => {
     const { user, p } = await abrirConsulta(store)
     await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b')])
     await screen.findByText('2 de 2 para el informe')
-    await user.click(screen.getByRole('button', { name: 'Continuar al informe' }))
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Informe ›' }))
 
     const texto = screen.getByRole('textbox', { name: 'Texto del informe' })
     expect(texto).toHaveTextContent('Fosas nasales:')
@@ -110,7 +110,7 @@ describe('Consulta', () => {
   it('muestra el texto que llega de otro PC si aquí no hay cambios sin guardar (#75)', async () => {
     const store = new MemoryStorage()
     const { user, p } = await abrirConsulta(store)
-    await user.click(screen.getByRole('button', { name: 'Continuar al informe' }))
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Informe ›' }))
     const texto = screen.getByRole('textbox', { name: 'Texto del informe' })
     const [c] = await store.listConsultations(p.id)
     // Llega de la nube una versión más nueva, escrita en el otro PC.
@@ -128,13 +128,13 @@ describe('Consulta', () => {
   it('genera el PDF con vista previa y descarga', async () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)
-    await user.click(screen.getByRole('button', { name: 'Continuar al informe' }))
-    await user.click(screen.getByRole('button', { name: 'Continuar a PDF y envío' }))
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Informe ›' }))
+    await user.click(screen.getByRole('button', { name: 'Siguiente: PDF y envío ›' }))
     expect(await screen.findByTitle('Vista previa del PDF')).toBeInTheDocument()
     const link = screen.getByRole('link', { name: 'Descargar PDF' })
     expect(link.getAttribute('download')).toMatch(/^Informe .*Paciente De Prueba .*\.pdf$/)
     expect(screen.getByText('El PDF va sin membrete. Complétalo en Ajustes.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Volver al informe' }))
+    await user.click(screen.getByRole('button', { name: '‹ Atrás: Informe' }))
     expect(screen.getByLabelText('Texto del informe')).toBeInTheDocument()
   })
 
@@ -185,8 +185,8 @@ describe('Enviar por correo', () => {
     await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
     await user.click(await screen.findByText('Paciente De Prueba'))
     await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
-    await user.click(await screen.findByRole('button', { name: 'Continuar al informe' }))
-    await user.click(screen.getByRole('button', { name: 'Continuar a PDF y envío' }))
+    await user.click(await screen.findByRole('button', { name: 'Siguiente: Informe ›' }))
+    await user.click(screen.getByRole('button', { name: 'Siguiente: PDF y envío ›' }))
     await screen.findByTitle('Vista previa del PDF')
 
     expect(screen.getByLabelText('Correo del paciente')).toHaveValue('paciente@ejemplo.cl')
@@ -234,7 +234,7 @@ describe('Plantillas', () => {
     await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
     await user.click(await screen.findByText('Paciente De Prueba'))
     await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
-    await user.click(await screen.findByRole('button', { name: 'Continuar al informe' }))
+    await user.click(await screen.findByRole('button', { name: 'Siguiente: Informe ›' }))
     const examen = screen.getByLabelText('Examen')
     const texto = () => screen.getByRole('textbox', { name: 'Texto del informe' })
     expect(texto()).toHaveTextContent('Hallazgos')
