@@ -122,7 +122,7 @@ describe('Inicio rápido (#64)', () => {
     await user.click(await screen.findByRole('button', { name: 'Inicio' }))
     await user.type(await screen.findByLabelText('Nueva consulta'), '12345678-5{Enter}')
     expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
-    expect(screen.getByTitle(/José Muñoz/)).toBeInTheDocument()
+    expect(await screen.findByTitle(/José Muñoz/)).toBeInTheDocument()
   })
 
   it('con un RUN nuevo pide nombre y correo y después va a las fotos', async () => {
