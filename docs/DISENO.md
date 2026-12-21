@@ -91,6 +91,7 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 
 1. **¿Quién atiende hoy?** — perfiles tipo Netflix sobre fondo navy, "Agregar perfil", cuenta conectada abajo.
+1. **Inicio** (#64) — la app abre aquí tras elegir perfil. Campo grande "RUN o nombre" con el cursor puesto: Enter con un paciente del perfil lleva directo a Fotos (retoma la consulta en curso); con un RUN nuevo aparece el alta rápida en la misma tarjeta (nombre obligatorio, correo, fecha y previsión) y Enter lleva a Fotos. A la derecha, "Hoy": consultas del día con su estado.
 2. **Pacientes** — buscador grande "Buscar por RUN o nombre", botón "Paciente nuevo" y tabla de pacientes recientes.
 3. **Paciente nuevo** — formulario en 2 columnas; el RUN se valida mientras se escribe.
 4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal, consultas anteriores con miniaturas.

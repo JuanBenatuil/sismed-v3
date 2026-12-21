@@ -8,6 +8,7 @@ import { Icon, type IconName } from './components/Icon'
 import { AjustesScreen } from './screens/AjustesScreen'
 import { ConsultaScreen } from './screens/ConsultaScreen'
 import { ImportarScreen } from './screens/ImportarScreen'
+import { InicioScreen } from './screens/InicioScreen'
 import { PacientesScreen } from './screens/PacientesScreen'
 import { PatientFormScreen } from './screens/PatientFormScreen'
 import { PatientScreen } from './screens/PatientScreen'
@@ -15,9 +16,10 @@ import { ProfilePicker } from './screens/ProfilePicker'
 import { ProfilesProvider, useProfiles } from './profiles'
 import { notifyDataChanged, StorageContext, useLoad, useStorage } from './storage'
 
-type Section = 'pacientes' | 'consulta' | 'ajustes'
+type Section = 'inicio' | 'pacientes' | 'consulta' | 'ajustes'
 
 type View =
+  | { s: 'inicio' }
   | { s: 'pacientes' }
   | { s: 'nuevo'; run: string }
   | { s: 'paciente'; id: string }
@@ -27,12 +29,14 @@ type View =
   | { s: 'importar' }
 
 const sections: { id: Section; label: string; icon: IconName }[] = [
+  { id: 'inicio', label: 'Inicio', icon: 'home' },
   { id: 'pacientes', label: 'Pacientes', icon: 'users' },
   { id: 'consulta', label: 'Consulta', icon: 'camera' },
   { id: 'ajustes', label: 'Ajustes', icon: 'settings' },
 ]
 
 function sectionOf(v: View): Section {
+  if (v.s === 'inicio') return 'inicio'
   return v.s === 'consulta' ? 'consulta' : v.s === 'ajustes' || v.s === 'importar' ? 'ajustes' : 'pacientes'
 }
 
@@ -67,7 +71,8 @@ function ProfileGate() {
 function Shell() {
   const store = useStorage()
   const { active, choose } = useProfiles()
-  const [view, setView] = useState<View>({ s: 'pacientes' })
+  // Siempre se abre en Inicio después de elegir perfil (#64).
+  const [view, setView] = useState<View>({ s: 'inicio' })
   // "Consulta" en el menú vuelve a la última consulta abierta.
   const [lastConsultation, setLastConsultation] = useState<{ id: string; patientId: string }>()
   const openConsultation = (id: string, patientId: string) => {
@@ -75,6 +80,10 @@ function Shell() {
     setView({ s: 'consulta', id, patientId })
   }
   const section = sectionOf(view)
+  const startConsultation = async (patientId: string) => {
+    const c = await openOrStartConsultation(store, patientId, new Date(), active?.id, active?.templates[0])
+    openConsultation(c.id, patientId)
+  }
 
   return (
     <div className="app">
@@ -111,6 +120,9 @@ function Shell() {
       </nav>
 
       <main className="main">
+        {view.s === 'inicio' && (
+          <InicioScreen onStart={startConsultation} onOpenConsultation={openConsultation} />
+        )}
         {view.s === 'pacientes' && (
           <PacientesScreen
             onOpen={(id) => setView({ s: 'paciente', id })}
@@ -131,16 +143,7 @@ function Shell() {
             id={view.id}
             onBack={() => setView({ s: 'pacientes' })}
             onEdit={() => setView({ s: 'editar', id: view.id })}
-            onNewConsultation={async () => {
-              const c = await openOrStartConsultation(
-                store,
-                view.id,
-                new Date(),
-                active?.id,
-                active?.templates[0],
-              )
-              openConsultation(c.id, view.id)
-            }}
+            onNewConsultation={() => startConsultation(view.id)}
             onOpenConsultation={(cid) => openConsultation(cid, view.id)}
           />
         )}

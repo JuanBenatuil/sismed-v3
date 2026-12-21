@@ -57,6 +57,9 @@ export class SyncingStorage implements StoragePort {
   listConsultations(patientId: string) {
     return this.local.listConsultations(patientId)
   }
+  listConsultationsOn(date: string) {
+    return this.local.listConsultationsOn(date)
+  }
   async addPhoto(photo: Photo, image: Blob) {
     await this.local.addPhoto(photo, image)
     await this.mark('photo', photo.id, photo.consultationId)

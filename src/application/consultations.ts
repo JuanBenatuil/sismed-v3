@@ -2,7 +2,7 @@ import { CONSULTATION_LIMITS, type Consultation, type Photo } from '../domain/co
 import { DEFAULT_TEMPLATES, type ReportTemplate } from '../domain/reportTemplate'
 import type { StoragePort } from '../ports/StoragePort'
 
-function localDate(d: Date) {
+export function localDate(d: Date) {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }

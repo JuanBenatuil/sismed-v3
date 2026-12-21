@@ -1362,3 +1362,120 @@ button.picker__card:focus-visible {
   max-width: 480px;
   accent-color: var(--primary);
 }
+
+/* Inicio rápido (#64): RUN → Fotos */
+.quick {
+  padding: var(--space-6) 0 0;
+  overflow: hidden;
+}
+.quick > .card__title,
+.quick > .quick__box,
+.quick > .field__hint {
+  margin-left: var(--space-6);
+  margin-right: var(--space-6);
+}
+.quick > .card__title {
+  display: block;
+  margin-bottom: var(--space-3);
+}
+.quick__box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 60px;
+  padding: 0 var(--space-4);
+  border: 2px solid var(--primary);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+.quick__box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: var(--fs-figure);
+  color: var(--text);
+}
+.quick > .field__hint {
+  display: block;
+  min-height: 18px;
+  margin-top: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.quick__results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+.quick__cols {
+  grid-template-columns: minmax(0, 2.2fr) 130px 80px 110px;
+  padding-left: var(--space-6);
+  padding-right: var(--space-6);
+}
+.quick .ptable__row:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.quick .ptable__row[aria-current] {
+  background: var(--primary-soft);
+}
+.quick__empty {
+  margin: 0;
+  padding: var(--space-6);
+  overflow-wrap: anywhere;
+}
+.quick__new {
+  padding: var(--space-5) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.quick__new-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.quick__new-head .card__title {
+  margin: 0;
+}
+.quick__new .actions {
+  align-items: center;
+  margin: 0;
+}
+.quick-today {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-5) 0 0;
+  overflow: hidden;
+}
+.quick-today > .card__head,
+.quick-today > p {
+  padding: 0 var(--space-5);
+}
+.quick-today > .card__head {
+  margin-bottom: var(--space-3);
+}
+.quick-today__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.quick-today__row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-5);
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-base);
+  text-align: left;
+  cursor: pointer;
+}
+.quick-today__row:hover {
+  background: var(--primary-soft);
+}

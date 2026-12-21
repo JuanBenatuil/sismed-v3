@@ -44,6 +44,12 @@ export class MemoryStorage implements StoragePort {
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
       .map((c) => structuredClone(c))
   }
+  async listConsultationsOn(date: string) {
+    return [...this.consultations.values()]
+      .filter((c) => c.date === date)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((c) => structuredClone(c))
+  }
   async addPhoto(photo: Photo, image: Blob) {
     this.photos.set(photo.id, structuredClone(photo))
     this.images.set(photo.id, image)

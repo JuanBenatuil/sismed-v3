@@ -15,6 +15,11 @@ async function registrar(user: ReturnType<typeof userEvent.setup>, run: string, 
   await user.click(screen.getByRole('button', { name: 'Guardar paciente' }))
 }
 
+async function irAPacientes(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
+  await screen.findByRole('heading', { level: 1, name: 'Pacientes' })
+}
+
 beforeEach(() => {
   seedProfile()
 })
@@ -23,7 +28,8 @@ describe('App', () => {
   it('muestra el menú y cambia de sección', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pacientes' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inicio' })).toBeInTheDocument()
+    await irAPacientes(user)
     await user.click(screen.getByRole('button', { name: 'Ajustes' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ajustes' })).toHaveAttribute('aria-current', 'page')
@@ -38,12 +44,13 @@ describe('App', () => {
       window.dispatchEvent(new Event('offline'))
     })
     expect(screen.getByText(/Sin conexión\. Puedes seguir trabajando/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Paciente nuevo' })).toBeEnabled()
+    expect(screen.getByLabelText('Nueva consulta')).toBeEnabled()
   })
 
   it('registra un paciente, lo busca y edita sus datos', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
+    await irAPacientes(user)
     expect(await screen.findByText('Todavía no hay pacientes')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Paciente nuevo' }))
@@ -74,7 +81,7 @@ describe('App', () => {
   it('nombres largos no rompen la lista y la fecha se escribe en tres campos', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
-    await screen.findByText('Todavía no hay pacientes')
+    await irAPacientes(user)
     await user.click(screen.getByRole('button', { name: 'Paciente nuevo' }))
     await user.type(screen.getByLabelText('RUN'), '12.345.678-5')
     await user.type(screen.getByLabelText('Nombre completo'), 'A'.repeat(120))
@@ -95,13 +102,51 @@ describe('App', () => {
   it('no deja duplicar un RUN y ofrece abrir la ficha existente', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
-    await screen.findByText('Todavía no hay pacientes')
+    await irAPacientes(user)
     await registrar(user, '12.345.678-5', 'José Muñoz')
     await user.click(await screen.findByRole('button', { name: 'Volver' }))
     await registrar(user, '12345678-5', 'Otra Persona')
     expect(await screen.findByText('Ya existe: José Muñoz')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Abrir ficha existente' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'José Muñoz' })).toBeInTheDocument()
+  })
+})
+
+describe('Inicio rápido (#64)', () => {
+  it('con el RUN de un paciente y Enter va directo a las fotos', async () => {
+    const user = userEvent.setup()
+    const store = new MemoryStorage()
+    render(<App store={store} />)
+    await irAPacientes(user)
+    await registrar(user, '12.345.678-5', 'José Muñoz')
+    await user.click(await screen.findByRole('button', { name: 'Inicio' }))
+    await user.type(await screen.findByLabelText('Nueva consulta'), '12345678-5{Enter}')
+    expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
+    expect(await screen.findByTitle(/José Muñoz/)).toBeInTheDocument()
+  })
+
+  it('con un RUN nuevo pide nombre y correo y después va a las fotos', async () => {
+    const user = userEvent.setup()
+    const store = new MemoryStorage()
+    render(<App store={store} />)
+    await user.type(await screen.findByLabelText('Nueva consulta'), '12.345.678-9')
+    expect(screen.getByText(/dígito verificador debería ser 5/)).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Nueva consulta'))
+    await user.type(screen.getByLabelText('Nueva consulta'), '12.345.678-5{Enter}')
+    expect(screen.getByText('RUN 12.345.678-5 válido')).toBeInTheDocument()
+    expect(screen.getByLabelText('Nombre completo')).toHaveFocus()
+    await user.type(screen.getByLabelText('Correo (para enviar el informe)'), 'jose@ejemplo.cl')
+    await user.click(screen.getByRole('button', { name: 'Guardar y tomar fotos' }))
+    expect(await screen.findByText('Escribe el nombre del paciente')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Nombre completo'), 'José Muñoz{Enter}')
+    expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
+    const [p] = await store.listPatients()
+    expect(p).toMatchObject({ runBody: 12345678, name: 'José Muñoz', email: 'jose@ejemplo.cl' })
+
+    await user.click(screen.getByRole('button', { name: 'Inicio' }))
+    const hoy = (await screen.findByRole('heading', { name: 'Hoy' })).closest('section')!
+    expect(await within(hoy).findByText('José Muñoz')).toBeInTheDocument()
+    expect(within(hoy).getByText('En curso')).toBeInTheDocument()
   })
 })
 
@@ -116,7 +161,7 @@ describe('Perfiles', () => {
     await user.type(screen.getByLabelText('Nombre del médico'), 'Dra. Uno')
     await user.click(screen.getByRole('button', { name: 'Crear perfil' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pacientes' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inicio' })).toBeInTheDocument()
     expect(screen.getByText('Dra. Uno')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cambiar' }))
 
@@ -137,7 +182,7 @@ describe('Perfiles', () => {
     render(<App store={new MemoryStorage()} />)
     await user.type(screen.getByLabelText('Nombre del médico'), 'Dra. Uno')
     await user.click(screen.getByRole('button', { name: 'Crear perfil' }))
-    await screen.findByText('Todavía no hay pacientes')
+    await irAPacientes(user)
     await registrar(user, '123456785', 'Paciente De Uno')
     await screen.findByRole('heading', { level: 1, name: 'Paciente De Uno' })
 
@@ -145,6 +190,7 @@ describe('Perfiles', () => {
     await user.click(screen.getByRole('button', { name: /Agregar perfil/ }))
     await user.type(screen.getByLabelText('Agregar perfil'), 'Dr. Dos')
     await user.click(screen.getByRole('button', { name: 'Agregar' }))
+    await irAPacientes(user)
     expect(await screen.findByText('Todavía no hay pacientes')).toBeInTheDocument()
     // El mismo RUN puede ser paciente de los dos médicos.
     await registrar(user, '123456785', 'Paciente De Dos')
@@ -163,7 +209,7 @@ describe('Perfiles', () => {
       JSON.stringify({ name: 'Dra. Antigua', specialty: 'ORL', contact: '' }),
     )
     render(<App store={new MemoryStorage()} />)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pacientes' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inicio' })).toBeInTheDocument()
     expect(screen.getByText('Dra. Antigua')).toBeInTheDocument()
   })
 

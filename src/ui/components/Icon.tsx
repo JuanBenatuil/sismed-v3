@@ -1,4 +1,10 @@
 const paths = {
+  home: (
+    <>
+      <path d="M3 10.5 12 3l9 7.5V21H3z" />
+      <path d="M9 21v-7h6v7" />
+    </>
+  ),
   users: (
     <>
       <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
