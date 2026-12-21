@@ -116,6 +116,13 @@ function ImportedReport({ consultation: c, onBack }: { consultation: Consultatio
   )
 }
 
+/** Paso donde quedó la consulta: enviada → Envío; con motivo escrito → Informe; si no, Fotos. */
+export function resumeStep(c: Consultation): Step {
+  if (c.sentAt) return 4
+  if (c.reason?.trim()) return 3
+  return 1
+}
+
 function ConsultaEditor({
   initial,
   onBack,
@@ -129,7 +136,7 @@ function ConsultaEditor({
   // Se vuelve a leer cuando llega algo de otro PC (#75).
   const current = useLoad((s) => s.getConsultation(initial.id), initial.id) ?? initial
   const patient = useLoad((s) => s.getPatient(initial.patientId), initial.patientId)
-  const [step, setStep] = useState<Step>(1)
+  const [step, setStep] = useState<Step>(() => resumeStep(initial))
   const [version, setVersion] = useState(0)
   const photos = useLoad((s) => s.listPhotos(initial.id), `${initial.id}:${version}`) ?? []
   const refresh = () => setVersion((v) => v + 1)
