@@ -17,6 +17,7 @@ import { useProfiles } from '../profiles'
 import { CameraPanel } from '../components/CameraPanel'
 import { Icon } from '../components/Icon'
 import { PdfStep } from '../components/PdfStep'
+import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { formatDate } from '../format'
 import { useLoad, useStorage } from '../storage'
@@ -292,22 +293,14 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                   </span>
                 )}
               </div>
-              <label htmlFor="informe" className="sr-only">
-                Texto del informe
-              </label>
-              <textarea
+              <ReportEditor
                 id="informe"
-                className="editor__text"
+                label="Texto del informe"
                 value={report.text}
-                maxLength={CONSULTATION_LIMITS.report}
-                onChange={(e) => report.change(e.target.value)}
+                maxChars={CONSULTATION_LIMITS.reportChars}
+                onChange={report.change}
                 onBlur={report.flush}
-                spellCheck
               />
-              <div className="editor__foot muted small">
-                {report.text.length.toLocaleString('es-CL')} /{' '}
-                {CONSULTATION_LIMITS.report.toLocaleString('es-CL')} caracteres
-              </div>
             </section>
             <aside className="split__side stack report-side">
               <section className="card stack report-side__photos">

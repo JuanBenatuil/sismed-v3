@@ -11,6 +11,7 @@ import { PROFILE_LIMITS, SIGNATURE_MAX_CHARS, type Profile } from '../../domain/
 import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { useBackup, useBackupState } from '../backup'
 import { DesignEditor } from '../components/DesignEditor'
+import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { imageToDataUrl } from '../images'
 import { useProfiles } from '../profiles'
@@ -527,15 +528,20 @@ function TemplatesCard({ profile }: { profile: Profile }) {
         </div>
       </div>
       <div className="field settings__text">
-        <label htmlFor="tpl-text">Texto de la plantilla</label>
-        <textarea
-          id="tpl-text"
-          className="mail-text"
-          value={current.text}
-          maxLength={TEMPLATE_LIMITS.text}
-          onChange={(e) => edit({ text: e.target.value })}
-          spellCheck
-        />
+        <span className="field__label" id="tpl-text-label">
+          Texto de la plantilla
+        </span>
+        <div className="rich-box">
+          <ReportEditor
+            key={current.id}
+            id="tpl-text"
+            label="Texto de la plantilla"
+            value={current.text}
+            maxChars={TEMPLATE_LIMITS.chars}
+            onChange={(text) => edit({ text })}
+            minimal
+          />
+        </div>
       </div>
       {error && (
         <p className="field__hint field__hint--error" role="alert">

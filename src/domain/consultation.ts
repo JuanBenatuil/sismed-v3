@@ -12,7 +12,7 @@ export interface Consultation {
   /** Motivo o comentario breve del estudio, va en la ficha del PDF (#57). */
   reason?: string
   status: ConsultationStatus
-  /** Texto del informe, sin HTML (ADR 0005, issue #13). */
+  /** Texto del informe con formato mínimo, nunca HTML (ADR 0014, `domain/reportDoc`). */
   report?: string
   /** Último envío por correo al paciente (#15). */
   sentTo?: string
@@ -36,7 +36,10 @@ export interface Photo {
 }
 
 export const CONSULTATION_LIMITS = {
-  report: 20_000,
+  /** Texto guardado, con las marcas de formato (#68). */
+  report: 30_000,
+  /** Caracteres visibles del informe (lo que cuenta el editor). */
+  reportChars: 20_000,
   reason: 120,
   photoLabel: 60,
   photosPerConsultation: 60,

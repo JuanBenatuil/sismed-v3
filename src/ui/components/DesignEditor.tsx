@@ -25,15 +25,15 @@ const COLORS: { key: keyof PdfDesign['colors']; label: string }[] = [
 ]
 
 /** Informe de ejemplo para la vista previa: datos inventados, nunca de un paciente. */
-const SAMPLE_REPORT = `Nariz: septum central, mucosa rosada, fosas permeables.
-Rinofaringe: libre, sin lesiones.
-Laringe: cuerdas vocales simétricas, móviles, cierre glótico completo.
+const SAMPLE_REPORT = `**Nariz:** septum central, mucosa rosada, fosas permeables.
+**Rinofaringe:** libre, sin lesiones.
+**Laringe:** cuerdas vocales simétricas, móviles, cierre glótico completo.
 
-CONCLUSIÓN:
+## Conclusión
 1. Estudio dentro de límites normales.
 
-SUGERENCIAS:
-1) Control en 6 meses.`
+## Sugerencias
+1. Control en 6 meses.`
 
 /** Fotos de relleno dibujadas en el momento (círculos oscuros como los de un endoscopio). */
 async function samplePhotos(): Promise<PdfPhoto[]> {

@@ -1,4 +1,4 @@
-/** Plantilla de informe de un médico (#35): nombre del examen y texto plano, sin HTML. */
+/** Plantilla de informe de un médico (#35): nombre del examen y texto con formato (#68), sin HTML. */
 export interface ReportTemplate {
   id: string
   /** Nombre del examen, ej. "Nasofibroscopía". Es el tipo de la consulta. */
@@ -6,21 +6,18 @@ export interface ReportTemplate {
   text: string
 }
 
-export const TEMPLATE_LIMITS = { name: 40, text: 20_000, count: 20 } as const
+export const TEMPLATE_LIMITS = { name: 40, text: 30_000, chars: 20_000, count: 20 } as const
 
-export const DEFAULT_REPORT_TEMPLATE = `Motivo de consulta:
+export const DEFAULT_REPORT_TEMPLATE = `## Hallazgos
+- **Fosas nasales:**
+- **Rinofaringe:**
+- **Laringe:**
 
+## Conclusión
+1.
 
-Hallazgos:
-- Fosas nasales:
-- Rinofaringe:
-- Laringe:
-
-Conclusión:
-
-
-Indicaciones:
-`
+## Indicaciones
+1.`
 
 export const DEFAULT_TEMPLATES: ReportTemplate[] = [
   { id: 'nasofibroscopia', name: 'Nasofibroscopía', text: DEFAULT_REPORT_TEMPLATE },

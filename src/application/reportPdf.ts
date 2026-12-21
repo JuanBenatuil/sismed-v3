@@ -11,6 +11,7 @@ import type { Consultation } from '../domain/consultation'
 import type { Letterhead } from '../domain/letterhead'
 import { BASIC_DESIGN, fichaLabels, logoBytes, type PdfDesign } from '../domain/pdfDesign'
 import { ageOn, type Patient } from '../domain/patient'
+import { listNumbers, parseReport, type Run } from '../domain/reportDoc'
 import { formatRun } from '../domain/run'
 
 /** Imagen lista para el PDF (JPEG o PNG). */
@@ -64,84 +65,80 @@ function drawable(font: PDFFont, text: string): string {
     .join('')
 }
 
+/** Un trozo de línea ya ubicado: texto con su formato, posición y ancho. */
+export interface Segment extends Run {
+  x: number
+  w: number
+}
+
 /**
- * Corta un párrafo en líneas que caben en `width`. Corta palabras más largas que la línea.
- * `firstWidth` permite que la primera línea sea más corta (cuando empieza con un rótulo).
+ * Reparte un párrafo con formato (#68) en líneas que caben en `width`. Las palabras no se cortan,
+ * salvo las más largas que la línea. `firstWidth` permite una primera línea distinta.
  */
-export function wrapText(
-  text: string,
+export function layoutRuns(
+  runs: Run[],
   width: number,
-  measure: (s: string) => number,
+  measure: (s: string, style: Run) => number,
   firstWidth = width,
-): string[] {
-  const lines: string[] = []
-  const max = () => (lines.length === 0 ? firstWidth : width)
-  for (const paragraph of text.split('\n')) {
-    let line = ''
-    for (const word of paragraph.split(' ')) {
-      const candidate = line ? `${line} ${word}` : word
-      if (measure(candidate) <= max()) {
-        line = candidate
+): Segment[][] {
+  // Palabras (pueden mezclar formatos, ej. "**Nariz**:") con el espacio que las precede.
+  type Piece = { text: string; style: Run }
+  const words: { pieces: Piece[]; space?: Run }[] = []
+  let pending: Run | undefined
+  let current: Piece[] | undefined
+  for (const r of runs) {
+    for (const part of r.text.split(/(\s+)/)) {
+      if (!part) continue
+      if (/^\s+$/.test(part)) {
+        pending = r
+        current = undefined
+      } else if (current) {
+        current.push({ text: part, style: r })
+      } else {
+        current = [{ text: part, style: r }]
+        words.push({ pieces: current, space: pending })
+        pending = undefined
+      }
+    }
+  }
+  const lines: Segment[][] = [[]]
+  let x = 0
+  const max = () => (lines.length === 1 ? firstWidth : width)
+  const push = (text: string, style: Run) => {
+    const w = measure(text, style)
+    const line = lines[lines.length - 1]
+    const last = line[line.length - 1]
+    if (last && MARK_KEYS.every((m) => !!last[m] === !!style[m])) {
+      last.text += text
+      last.w += w
+    } else line.push({ ...style, text, x, w })
+    x += w
+  }
+  const breakLine = () => {
+    lines.push([])
+    x = 0
+  }
+  for (const word of words) {
+    const wordW = word.pieces.reduce((n, p) => n + measure(p.text, p.style), 0)
+    const spaceW = word.space && x > 0 ? measure(' ', word.space) : 0
+    if (x > 0 && x + spaceW + wordW > max()) breakLine()
+    else if (spaceW) push(' ', word.space!)
+    for (const p of word.pieces) {
+      if (measure(p.text, p.style) <= max() - x) {
+        push(p.text, p.style)
         continue
       }
-      if (line) lines.push(line)
-      line = ''
-      let rest = word
-      while (measure(rest) > max()) {
-        let i = rest.length - 1
-        while (i > 1 && measure(rest.slice(0, i)) > max()) i--
-        lines.push(rest.slice(0, i))
-        rest = rest.slice(i)
+      // Palabra más larga que la línea: se corta por caracteres.
+      for (const ch of p.text) {
+        if (x > 0 && x + measure(ch, p.style) > max()) breakLine()
+        push(ch, p.style)
       }
-      line = rest
     }
-    lines.push(line)
   }
   return lines
 }
 
-/** Un trozo del informe ya interpretado. */
-export type ReportBlock =
-  | { type: 'heading'; text: string; rest: string }
-  | { type: 'labeled'; label: string; text: string }
-  | { type: 'item'; marker: string; text: string }
-  | { type: 'text'; text: string }
-  | { type: 'blank' }
-
-/**
- * Lee el texto plano del informe y reconoce su estructura habitual, sin exigir formato:
- * - "CONCLUSIÓN: …" o "SUGERENCIAS" (rótulo en mayúsculas) → título de sección.
- * - "Nariz: …" (rótulo corto con dos puntos) → rótulo en negrita.
- * - "1. …", "2) …", "- …" → ítem de lista con sangría.
- */
-export function parseReport(text: string): ReportBlock[] {
-  const blocks: ReportBlock[] = []
-  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
-    const line = raw.trim()
-    if (!line) {
-      if (blocks.length && blocks[blocks.length - 1].type !== 'blank') blocks.push({ type: 'blank' })
-      continue
-    }
-    const heading = /^([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ ]{2,40}?)\s*(?:[:.]\s*(.*))?$/u.exec(line)
-    if (heading) {
-      blocks.push({ type: 'heading', text: heading[1].trim(), rest: (heading[2] ?? '').trim() })
-      continue
-    }
-    const item = /^(\d{1,2}[.)]|[-•*])\s+(.*)$/u.exec(line)
-    if (item) {
-      blocks.push({ type: 'item', marker: item[1] === '*' ? '•' : item[1], text: item[2] })
-      continue
-    }
-    const labeled = /^([^:]{2,30}?)\s*:\s*(.*)$/u.exec(line)
-    if (labeled && labeled[1].split(' ').length <= 4) {
-      blocks.push({ type: 'labeled', label: labeled[1], text: labeled[2] })
-      continue
-    }
-    blocks.push({ type: 'text', text: line })
-  }
-  while (blocks.length && blocks[blocks.length - 1].type === 'blank') blocks.pop()
-  return blocks
-}
+const MARK_KEYS = ['b', 'i', 'u'] as const
 
 /** Arma el PDF del informe en el navegador (ADR 0005, ADR 0010). */
 export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array> {
@@ -150,6 +147,10 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
   const serif = await doc.embedFont(StandardFonts.TimesRomanBold)
   const italic = await doc.embedFont(StandardFonts.TimesRomanItalic)
+  const sansItalic = await doc.embedFont(StandardFonts.HelveticaOblique)
+  const sansBoldItalic = await doc.embedFont(StandardFonts.HelveticaBoldOblique)
+  /** Fuente del cuerpo del informe según el formato del trozo. */
+  const bodyFont = (r: Run) => (r.b ? (r.i ? sansBoldItalic : bold) : r.i ? sansItalic : regular)
   const { letterhead: lh, patient, consultation } = input
   doc.setTitle(drawable(regular, `Informe ${consultation.kind} - ${patient.name}`))
   doc.setCreator('SisMed')
@@ -392,54 +393,57 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     y -= 10
   }
 
-  // Texto del informe, con su estructura (secciones, rótulos, listas).
-  const blocks = parseReport(drawable(regular, (consultation.report ?? '').trim()))
+  // Texto del informe con su formato (#68): subtítulos, negrita, cursiva, subrayado, listas, sangría.
+  const blocks = parseReport((consultation.report ?? '').trim()).map((b) => ({
+    ...b,
+    runs: b.runs.map((r) => ({ ...r, text: drawable(bodyFont(r), r.text.replace(/\n/g, ' ')) })),
+  }))
+  const numbers = listNumbers(blocks)
   const { size, lead } = BODY
-  const measure = (s: string) => width(s, size)
-  const titleCase = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
-  if (blocks[0]?.type !== 'heading') section('Descripción')
+  const measure = (s: string, r: Run) => width(s, size, bodyFont(r))
+  const INDENT = 22
+  const isBlank = (b: (typeof blocks)[number]) => b.type === 'p' && b.runs.length === 0
+  if (blocks[0]?.type !== 'h') section('Descripción')
 
-  const paragraph = (text: string, x: number, firstX = x) => {
-    const lines = wrapText(text, PAGE.w - M.x - x, measure, PAGE.w - M.x - firstX)
-    lines.forEach((line, i) => {
+  const paragraph = (runs: Run[], x: number) => {
+    for (const line of layoutRuns(runs, PAGE.w - M.x - x, measure)) {
       ensure(lead)
-      draw(line, i === 0 ? firstX : x, y, size)
+      for (const seg of line) {
+        const font = bodyFont(seg)
+        draw(seg.text, x + seg.x, y, size, font)
+        if (seg.u && seg.text.trim())
+          page.drawLine({
+            start: { x: x + seg.x, y: y - 1.6 },
+            end: { x: x + seg.x + seg.w, y: y - 1.6 },
+            thickness: 0.6,
+            color: INK,
+          })
+      }
       y -= lead
-    })
+    }
   }
 
   for (const [i, b] of blocks.entries()) {
-    if (b.type === 'blank') {
-      y -= lead * 0.5
-    } else if (b.type === 'heading') {
-      if (i > 0) y -= blocks[i - 1].type === 'blank' ? 8 : lead * 0.5 + 8
+    if (isBlank(b)) {
+      if (!isBlank(blocks[i - 1])) y -= lead * 0.5
+    } else if (b.type === 'h') {
+      if (i > 0) y -= isBlank(blocks[i - 1]) ? 8 : lead * 0.5 + 8
       // La sección no se separa de sus primeras líneas (nada de títulos huérfanos al pie).
-      let n = b.rest ? 1 : 0
-      for (
-        let j = i + 1;
-        j < blocks.length && blocks[j].type !== 'blank' && blocks[j].type !== 'heading';
-        j++
-      )
-        n++
+      let n = 0
+      for (let j = i + 1; j < blocks.length && !isBlank(blocks[j]) && blocks[j].type !== 'h'; j++) n++
       // La última sección se lleva la firma consigo: la firma nunca queda sola en una página.
-      const last = !blocks.slice(i + 1).some((x) => x.type === 'heading')
+      const last = !blocks.slice(i + 1).some((x) => x.type === 'h')
       ensure(26 + Math.min(n, 6) * lead + (last && n <= 6 ? SIGN_H : 0))
-      section(titleCase(b.text))
-      if (b.rest) paragraph(b.rest, M.x)
-    } else if (b.type === 'labeled') {
-      ensure(lead)
-      const label = fit(`${b.label}:`, size, bold, CONTENT_W / 2)
-      draw(label, M.x, y, size, bold)
-      const after = M.x + width(label, size, bold) + 4
-      if (b.text) paragraph(b.text, M.x, after)
-      else y -= lead
-    } else if (b.type === 'item') {
-      ensure(lead)
-      draw(b.marker, M.x + 4, y, size, bold, NAVY)
-      paragraph(b.text, M.x + 22)
-      y -= 2
+      section(b.runs.map((r) => r.text).join(''))
+    } else if (b.type === 'p') {
+      paragraph(b.runs, M.x + b.indent * INDENT)
     } else {
-      paragraph(b.text, M.x)
+      ensure(lead)
+      const x = M.x + b.level * INDENT
+      const marker = b.type === 'ol' ? `${numbers[i]}.` : '•'
+      draw(marker, x + 4, y, size, bold, NAVY)
+      paragraph(b.runs, x + INDENT)
+      y -= 2
     }
   }
 
