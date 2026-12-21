@@ -137,6 +137,9 @@ function ConsultaEditor({
   const current = useLoad((s) => s.getConsultation(initial.id), initial.id) ?? initial
   const patient = useLoad((s) => s.getPatient(initial.patientId), initial.patientId)
   const [step, setStep] = useState<Step>(() => resumeStep(initial))
+  /** La cámara se usa una vez: tras el primer Siguiente deja de ser un paso y pasa a ser una pregunta. */
+  const [cameraDone, setCameraDone] = useState(() => resumeStep(initial) !== 1)
+  const steps = cameraDone && step !== 1 ? STEPS.filter((s) => s.n !== 1) : STEPS
   const [version, setVersion] = useState(0)
   const photos = useLoad((s) => s.listPhotos(initial.id), `${initial.id}:${version}`) ?? []
   const refresh = () => setVersion((v) => v + 1)
@@ -190,6 +193,7 @@ function ConsultaEditor({
       setTimeout(() => document.getElementById('motivo')?.focus(), 0)
       return
     }
+    if (n !== 1) setCameraDone(true)
     setStep(n)
   }
   const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
@@ -242,7 +246,7 @@ function ConsultaEditor({
       <div className="content content--fill">
         <div className="steps-bar">
           <ol className="steps" aria-label="Pasos de la consulta">
-            {STEPS.map((s) => (
+            {steps.map((s) => (
               <li key={s.n} className="step">
                 <button
                   type="button"
@@ -502,7 +506,7 @@ function ConsultaEditor({
             onConfirm={() => void finish()}
           />
         ) : (
-          <StepNav step={step} onGo={goTo} />
+          <StepNav step={step} steps={steps} onGo={goTo} />
         )}
       </div>
     </>
@@ -517,9 +521,19 @@ const STEP_HINT: Record<Step, string> = {
 }
 
 /** Barra fija abajo: Atrás / dónde vas / Siguiente, siempre en el mismo lugar (#66). */
-function StepNav({ step, onGo }: { step: Step; onGo: (n: Step) => void }) {
-  const prev = STEPS.find((s) => s.n === step - 1)
-  const next = STEPS.find((s) => s.n === step + 1)
+function StepNav({
+  step,
+  steps,
+  onGo,
+}: {
+  step: Step
+  steps: { n: Step; label: string }[]
+  onGo: (n: Step) => void
+}) {
+  const i = steps.findIndex((s) => s.n === step)
+  const prev = steps[i - 1]
+  const next = steps[i + 1]
+  const askCamera = step === 2 && !steps.some((s) => s.n === 1)
   return (
     <nav className="step-nav" aria-label="Avanzar en la consulta">
       <button
@@ -531,7 +545,15 @@ function StepNav({ step, onGo }: { step: Step; onGo: (n: Step) => void }) {
         ‹ {prev ? `Atrás: ${prev.label}` : 'Atrás'}
       </button>
       <span className="muted step-nav__hint truncate">
-        Paso {step} de {STEPS.length}: {STEP_HINT[step]}
+        Paso {i + 1} de {steps.length}: {STEP_HINT[step]}
+        {askCamera && (
+          <>
+            {' · '}
+            <button type="button" className="link" onClick={() => onGo(1)}>
+              ¿Tomar más fotos?
+            </button>
+          </>
+        )}
       </span>
       {next ? (
         <button type="button" className="btn step-nav__next" onClick={() => onGo(next.n)}>
