@@ -167,6 +167,7 @@ export function PdfStep({
           <SendCard
             patient={patient}
             consultation={consultation}
+            photoCount={photos.length}
             pdf={current?.blob}
             fileName={fileName(patient, consultation)}
             doctor={doctor}
@@ -198,6 +199,7 @@ export function PdfStep({
 function SendCard({
   patient,
   consultation,
+  photoCount,
   pdf,
   fileName,
   doctor,
@@ -206,6 +208,7 @@ function SendCard({
 }: {
   patient: Patient
   consultation: Consultation
+  photoCount: number
   pdf?: Blob
   fileName: string
   doctor: string
@@ -233,8 +236,19 @@ function SendCard({
     }
   }, [backup, consultation.id, state.pending, state.phase])
 
+  const [askNoMedia, setAskNoMedia] = useState(false)
+  const attachmentsRef = useRef<HTMLDivElement>(null)
+  // Sin fotos en el informe ni adjuntos: antes de enviar, avisar por si falta un video.
+  const noMedia = photoCount === 0 && (saved?.attachments?.length ?? 0) === 0
+
+  const trySend = () => {
+    if (noMedia && !askNoMedia) return setAskNoMedia(true)
+    send()
+  }
+
   const send = () => {
     if (!pdf || !backup) return
+    setAskNoMedia(false)
     const clean = to.trim()
     if (!isValidEmail(clean)) return setError('Revisa el correo del paciente.')
     setError('')
@@ -302,13 +316,15 @@ function SendCard({
               onChange={(e) => setText(e.target.value)}
             />
           </div>
-          <Attachments
-            consultationId={consultation.id}
-            list={saved?.attachments ?? []}
-            pdfName={fileName}
-            api={backup}
-            disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
-          />
+          <div ref={attachmentsRef}>
+            <Attachments
+              consultationId={consultation.id}
+              list={saved?.attachments ?? []}
+              pdfName={fileName}
+              api={backup}
+              disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
+            />
+          </div>
           {status && (
             <p
               className={state.phase === 'error' && queued ? 'status status--warn' : 'muted small'}
@@ -318,7 +334,29 @@ function SendCard({
               {status}
             </p>
           )}
-          <button type="button" className="btn" data-no-renew disabled={!pdf || busy} onClick={send}>
+          {askNoMedia && noMedia && (
+            <div className="status status--warn" role="alert">
+              <p style={{ margin: 0 }}>
+                Este informe no lleva fotos ni adjuntos. ¿Necesitas adjuntar un video antes de enviarlo?
+              </p>
+              <div className="actions actions--tight">
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => {
+                    setAskNoMedia(false)
+                    attachmentsRef.current?.scrollIntoView?.({ block: 'center' })
+                  }}
+                >
+                  Adjuntar video
+                </button>
+                <button type="button" className="btn btn--sm" data-no-renew onClick={send}>
+                  Enviar sin adjuntos
+                </button>
+              </div>
+            </div>
+          )}
+          <button type="button" className="btn" data-no-renew disabled={!pdf || busy} onClick={trySend}>
             {saved?.sentAt && !queued ? 'Enviar de nuevo' : 'Enviar por correo'}
           </button>
         </>

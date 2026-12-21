@@ -499,6 +499,7 @@ function ConsultaEditor({
         {step === 4 ? (
           <FinishNav
             discard={photos.length - inReport.length}
+            unsent={!current.sentAt}
             confirming={finishing}
             onBack={() => goTo(3)}
             onAsk={() => setFinishing(true)}
@@ -569,6 +570,7 @@ function StepNav({
 /** Último paso: "Terminar consulta", con confirmación en la misma barra (#82). */
 function FinishNav({
   discard,
+  unsent,
   confirming,
   onBack,
   onAsk,
@@ -576,16 +578,19 @@ function FinishNav({
   onConfirm,
 }: {
   discard: number
+  /** El informe aún no se ha enviado al paciente. */
+  unsent: boolean
   confirming: boolean
   onBack: () => void
   onAsk: () => void
   onCancel: () => void
   onConfirm: () => void
 }) {
+  const lead = unsent ? 'El informe todavía no se ha enviado. ' : ''
   const warning =
     discard === 0
-      ? 'La consulta queda solo para leer. ¿Terminar?'
-      : `Se borran ${discard === 1 ? 'la foto no elegida' : `las ${discard} fotos no elegidas`} y la consulta queda solo para leer. ¿Terminar?`
+      ? `${lead}La consulta queda solo para leer. ¿Terminar?`
+      : `${lead}Se borran ${discard === 1 ? 'la foto no elegida' : `las ${discard} fotos no elegidas`} y la consulta queda solo para leer. ¿Terminar?`
   return (
     <nav className="step-nav" aria-label="Avanzar en la consulta">
       <button type="button" className="btn btn--secondary" onClick={onBack} disabled={confirming}>
