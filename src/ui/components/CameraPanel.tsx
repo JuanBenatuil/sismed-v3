@@ -12,6 +12,9 @@ import {
 } from '../../adapters/camera/browserCamera'
 import { Icon } from './Icon'
 
+/** Pausa mínima entre dos fotos: mantener el espacio o el pedal no saca una ráfaga (#76). */
+export const CAPTURE_GAP_MS = 800
+
 type State = { s: 'starting' } | { s: 'live' } | { s: 'error'; message: string }
 
 /** Teclas que no deben capturar foto (el médico está escribiendo). */
@@ -36,6 +39,7 @@ export function CameraPanel({ onCapture }: { onCapture: (image: Blob) => void })
   const [attempt, setAttempt] = useState(0)
   const [flash, setFlash] = useState(false)
   const [activeId, setActiveId] = useState<string>()
+  const lastShot = useRef(0)
 
   useEffect(() => {
     if (!cameraSupported()) return
@@ -64,6 +68,9 @@ export function CameraPanel({ onCapture }: { onCapture: (image: Blob) => void })
 
   const capture = useCallback(async () => {
     if (!videoRef.current || state.s !== 'live') return
+    const now = Date.now()
+    if (now - lastShot.current < CAPTURE_GAP_MS) return
+    lastShot.current = now
     try {
       onCapture(await grabFrame(videoRef.current))
       setFlash(true)
