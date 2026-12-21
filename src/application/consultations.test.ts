@@ -4,12 +4,14 @@ import { CONSULTATION_LIMITS, reportPhotos } from '../domain/consultation'
 import { DEFAULT_REPORT_TEMPLATE } from '../domain/reportTemplate'
 import { fakeImage } from '../test/storageContract'
 import {
+  addAttachment,
   addPhoto,
   discardConsultation,
   finishConsultation,
   labelPhoto,
   movePhoto,
   openOrStartConsultation,
+  removeAttachment,
   saveReason,
   saveReport,
   selectAllPhotos,
@@ -146,5 +148,24 @@ describe('descartar consulta (#85)', () => {
     expect(await discardConsultation(store, c.id)).toBe(true)
     expect(await store.getConsultation(c.id)).toBeUndefined()
     expect(await photos()).toEqual([])
+  })
+})
+
+describe('adjuntos (#83)', () => {
+  it('se agregan sin repetir y se quitan', async () => {
+    const { store, c } = await setup()
+    const a = {
+      fileId: 'f1',
+      name: 'Video del celular 10.42',
+      size: 40 * 1024 * 1024,
+      link: 'https://drive.ficticio/f1',
+      source: 'celular' as const,
+      addedAt: now.toISOString(),
+    }
+    await addAttachment(store, c.id, a)
+    await addAttachment(store, c.id, a)
+    expect((await store.getConsultation(c.id))?.attachments).toEqual([a])
+    await removeAttachment(store, c.id, 'f1')
+    expect((await store.getConsultation(c.id))?.attachments).toEqual([])
   })
 })

@@ -1,4 +1,5 @@
 import { NeedsReconnect, type CloudPort, type FileQuery, type RemoteFile } from '../../ports/CloudPort'
+import { uploadInChunks, uploadStatus } from './resumable'
 
 const API = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
@@ -157,6 +158,36 @@ export class GoogleDrive implements CloudPort {
       // Ya la borraron a mano en Drive: no hay nada que hacer.
       if (!(e instanceof Error && e.message.endsWith('404'))) throw e
     }
+  }
+
+  async startUpload(folderId: string, name: string) {
+    const res = await this.call(`${UPLOAD}/files?uploadType=resumable&fields=id,name,mimeType,size`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+      body: JSON.stringify({ name, parents: [folderId] }),
+    })
+    const url = res.headers.get('Location')
+    if (!url) throw new Error('Drive no entregó el enlace de subida')
+    return url
+  }
+
+  uploadStatus(sessionUrl: string) {
+    return uploadStatus(sessionUrl, this.fetch)
+  }
+
+  uploadFile(sessionUrl: string, file: Blob, onProgress?: (sent: number) => void) {
+    return uploadInChunks(sessionUrl, file, onProgress, this.fetch)
+  }
+
+  async shareLink(fileId: string) {
+    const id = encodeURIComponent(fileId)
+    await this.call(`${API}/files/${id}/permissions?fields=id`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'reader', type: 'anyone' }),
+    })
+    const res = await this.call(`${API}/files/${id}?fields=webViewLink`)
+    return (await res.json()).webViewLink as string
   }
 
   /** Correo de la cuenta conectada. */

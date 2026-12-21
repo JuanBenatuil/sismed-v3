@@ -65,6 +65,36 @@ describe('GoogleDrive', () => {
     await expect(gone.trashFile('foto-2')).resolves.toBeUndefined()
   })
 
+  it('abre una subida en la carpeta y comparte el archivo con enlace (#83)', async () => {
+    const calls: { url: string; method: string; body?: string }[] = []
+    const f = (async (url: string, init: RequestInit = {}) => {
+      calls.push({ url, method: init.method ?? 'GET', body: init.body as string | undefined })
+      if (url.includes('uploadType=resumable'))
+        return new Response(null, {
+          status: 200,
+          headers: { Location: 'https://www.googleapis.com/upload/sesion' },
+        })
+      if (url.includes('webViewLink'))
+        return new Response(JSON.stringify({ webViewLink: 'https://drive/ver' }))
+      return new Response('{}')
+    }) as typeof fetch
+    const drive = new GoogleDrive(
+      () => 'tok',
+      () => {},
+      f,
+    )
+    expect(await drive.startUpload('carpeta-1', 'Video del celular 10.42')).toBe(
+      'https://www.googleapis.com/upload/sesion',
+    )
+    expect(JSON.parse(calls[0].body!)).toEqual({ name: 'Video del celular 10.42', parents: ['carpeta-1'] })
+    expect(await drive.shareLink('archivo-9')).toBe('https://drive/ver')
+    expect(calls[1]).toMatchObject({
+      method: 'POST',
+      url: expect.stringContaining('/files/archivo-9/permissions'),
+    })
+    expect(JSON.parse(calls[1].body!)).toEqual({ role: 'reader', type: 'anyone' })
+  })
+
   it('un 401 invalida el token y pide reconectar', async () => {
     const { f } = fakeFetch(401)
     let invalidated = false

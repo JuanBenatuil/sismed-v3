@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PdfPhoto } from '../../application/reportPdf'
-import type { Consultation, Photo } from '../../domain/consultation'
+import { attachmentsText, type Consultation, type Photo } from '../../domain/consultation'
 import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
 import { EMPTY_LETTERHEAD, type Letterhead } from '../../domain/letterhead'
@@ -8,6 +8,7 @@ import { activeDesign, type PdfDesign } from '../../domain/pdfDesign'
 import { MAIL_LIMITS, reportMessage, reportSubject } from '../../domain/mail'
 import { isValidEmail } from '../../domain/patient'
 import { useBackup, useBackupState } from '../backup'
+import { Attachments } from './Attachments'
 import { formatDate } from '../format'
 import { useProfiles } from '../profiles'
 import { useLoad, useStorage } from '../storage'
@@ -242,7 +243,8 @@ function SendCard({
       .queueMail(consultation.id, pdf, {
         to: clean,
         subject: reportSubject(consultation.kind, dateLabel),
-        text: text.slice(0, MAIL_LIMITS.text),
+        // Los adjuntos van como enlaces a Drive: Gmail no deja mandar archivos grandes (#83).
+        text: text.slice(0, MAIL_LIMITS.text) + attachmentsText(saved?.attachments),
         fileName,
       })
       .then(() => backup.pendingMail(consultation.id))
@@ -300,6 +302,13 @@ function SendCard({
               onChange={(e) => setText(e.target.value)}
             />
           </div>
+          <Attachments
+            consultationId={consultation.id}
+            list={saved?.attachments ?? []}
+            pdfName={fileName}
+            api={backup}
+            disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
+          />
           {status && (
             <p
               className={state.phase === 'error' && queued ? 'status status--warn' : 'muted small'}

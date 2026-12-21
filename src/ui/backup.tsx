@@ -1,10 +1,11 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import { queueReportMail, queueReportPdf, runBackup, syncProfiles } from '../application/backup'
+import { folderFor, queueReportMail, queueReportPdf, runBackup, syncProfiles } from '../application/backup'
+import { addAttachment, removeAttachment } from '../application/consultations'
 import { runPull } from '../application/pull'
 import { notifyDataChanged } from './storage'
 import type { Profile } from '../domain/profile'
 import type { AuthPort } from '../ports/AuthPort'
-import { NeedsReconnect, type CloudPort } from '../ports/CloudPort'
+import { NeedsReconnect, type CloudPort, type UploadedFile } from '../ports/CloudPort'
 import type { MailPort } from '../ports/MailPort'
 import type { StoragePort } from '../ports/StoragePort'
 import type { OutboxItem, SyncStatePort } from '../ports/SyncStatePort'
@@ -206,6 +207,48 @@ export class BackupController {
   /** Correo de esta consulta que espera en la bandeja de salida, si hay. */
   async pendingMail(consultationId: string) {
     return (await this.deps.sync.list()).find((i) => i.key === `mail:${consultationId}`)
+  }
+
+  /**
+   * Abre una subida a la carpeta de la consulta en Drive (#83). Devuelve la URL de la sesión, que va
+   * en el QR para el celular. Llamar dentro de un clic (puede tener que renovar el acceso).
+   */
+  async openUpload(consultationId: string, name: string) {
+    if (!this.deps.auth.hasToken()) await this.deps.auth.renew()
+    const { folderId } = await folderFor({ ...this.deps, profileName: this.profileName }, consultationId)
+    return this.deps.cloud.startUpload(folderId, name)
+  }
+
+  uploadStatus(sessionUrl: string) {
+    return this.deps.cloud.uploadStatus(sessionUrl)
+  }
+
+  uploadFile(sessionUrl: string, file: Blob, onProgress?: (sent: number) => void) {
+    return this.deps.cloud.uploadFile(sessionUrl, file, onProgress)
+  }
+
+  /** El archivo ya subido queda con enlace para el paciente y se suma a la consulta. */
+  async attach(consultationId: string, file: UploadedFile, source: 'celular' | 'archivo') {
+    const link = await this.deps.cloud.shareLink(file.id)
+    await addAttachment(this.deps.store, consultationId, {
+      fileId: file.id,
+      name: file.name,
+      size: file.size,
+      mimeType: file.mimeType,
+      link,
+      source,
+      addedAt: new Date().toISOString(),
+    })
+    notifyDataChanged()
+    this.schedule()
+  }
+
+  /** Quita un adjunto: sale de la consulta y su archivo va a la papelera de Drive. */
+  async detach(consultationId: string, fileId: string) {
+    await removeAttachment(this.deps.store, consultationId, fileId)
+    notifyDataChanged()
+    this.schedule()
+    await this.deps.cloud.trashFile(fileId).catch(() => {})
   }
 
   dismissNotice() {

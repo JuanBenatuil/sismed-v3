@@ -1,4 +1,4 @@
-import type { CloudPort, FileQuery, RemoteFile } from '../../ports/CloudPort'
+import type { CloudPort, FileQuery, RemoteFile, UploadedFile, UploadStatus } from '../../ports/CloudPort'
 
 /** Nube simulada en memoria (Drive falso) para tests. */
 export class MemoryCloud implements CloudPort {
@@ -79,6 +79,45 @@ export class MemoryCloud implements CloudPort {
     this.files.delete(id)
     for (const [fileId, f] of this.files) if (f.folderId === id) this.files.delete(fileId)
     for (const [path, folderId] of this.folders) if (folderId === id) this.folders.delete(path)
+  }
+
+  /** Subidas abiertas: URL → carpeta, nombre y lo recibido. Para tests. */
+  uploads = new Map<string, { folderId: string; name: string; received: number; fileId?: string }>()
+  shared = new Set<string>()
+
+  async startUpload(folderId: string, name: string) {
+    this.check()
+    const url = `https://subida.ficticia/${++this.n}`
+    this.uploads.set(url, { folderId, name, received: 0 })
+    return url
+  }
+  async uploadStatus(url: string): Promise<UploadStatus> {
+    this.check()
+    const u = this.uploads.get(url)
+    if (!u) return { state: 'expired' }
+    if (!u.fileId) return { state: 'receiving', received: u.received }
+    const f = this.files.get(u.fileId)!
+    return {
+      state: 'done',
+      file: { id: u.fileId, name: f.name, mimeType: f.content.type, size: f.content.size },
+    }
+  }
+  /** Como si el celular terminara de subir. */
+  async uploadFile(url: string, file: Blob, onProgress?: (sent: number) => void): Promise<UploadedFile> {
+    this.check()
+    const u = this.uploads.get(url)
+    if (!u) throw new Error('El enlace de subida venció')
+    const id = `file-${++this.n}`
+    this.files.set(id, { folderId: u.folderId, name: u.name, content: file, modifiedTime: this.tick() })
+    u.received = file.size
+    u.fileId = id
+    onProgress?.(file.size)
+    return { id, name: u.name, mimeType: file.type, size: file.size }
+  }
+  async shareLink(fileId: string) {
+    this.check()
+    this.shared.add(fileId)
+    return `https://drive.ficticio/${fileId}`
   }
 
   /** Para tests: simula que otro PC usa la misma nube. */

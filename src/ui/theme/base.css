@@ -1764,3 +1764,91 @@ button.picker__card:focus-visible {
   color: var(--text);
   font-weight: 600;
 }
+
+/* Adjuntos del correo (#83) */
+.attachments__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.attachments__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font-weight: 400;
+}
+.attachments__item > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.attachments__item > :not(:first-child) {
+  flex: none;
+}
+.attachments__add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.attachments__add .btn {
+  flex: 1 1 auto;
+}
+.link.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.link:has(> input[type='file']) {
+  cursor: pointer;
+}
+
+/* QR para el celular: pantalla completa, para leerlo de lejos (#83) */
+.qr-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  background: var(--surface);
+}
+.qr-screen__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 640px;
+  text-align: center;
+}
+.qr-screen__title {
+  margin: 0;
+  font-size: var(--fs-hero);
+}
+.qr-screen__help {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.qr-screen__code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(56vh, 80vw);
+  aspect-ratio: 1;
+}
+.qr-screen__code img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.qr-screen__status {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+}

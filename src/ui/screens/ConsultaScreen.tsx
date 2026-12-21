@@ -12,6 +12,7 @@ import {
 } from '../../application/consultations'
 import {
   CONSULTATION_LIMITS,
+  formatSize,
   isFinished,
   reportPhotos,
   type Consultation,
@@ -634,6 +635,27 @@ function FinishedConsultation({
                       <PhotoThumb key={p.id} photo={p} n={i + 1} position={i + 1} />
                     ))}
                   </div>
+                )}
+                {(c.attachments?.length ?? 0) > 0 && (
+                  <>
+                    <h2 className="card__title">Adjuntos</h2>
+                    <ul className="attachments__list">
+                      {c.attachments!.map((a) => (
+                        <li key={a.fileId} className="attachments__item">
+                          <a
+                            className="truncate"
+                            href={a.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={a.name}
+                          >
+                            {a.name}
+                          </a>
+                          <span className="muted small">{formatSize(a.size)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
               </>
             }

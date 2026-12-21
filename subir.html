@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#12436B" />
+    <meta name="robots" content="noindex" />
+    <title>SisMed · Subir video</title>
+  </head>
+  <body>
+    <main class="phone" id="app">
+      <h1 class="phone__brand">SisMed</h1>
+      <p class="phone__lead" id="lead">Sube el video de la consulta. Va directo al Drive del médico.</p>
+      <label class="phone__pick" id="pick">
+        Elegir o grabar video
+        <input id="file" type="file" accept="video/*,image/*" />
+      </label>
+      <progress id="bar" max="100" value="0" hidden></progress>
+      <p class="phone__status" id="status" role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="/src/subir/main.ts"></script>
+  </body>
+</html>

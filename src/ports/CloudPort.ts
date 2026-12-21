@@ -15,7 +15,29 @@ export interface CloudPort {
   readFile(id: string): Promise<Blob>
   /** Manda un archivo a la papelera de la nube (se puede recuperar unos días). Si ya no está, nada. */
   trashFile(id: string): Promise<void>
+  /**
+   * Abre una subida de un archivo a una carpeta (#83). Devuelve la URL de la sesión: sirve sola,
+   * sin token, para subir ese único archivo (la usa el celular vía QR).
+   */
+  startUpload(folderId: string, name: string): Promise<string>
+  /** Estado de una subida: cuánto llegó o el archivo ya guardado. */
+  uploadStatus(sessionUrl: string): Promise<UploadStatus>
+  /** Sube un archivo desde este equipo a una sesión abierta, con progreso. */
+  uploadFile(sessionUrl: string, file: Blob, onProgress?: (sent: number) => void): Promise<UploadedFile>
+  /** Deja el archivo visible para quien tenga el enlace y devuelve ese enlace. */
+  shareLink(fileId: string): Promise<string>
 }
+
+/** Archivo ya guardado en la nube tras una subida. */
+export interface UploadedFile {
+  id: string
+  name: string
+  mimeType?: string
+  size?: number
+}
+
+export type UploadStatus =
+  { state: 'receiving'; received: number } | { state: 'done'; file: UploadedFile } | { state: 'expired' }
 
 export interface FileQuery {
   /** Nombre exacto. */

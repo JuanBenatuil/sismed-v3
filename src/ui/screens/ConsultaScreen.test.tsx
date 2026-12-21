@@ -8,6 +8,7 @@ import { seedProfile } from '../../test/profiles'
 import { MemoryCloud } from '../../adapters/memory/MemoryCloud'
 import { MemorySyncState } from '../../adapters/memory/MemorySyncState'
 import { SyncingStorage } from '../../application/backup'
+import { addAttachment } from '../../application/consultations'
 import type { OutgoingMail } from '../../ports/MailPort'
 import { fakeAuth } from '../../test/fakeAuth'
 import { App } from '../App'
@@ -293,6 +294,18 @@ describe('Enviar por correo', () => {
     await irAlEnvio(user)
     await screen.findByTitle('Vista previa del PDF')
 
+    // Un video del celular ya adjunto (#83): va como enlace al final del mensaje.
+    const [enCurso] = await store.listConsultations(p.id)
+    await addAttachment(store, enCurso.id, {
+      fileId: 'f1',
+      name: 'Video del celular 10.42',
+      size: 38 * 1024 * 1024,
+      link: 'https://drive.ficticio/f1',
+      source: 'celular',
+      addedAt: new Date().toISOString(),
+    })
+    notifyDataChanged()
+    expect(await screen.findByRole('link', { name: 'Video del celular 10.42' })).toBeInTheDocument()
     expect(screen.getByLabelText('Correo del paciente')).toHaveValue('paciente@ejemplo.cl')
     expect((screen.getByLabelText('Mensaje') as HTMLTextAreaElement).value).toContain('Hola Paciente:')
     await user.clear(screen.getByLabelText('Correo del paciente'))
@@ -310,6 +323,7 @@ describe('Enviar por correo', () => {
       subject: expect.stringMatching(/^Informe de Nasofibroscopía del/),
     })
     expect(sent[0].attachment.name).toMatch(/\.pdf$/)
+    expect(sent[0].text).toContain('\n\nAdjuntos:\n- Video del celular 10.42: https://drive.ficticio/f1')
     expect(await screen.findByText(/^Enviado a paciente@ejemplo\.cl/)).toBeInTheDocument()
     const [c] = await store.listConsultations(p.id)
     expect(c).toMatchObject({ status: 'enviada', sentTo: 'paciente@ejemplo.cl' })
