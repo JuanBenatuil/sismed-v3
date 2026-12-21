@@ -9,6 +9,7 @@ import { MAIL_LIMITS, reportMessage, reportSubject } from '../../domain/mail'
 import { isValidEmail } from '../../domain/patient'
 import { useBackup, useBackupState } from '../backup'
 import { Attachments } from './Attachments'
+import { ConfirmDialog } from './ConfirmDialog'
 import { formatDate } from '../format'
 import { useProfiles } from '../profiles'
 import { useLoad, useStorage } from '../storage'
@@ -335,26 +336,20 @@ function SendCard({
             </p>
           )}
           {askNoMedia && noMedia && (
-            <div className="status status--warn" role="alert">
-              <p style={{ margin: 0 }}>
+            <ConfirmDialog
+              title="¿Falta adjuntar un video?"
+              cancelLabel="Adjuntar video"
+              confirmLabel="Enviar sin adjuntos"
+              onCancel={() => {
+                setAskNoMedia(false)
+                attachmentsRef.current?.scrollIntoView?.({ block: 'center' })
+              }}
+              onConfirm={send}
+            >
+              <p className="muted">
                 Este informe no lleva fotos ni adjuntos. ¿Necesitas adjuntar un video antes de enviarlo?
               </p>
-              <div className="actions actions--tight">
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--sm"
-                  onClick={() => {
-                    setAskNoMedia(false)
-                    attachmentsRef.current?.scrollIntoView?.({ block: 'center' })
-                  }}
-                >
-                  Adjuntar video
-                </button>
-                <button type="button" className="btn btn--sm" data-no-renew onClick={send}>
-                  Enviar sin adjuntos
-                </button>
-              </div>
-            </div>
+            </ConfirmDialog>
           )}
           <button type="button" className="btn" data-no-renew disabled={!pdf || busy} onClick={trySend}>
             {saved?.sentAt && !queued ? 'Enviar de nuevo' : 'Enviar por correo'}
