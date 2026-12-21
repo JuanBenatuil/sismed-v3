@@ -95,7 +95,9 @@ describe('Consulta', () => {
     expect(within(pasos).getByRole('button', { name: 'Informe' })).toHaveAttribute('aria-current', 'step')
     await user.click(screen.getByRole('button', { name: 'Cambiar fotos' }))
     expect(await screen.findByText(/^3 de 3 elegidas/)).toBeInTheDocument()
-    await user.click(within(pasos).getByRole('button', { name: 'Fotos' }))
+    // La cámara es de una sola vez: ya no es un paso, se vuelve con la pregunta.
+    expect(within(pasos).queryByRole('button', { name: 'Fotos' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '¿Tomar más fotos?' }))
     expect(await screen.findByText('3 tomadas')).toBeInTheDocument()
   })
 
