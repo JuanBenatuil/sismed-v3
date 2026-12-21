@@ -40,6 +40,9 @@ describe('Consulta', () => {
 
     await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b'), img('c')])
     expect(await screen.findByText('3 de 3 para el informe')).toBeInTheDocument()
+    // La más reciente queda primera en la lista (#67).
+    const fotos = screen.getAllByRole('button', { name: /^Foto \d/ }).map((b) => b.getAttribute('aria-label'))
+    expect(fotos).toEqual(['Foto 3', 'Foto 2', 'Foto 1'])
 
     await user.click(screen.getByRole('button', { name: 'Foto 1' }))
     expect(await screen.findByText('2 de 3 para el informe')).toBeInTheDocument()
