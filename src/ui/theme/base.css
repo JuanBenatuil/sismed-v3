@@ -1606,3 +1606,25 @@ button.picker__card:focus-visible {
 .rich-box .rich__bar {
   padding: var(--space-1) var(--space-2);
 }
+
+/* Barra fija de pasos de la consulta: Atrás / dónde vas / Siguiente (#66) */
+.step-nav {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 10px var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.step-nav__hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+}
+.step-nav__next {
+  flex: 0 0 auto;
+  min-width: 240px;
+}

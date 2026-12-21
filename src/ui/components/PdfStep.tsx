@@ -73,12 +73,10 @@ export function PdfStep({
   patient,
   consultation,
   photos,
-  onBack,
 }: {
   patient: Patient
   consultation: Consultation
   photos: Photo[]
-  onBack: () => void
 }) {
   const store = useStorage()
   const backup = useBackup()
@@ -169,9 +167,6 @@ export function PdfStep({
                   Descargar PDF
                 </button>
               )}
-              <button type="button" className="btn btn--secondary btn--sm" onClick={onBack}>
-                Volver al informe
-              </button>
             </div>
           }
         />
