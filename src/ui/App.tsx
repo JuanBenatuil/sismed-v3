@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { APP_VERSION, useAppUpdate } from './appUpdate'
 import { assignPatientOwners } from '../application/patients'
 import type { StoragePort } from '../ports/StoragePort'
 import { BackupProvider, type BackupController } from './backup'
@@ -80,6 +81,7 @@ function Shell() {
   // Siempre se abre en Inicio después de elegir perfil (#64).
   const [view, setView] = useState<View>({ s: 'inicio' })
   const section = sectionOf(view)
+  const update = useAppUpdate()
   const goHome = useCallback(() => setView({ s: 'inicio' }), [])
   const newConsultation = useCallback(() => setView({ s: 'nueva' }), [])
 
@@ -113,6 +115,17 @@ function Shell() {
           ))}
         </div>
         <BackupStatus onConnect={() => setView({ s: 'ajustes' })} />
+        {update && (
+          <div className="sidebar__update" role="status">
+            <span>Hay una versión nueva.</span>
+            <button type="button" className="btn btn--sm" onClick={update}>
+              Actualizar
+            </button>
+          </div>
+        )}
+        <div className="sidebar__version" title={`SisMed ${APP_VERSION}`}>
+          {APP_VERSION}
+        </div>
       </nav>
 
       <main className="main">

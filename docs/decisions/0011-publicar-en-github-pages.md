@@ -17,9 +17,11 @@ El médico la abre una vez y la instala ("Instalar SisMed"); desde ahí queda co
 ventana propia, y funciona sin internet. La página solo entrega el programa: pacientes y fotos nunca
 pasan por ella (siguen en el equipo y en el Drive del médico).
 
-Actualizaciones: el service worker se registra en modo `prompt` sin mostrar aviso. La versión nueva
-se descarga en segundo plano y se aplica la próxima vez que se abre la app, nunca en medio de una
-consulta.
+Actualizaciones: el service worker se registra en modo `prompt`. La versión nueva se descarga en
+segundo plano (se busca al abrir y cada hora) y la barra lateral muestra "Hay una versión nueva" con
+un botón **Actualizar**; no se aplica sola, para no recargar en medio de una consulta. Abajo en la
+barra lateral va el número de publicación (`v<N>`, el número de ejecución de `pages.yml`; `dev` en
+desarrollo) para saber qué versión corre.
 
 ## Consecuencias
 - Gratis, HTTPS y actualizaciones automáticas sin reinstalar.

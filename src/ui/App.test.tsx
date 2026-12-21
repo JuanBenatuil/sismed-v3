@@ -29,6 +29,7 @@ describe('App', () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
     expect(await screen.findByRole('heading', { level: 1, name: 'Inicio' })).toBeInTheDocument()
+    expect(screen.getByTitle(/^SisMed /)).toHaveTextContent('dev')
     await irAPacientes(user)
     await user.click(screen.getByRole('button', { name: 'Ajustes' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeInTheDocument()
