@@ -12,6 +12,7 @@ import type { OutgoingMail } from '../../ports/MailPort'
 import { fakeAuth } from '../../test/fakeAuth'
 import { App } from '../App'
 import { BackupController } from '../backup'
+import { notifyDataChanged } from '../storage'
 
 /** Selecciona todo el texto del editor y lo borra. */
 async function borrarTodo(user: ReturnType<typeof userEvent.setup>, el: HTMLElement) {
@@ -101,6 +102,24 @@ describe('Consulta', () => {
     await waitFor(async () =>
       expect((await store.listPhotos(c.id)).find((x) => x.id === b.id)?.label).toBe('Cuerdas vocales'),
     )
+  })
+
+  it('muestra el texto que llega de otro PC si aquí no hay cambios sin guardar (#75)', async () => {
+    const store = new MemoryStorage()
+    const { user, p } = await abrirConsulta(store)
+    await user.click(screen.getByRole('button', { name: 'Continuar al informe' }))
+    const texto = screen.getByRole('textbox', { name: 'Texto del informe' })
+    const [c] = await store.listConsultations(p.id)
+    // Llega de la nube una versión más nueva, escrita en el otro PC.
+    await store.saveConsultation({
+      ...c,
+      report: 'Escrito en el otro computador',
+      reason: 'Control',
+      updatedAt: new Date(Date.parse(c.updatedAt) + 60_000).toISOString(),
+    })
+    notifyDataChanged()
+    await waitFor(() => expect(texto).toHaveTextContent('Escrito en el otro computador'))
+    expect(screen.getByLabelText(/Motivo|Comentario/)).toHaveValue('Control')
   })
 
   it('genera el PDF con vista previa y descarga', async () => {

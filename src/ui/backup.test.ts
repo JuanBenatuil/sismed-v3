@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryCloud } from '../adapters/memory/MemoryCloud'
 import { MemoryStorage } from '../adapters/memory/MemoryStorage'
 import { MemorySyncState } from '../adapters/memory/MemorySyncState'
@@ -7,7 +7,7 @@ import { newProfile, type Profile } from '../domain/profile'
 import { NeedsReconnect } from '../ports/CloudPort'
 import { fakeAuth } from '../test/fakeAuth'
 import { makePatient } from '../test/storageContract'
-import { BackupController } from './backup'
+import { BackupController, PULL_HIDDEN_MS, PULL_VISIBLE_MS } from './backup'
 
 function setup() {
   const sync = new MemorySyncState()
@@ -63,5 +63,57 @@ describe('BackupController', () => {
     cloud.fail = () => new NeedsReconnect()
     await backup.run()
     expect(backup.getState()).toMatchObject({ pending: 1, phase: 'needsClick' })
+  })
+})
+
+describe('BackupController casi en vivo (#75)', () => {
+  let hidden = false
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  async function started() {
+    const ctx = setup()
+    await ctx.backup.connect()
+    vi.useFakeTimers()
+    hidden = false
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'))
+    const runs = vi.spyOn(ctx.backup, 'run')
+    const stop = ctx.backup.start()
+    await vi.advanceTimersByTimeAsync(0)
+    runs.mockClear()
+    return { ...ctx, runs, stop }
+  }
+
+  it('a la vista trae cambios cada 10 s; oculta, cada 60 s', async () => {
+    const { runs, stop } = await started()
+    await vi.advanceTimersByTimeAsync(PULL_VISIBLE_MS + 1)
+    expect(runs).toHaveBeenCalledTimes(1)
+    hidden = true
+    runs.mockClear()
+    await vi.advanceTimersByTimeAsync(PULL_HIDDEN_MS * 2 + 1)
+    expect(runs).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
+  it('al volver a la ventana trae los cambios de inmediato', async () => {
+    const { runs, stop } = await started()
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(runs).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it('renueva el acceso con un clic aunque no haya nada por subir', async () => {
+    const { auth, stop } = await started()
+    auth.token = false
+    const btn = document.createElement('button')
+    document.body.append(btn)
+    btn.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(auth.renewals).toBe(1)
+    btn.remove()
+    stop()
   })
 })

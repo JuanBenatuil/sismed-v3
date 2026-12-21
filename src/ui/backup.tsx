@@ -34,6 +34,10 @@ type Deps = {
 }
 
 const RENEW_EVERY_MS = 10 * 60 * 1000
+/** Con la app a la vista, cada cuánto se traen los cambios de otro PC (#75). */
+export const PULL_VISIBLE_MS = 10_000
+/** Con la app oculta o minimizada. */
+export const PULL_HIDDEN_MS = 60_000
 
 /**
  * Coordina el respaldo: sube la bandeja de salida cuando hay red y acceso, y renueva el acceso
@@ -63,16 +67,29 @@ export class BackupController {
       this.schedule(0)
     }
     const onClick = (e: MouseEvent) => this.renewOnClick(e)
+    // Al volver a esta ventana (por ejemplo, tras trabajar en el otro PC) se traen los cambios ya.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') this.schedule(0)
+    }
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOnline)
+    window.addEventListener('focus', onVisible)
+    document.addEventListener('visibilitychange', onVisible)
     document.addEventListener('click', onClick, true)
     const offAuth = this.deps.auth.onChange(() => this.set({ email: this.deps.auth.email() }))
-    const tick = setInterval(() => this.schedule(0), 60_000)
+    let ticks = 0
+    const tick = setInterval(() => {
+      ticks++
+      const hidden = document.visibilityState === 'hidden'
+      if (!hidden || ticks % (PULL_HIDDEN_MS / PULL_VISIBLE_MS) === 0) this.schedule(0)
+    }, PULL_VISIBLE_MS)
     if (this.state.email && navigator.onLine) void this.deps.auth.prepare().catch(() => {})
     this.schedule(0)
     return () => {
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOnline)
+      window.removeEventListener('focus', onVisible)
+      document.removeEventListener('visibilitychange', onVisible)
       document.removeEventListener('click', onClick, true)
       offAuth()
       clearInterval(tick)
@@ -200,10 +217,13 @@ export class BackupController {
     this.set({ email: null, phase: 'idle', error: undefined })
   }
 
-  /** Si hay algo por subir y el acceso venció, cualquier clic en un botón lo renueva (~1 s). */
+  /**
+   * Si el acceso venció, cualquier clic en un botón lo renueva (~1 s). También sin nada por subir:
+   * el acceso hace falta para traer lo que se hizo en otro PC (#75).
+   */
   private renewOnClick(e: MouseEvent) {
     const { auth } = this.deps
-    if (!this.state.email || !this.state.pending || !navigator.onLine || auth.hasToken()) return
+    if (!this.state.email || !navigator.onLine || auth.hasToken()) return
     if (!auth.ready() || Date.now() - this.lastRenew < RENEW_EVERY_MS) return
     if (!(e.target instanceof Element) || !e.target.closest('button, a')) return
     if ((e.target as Element).closest('[data-no-renew]')) return
