@@ -140,7 +140,12 @@ async function pullConsultation(ctx: Ctx, f: RemoteFile, now: Date, r: PullResul
       await ctx.cloud.putFile(f.parentId, `consulta (copia ${who} ${stamp(now)}).json`, blob)
     }
     if (localWins) {
-      await ctx.sync.setRemoteId(`synced:${key}`, hash)
+      // Las fotos nunca se borran: las del otro PC se suman a esta versión, que se sube después (#75).
+      const mine = new Set(localPhotos.map((x) => x.id))
+      const theirs = photos.filter((x) => !mine.has(x.id))
+      if (await pullPhotos(ctx, remote.id, theirs, f.parentId))
+        await ctx.sync.setRemoteId(`synced:${key}`, hash)
+      else r.incomplete = true
       return
     }
     await ctx.sync.done(key, pending)
@@ -154,6 +159,11 @@ async function pullConsultation(ctx: Ctx, f: RemoteFile, now: Date, r: PullResul
     (await pullPhotos(ctx, remote.id, photos, f.parentId)) && (await pullReportFile(ctx, remote, f.parentId))
   if (complete) await ctx.sync.setRemoteId(`synced:${key}`, hash)
   else r.incomplete = true
+  // Fotos de este PC que la versión de la nube no lista: se vuelve a subir la consulta con todas (#75).
+  const listed = new Set(photos.map((x) => x.id))
+  if ((await ctx.local.listPhotos(remote.id)).some((x) => !listed.has(x.id))) {
+    await ctx.sync.enqueue({ key, kind: 'consultation', id: remote.id, at: new Date().toISOString() })
+  }
   r.consultations++
 }
 
