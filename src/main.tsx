@@ -11,9 +11,13 @@ import { App } from './ui/App'
 import { BackupController } from './ui/backup'
 import { loadProfiles, PROFILES_EVENT, saveProfiles } from './ui/profiles'
 import { mergeProfiles } from './domain/profile'
+import { fillScreen } from './ui/fillScreen'
 
 // Pide al navegador no borrar los datos locales por falta de espacio (AGENTS.md §5.4).
 void navigator.storage?.persist?.()
+
+// Instalada en el PC, la ventana abre a pantalla completa (#73).
+fillScreen()
 
 // Local primero; cada cambio queda en la bandeja de salida y se respalda en Drive (ADR 0004).
 const sync = new DexieSyncState()
