@@ -23,11 +23,12 @@ import { formatDate } from '../format'
 import { useLoad, useStorage } from '../storage'
 import { usePhotoUrl } from '../usePhotoUrl'
 
-type Step = 1 | 2 | 3
+type Step = 1 | 2 | 3 | 4
 const STEPS: { n: Step; label: string }[] = [
   { n: 1, label: 'Fotos' },
-  { n: 2, label: 'Informe' },
-  { n: 3, label: 'PDF y envío' },
+  { n: 2, label: 'Elegir fotos' },
+  { n: 3, label: 'Informe' },
+  { n: 4, label: 'Envío' },
 ]
 
 export function ConsultaScreen({ consultationId, onBack }: { consultationId?: string; onBack?: () => void }) {
@@ -109,6 +110,8 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
   const report = useAutosavedReport(initial)
   const [kind, setKind] = useState(initial.kind)
   const [reason, setReason] = useState(initial.reason ?? '')
+  /** El motivo es obligatorio antes del envío (#81): se avisa al intentar seguir sin él. */
+  const [reasonMissing, setReasonMissing] = useState(false)
   const [keptText, setKeptText] = useState<ReportTemplate>()
   const profile = useProfiles().active
   const templates = profile?.templates ?? DEFAULT_TEMPLATES
@@ -145,6 +148,12 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
   const inReport = reportPhotos(photos)
   const goTo = (n: Step) => {
     report.flush()
+    if (n === 4 && !reason.trim()) {
+      setReasonMissing(true)
+      setStep(3)
+      setTimeout(() => document.getElementById('motivo')?.focus(), 0)
+      return
+    }
     setStep(n)
   }
   const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
@@ -189,12 +198,50 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
               <div className="card__head">
                 <h2 className="card__title">Fotos de esta consulta</h2>
                 <span className="muted small">
-                  {inReport.length} de {photos.length} para el informe
+                  {photos.length === 1 ? '1 tomada' : `${photos.length} tomadas`}
                 </span>
               </div>
               {photos.length === 0 ? (
                 <p className="muted small" style={{ margin: 0 }}>
                   Todavía no hay fotos. Captura con la cámara o agrega desde un archivo.
+                </p>
+              ) : (
+                <div className="thumbs">
+                  {/* La más reciente primero (#67); el número sigue siendo el orden de captura. */}
+                  {photos
+                    .map((p, i) => ({ p, n: i + 1 }))
+                    .reverse()
+                    .map(({ p, n }) => (
+                      <PhotoThumb key={p.id} photo={p} n={n} fresh={p.id === lastId} />
+                    ))}
+                </div>
+              )}
+              <FilePicker
+                onFiles={async (files) => {
+                  for (const f of files) await onCapture(f)
+                }}
+              />
+              {photos.length === 0 && (
+                <button type="button" className="link photos-panel__skip" onClick={() => goTo(3)}>
+                  Seguir sin fotos
+                </button>
+              )}
+            </section>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="split split--fill">
+            <section className="card split__main stack pick-panel">
+              <div className="card__head">
+                <h2 className="card__title">Elige las fotos del informe</h2>
+                <span className="muted small">
+                  {inReport.length} de {photos.length} elegidas · haz clic para elegir o quitar
+                </span>
+              </div>
+              {photos.length === 0 ? (
+                <p className="muted small" style={{ margin: 0 }}>
+                  No hay fotos en esta consulta. Vuelve a la cámara o sigue al informe sin fotos.
                 </p>
               ) : (
                 <>
@@ -222,40 +269,56 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                       Quitar todas
                     </button>
                   </div>
-                  <div className="thumbs">
-                    {/* La más reciente primero (#67); el número sigue siendo el orden de captura. */}
-                    {photos
-                      .map((p, i) => ({ p, n: i + 1 }))
-                      .reverse()
-                      .map(({ p, n }) => (
-                        <PhotoToggle
-                          key={p.id}
-                          photo={p}
-                          n={n}
-                          fresh={p.id === lastId}
-                          position={p.selected ? inReport.indexOf(p) + 1 : undefined}
-                          onToggle={async () => {
-                            await togglePhoto(store, p, photos)
-                            refresh()
-                          }}
-                        />
-                      ))}
+                  <div className="thumbs pick-grid">
+                    {photos.map((p, i) => (
+                      <PhotoToggle
+                        key={p.id}
+                        photo={p}
+                        n={i + 1}
+                        position={p.selected ? inReport.indexOf(p) + 1 : undefined}
+                        onToggle={async () => {
+                          await togglePhoto(store, p, photos)
+                          refresh()
+                        }}
+                      />
+                    ))}
                   </div>
-                  <span className="muted small">
-                    Haz clic en una foto para incluirla o quitarla del informe.
-                  </span>
                 </>
               )}
-              <FilePicker
-                onFiles={async (files) => {
-                  for (const f of files) await onCapture(f)
-                }}
-              />
             </section>
+            <aside className="split__side stack report-side">
+              <section className="card stack report-side__photos">
+                <h2 className="card__title">Orden en el informe</h2>
+                {inReport.length === 0 && (
+                  <p className="muted small" style={{ margin: 0 }}>
+                    No hay fotos elegidas. El informe puede ir sin fotos.
+                  </p>
+                )}
+                <ol className="report-photos">
+                  {inReport.map((p, i) => (
+                    <ReportPhotoRow
+                      key={p.id}
+                      photo={p}
+                      n={i + 1}
+                      first={i === 0}
+                      last={i === inReport.length - 1}
+                      onMove={async (dir) => {
+                        await movePhoto(store, p, inReport, dir)
+                        refresh()
+                      }}
+                      onLabel={async (label) => {
+                        await labelPhoto(store, p, label)
+                        refresh()
+                      }}
+                    />
+                  ))}
+                </ol>
+              </section>
+            </aside>
           </div>
         )}
 
-        {step === 2 && (
+        {step === 3 && (
           <div className="split split--fill">
             <section className="card split__main editor">
               <div className="editor__bar">
@@ -285,9 +348,17 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                   maxLength={CONSULTATION_LIMITS.reason}
                   placeholder="Ej. Disfonía de 1 año"
                   title={reason || undefined}
+                  aria-required="true"
+                  aria-invalid={reasonMissing && !reason.trim() ? true : undefined}
+                  aria-describedby={reasonMissing && !reason.trim() ? 'motivo-falta' : undefined}
                   onChange={(e) => setReason(e.target.value)}
                   onBlur={() => void saveReason(store, initial, reason)}
                 />
+                {reasonMissing && !reason.trim() && (
+                  <span id="motivo-falta" className="field__hint field__hint--error editor__note">
+                    Escribe el {reasonLabel.toLowerCase()} para continuar.
+                  </span>
+                )}
                 {keptText && (
                   <span className="muted small editor__note">
                     Se mantuvo el texto ya escrito.{' '}
@@ -316,31 +387,18 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
             <aside className="split__side stack report-side">
               <section className="card stack report-side__photos">
                 <h2 className="card__title">Fotos en el informe ({inReport.length})</h2>
-                {inReport.length === 0 && (
+                {inReport.length === 0 ? (
                   <p className="muted small" style={{ margin: 0 }}>
                     No hay fotos elegidas. El informe puede ir sin fotos.
                   </p>
+                ) : (
+                  <div className="thumbs report-side__thumbs">
+                    {inReport.map((p, i) => (
+                      <PhotoThumb key={p.id} photo={p} n={i + 1} position={i + 1} />
+                    ))}
+                  </div>
                 )}
-                <ol className="report-photos">
-                  {inReport.map((p, i) => (
-                    <ReportPhotoRow
-                      key={p.id}
-                      photo={p}
-                      n={i + 1}
-                      first={i === 0}
-                      last={i === inReport.length - 1}
-                      onMove={async (dir) => {
-                        await movePhoto(store, p, inReport, dir)
-                        refresh()
-                      }}
-                      onLabel={async (label) => {
-                        await labelPhoto(store, p, label)
-                        refresh()
-                      }}
-                    />
-                  ))}
-                </ol>
-                <button type="button" className="btn btn--secondary" onClick={() => setStep(1)}>
+                <button type="button" className="btn btn--secondary" onClick={() => goTo(2)}>
                   Cambiar fotos
                 </button>
               </section>
@@ -348,7 +406,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
           </div>
         )}
 
-        {step === 3 && patient && (
+        {step === 4 && patient && (
           <PdfStep
             patient={patient}
             consultation={{ ...current, kind, reason: reason.trim() || undefined, report: report.text }}
@@ -363,9 +421,10 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
 }
 
 const STEP_HINT: Record<Step, string> = {
-  1: 'toma las fotos y marca las que van al informe',
-  2: 'escribe el informe y ordena las fotos',
-  3: 'revisa el PDF y envíalo al paciente',
+  1: 'toma las fotos con la cámara o agrégalas desde un archivo',
+  2: 'elige las fotos que van al informe y ordénalas',
+  3: 'escribe el motivo y el informe',
+  4: 'revisa el PDF y envíalo al paciente',
 }
 
 /** Barra fija abajo: Atrás / dónde vas / Siguiente, siempre en el mismo lugar (#66). */
@@ -448,30 +507,55 @@ function useAutosavedReport(initial: Consultation) {
   return { text, saving, change, flush, load, adopt }
 }
 
-function PhotoToggle({
+/** Miniatura que solo se mira (paso Fotos e Informe). */
+function PhotoThumb({
   photo,
   n,
   position,
   fresh,
+}: {
+  photo: Photo
+  n: number
+  position?: number
+  fresh?: boolean
+}) {
+  const url = usePhotoUrl(photo.id)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (fresh) ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+  }, [fresh])
+  const name = `Foto ${n}${photo.label ? `: ${photo.label}` : ''}`
+  return (
+    <div
+      ref={ref}
+      role="img"
+      className={fresh ? 'thumb thumb--view thumb--new' : 'thumb thumb--view'}
+      aria-label={name}
+      title={photo.label}
+    >
+      {url && <img src={url} alt="" />}
+      {position && <span className="thumb__badge">{position}</span>}
+      {fresh && <span className="thumb__new">Recién tomada</span>}
+    </div>
+  )
+}
+
+function PhotoToggle({
+  photo,
+  n,
+  position,
   onToggle,
 }: {
   photo: Photo
   n: number
   position?: number
-  /** Recién tomada: se desplaza la lista hasta ella y se destaca. */
-  fresh?: boolean
   onToggle: () => void
 }) {
   const url = usePhotoUrl(photo.id)
-  const ref = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (fresh) ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
-  }, [fresh])
   return (
     <button
-      ref={ref}
       type="button"
-      className={fresh ? 'thumb thumb--new' : 'thumb'}
+      className="thumb"
       aria-pressed={photo.selected}
       aria-label={`Foto ${n}${photo.label ? `: ${photo.label}` : ''}`}
       title={photo.label}
@@ -479,7 +563,6 @@ function PhotoToggle({
     >
       {url && <img src={url} alt="" />}
       {position && <span className="thumb__badge">{position}</span>}
-      {fresh && <span className="thumb__new">Recién tomada</span>}
     </button>
   )
 }
