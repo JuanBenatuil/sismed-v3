@@ -101,6 +101,39 @@ describe('traer de otro PC', () => {
     expect((await b.local.getConsultation(c.id))?.reason).toBe('Desde A')
   })
 
+  it('las fotos van llegando al otro PC a medida que suben (#75)', async () => {
+    const { a, b, cloud } = twoPcs()
+    const p = makePatient()
+    const c = makeConsultation(p.id)
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    const fotos = [makePhoto(c.id), makePhoto(c.id), makePhoto(c.id)]
+    for (const f of fotos) {
+      await new Promise((r) => setTimeout(r, 3)) // capturas en momentos distintos
+      await a.store.addPhoto(f, fakeImage(f.id))
+    }
+    // La red es lenta: en esta pasada solo alcanza a subir una foto.
+    const put = cloud.putFile.bind(cloud)
+    let fotosSubidas = 0
+    const orden: string[] = []
+    cloud.putFile = async (folder, name, content, existing) => {
+      orden.push(name)
+      if (name.startsWith('foto') && ++fotosSubidas > 1) throw new Error('lento')
+      return put(folder, name, content, existing)
+    }
+    await a.push()
+    // consulta.json sube antes que las fotos: el otro PC sabe enseguida qué viene y trae la que hay.
+    expect(orden[0]).toBe('consulta.json')
+    const r = await b.pull()
+    expect(r.incomplete).toBe(true)
+    expect(await b.local.listPhotos(c.id)).toHaveLength(1)
+
+    cloud.putFile = put
+    await a.push()
+    await b.pull()
+    expect(await b.local.listPhotos(c.id)).toHaveLength(3)
+  })
+
   it('al editar en el otro PC sube al mismo archivo, sin duplicar', async () => {
     const { a, b, cloud } = twoPcs()
     const p = makePatient()

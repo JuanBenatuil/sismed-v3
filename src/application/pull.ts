@@ -167,7 +167,10 @@ async function pullConsultation(ctx: Ctx, f: RemoteFile, now: Date, r: PullResul
   r.consultations++
 }
 
-/** Devuelve false si alguna foto aún no está en la nube. */
+/** Fotos que se bajan a la vez. */
+const PHOTOS_AT_ONCE = 4
+
+/** Devuelve false si alguna foto aún no está en la nube. Las que ya están se traen igual. */
 async function pullPhotos(ctx: Ctx, consultationId: string, photos: Photo[], folderId?: string) {
   let complete = true
   const have = new Map((await ctx.local.listPhotos(consultationId)).map((p) => [p.id, p]))
@@ -176,18 +179,22 @@ async function pullPhotos(ctx: Ctx, consultationId: string, photos: Photo[], fol
     missing.length && folderId ? await ctx.cloud.listFiles({ parentId: folderId, namePrefix: 'foto' }) : []
   for (const p of photos) {
     const mine = have.get(p.id)
-    if (mine) {
-      if (JSON.stringify(mine) !== JSON.stringify(p)) await ctx.local.updatePhoto(p)
-      continue
-    }
+    if (mine && JSON.stringify(mine) !== JSON.stringify(p)) await ctx.local.updatePhoto(p)
+  }
+  const toFetch: { p: Photo; fileId: string }[] = []
+  for (const p of missing) {
     // El nombre de la foto termina en los 6 primeros caracteres de su id (ver backup.ts).
     const file = files.find((x) => x.name.replace(/\.\w+$/, '').endsWith(` ${p.id.slice(0, 6)}`))
-    if (!file) {
-      complete = false // aún no sube desde el otro PC: llegará en la próxima pasada
-      continue
+    if (file) toFetch.push({ p, fileId: file.id })
+    else complete = false // aún no sube desde el otro PC: llegará en la próxima pasada
+  }
+  for (let i = 0; i < toFetch.length; i += PHOTOS_AT_ONCE) {
+    const batch = toFetch.slice(i, i + PHOTOS_AT_ONCE)
+    const blobs = await Promise.all(batch.map((x) => ctx.cloud.readFile(x.fileId)))
+    for (let j = 0; j < batch.length; j++) {
+      await ctx.local.addPhoto(batch[j].p, blobs[j])
+      await ctx.sync.setRemoteId(`file:photo:${batch[j].p.id}`, batch[j].fileId)
     }
-    await ctx.local.addPhoto(p, await ctx.cloud.readFile(file.id))
-    await ctx.sync.setRemoteId(`file:photo:${p.id}`, file.id)
   }
   return complete
 }
