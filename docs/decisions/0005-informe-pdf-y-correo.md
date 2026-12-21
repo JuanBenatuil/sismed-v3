@@ -16,7 +16,7 @@ El correo profesional es Google Workspace (compartido entre los médicos).
 - Sin cifrado adicional: la cuenta privada basta. Cada paciente lo ve solo su médico (por orden de perfil, no por permisos).
 
 ## Consecuencias
-- Hay que elegir librería de PDF en cliente (issue propio) y cuidar el HTML del editor (v2 tenía XSS por `dangerouslySetInnerHTML`).
+- Hay que elegir librería de PDF en cliente (issue propio) y cuidar el HTML del editor (v2 tenía XSS por `dangerouslySetInnerHTML`). El formato del informe se resolvió sin HTML en el ADR 0014.
 
 ## Alternativas descartadas
 - PDF en servidor con Puppeteer (prototipo v2): requiere backend.

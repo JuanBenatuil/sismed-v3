@@ -2,7 +2,7 @@ import { PDFDocument } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
 import { EMPTY_LETTERHEAD } from '../domain/letterhead'
 import { cleanDesign } from '../domain/pdfDesign'
-import { buildReportPdf, parseReport, wrapText, type ReportPdfInput } from './reportPdf'
+import { buildReportPdf, layoutRuns, type ReportPdfInput } from './reportPdf'
 
 // PNG de 1×1 px generado a mano (no es una foto real).
 const PIXEL = Uint8Array.from(
@@ -21,37 +21,31 @@ async function pages(bytes: Uint8Array) {
   return (await PDFDocument.load(bytes)).getPageCount()
 }
 
-describe('wrapText', () => {
-  const measure = (s: string) => s.length
-  it('corta por palabras y respeta saltos de línea', () => {
-    expect(wrapText('uno dos tres\ncuatro', 7, measure)).toEqual(['uno dos', 'tres', 'cuatro'])
+describe('layoutRuns', () => {
+  // Cada carácter mide 1; en negrita, 2.
+  const measure = (s: string, r: { b?: true }) => s.length * (r.b ? 2 : 1)
+  const texts = (lines: { text: string }[][]) => lines.map((l) => l.map((s) => s.text).join('|'))
+  it('corta por palabras y mantiene el formato de cada trozo', () => {
+    const lines = layoutRuns([{ text: 'Nariz:', b: true }, { text: ' uno dos tres' }], 16, measure)
+    expect(texts(lines)).toEqual(['Nariz:| uno', 'dos tres'])
+    expect(lines[0][1]).toMatchObject({ x: 12, w: 4 })
+  })
+  it('una palabra con dos formatos no se separa', () => {
+    expect(texts(layoutRuns([{ text: 'aa ' }, { text: 'bb', b: true }, { text: 'cc' }], 6, measure))).toEqual(
+      ['aa', 'bb|cc'],
+    )
   })
   it('corta una palabra más larga que la línea', () => {
-    expect(wrapText('abcdefghij', 4, measure)).toEqual(['abcd', 'efgh', 'ij'])
-  })
-})
-
-describe('parseReport', () => {
-  it('reconoce secciones, rótulos y listas del texto plano', () => {
-    const blocks = parseReport(
-      'Nariz: permeable.\nSubglotis sin lesiones.\n\nCONCLUSIÓN : estudio normal\nSUGERENCIAS:\n1. Control.\n2) Fonoterapia.',
-    )
-    expect(blocks).toEqual([
-      { type: 'labeled', label: 'Nariz', text: 'permeable.' },
-      { type: 'text', text: 'Subglotis sin lesiones.' },
-      { type: 'blank' },
-      { type: 'heading', text: 'CONCLUSIÓN', rest: 'estudio normal' },
-      { type: 'heading', text: 'SUGERENCIAS', rest: '' },
-      { type: 'item', marker: '1.', text: 'Control.' },
-      { type: 'item', marker: '2)', text: 'Fonoterapia.' },
-    ])
-  })
-  it('no confunde una frase con dos puntos con un rótulo', () => {
-    expect(parseReport('Se indica lo siguiente al paciente hoy: reposo')[0].type).toBe('text')
+    expect(texts(layoutRuns([{ text: 'abcdefghij' }], 4, measure))).toEqual(['abcd', 'efgh', 'ij'])
   })
 })
 
 describe('buildReportPdf', () => {
+  it('dibuja el informe con formato sin mostrar las marcas (#68)', async () => {
+    const report = '## Hallazgos\n**Nariz:** *leve* ++desviación++.\n\t\tSangría.\n1. Uno\n\t- Uno a\n2. Dos'
+    const bytes = await buildReportPdf({ ...base, consultation: { ...base.consultation, report } })
+    expect(await pages(bytes)).toBe(1)
+  })
   it('genera un PDF de una página', async () => {
     const bytes = await buildReportPdf(base)
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')

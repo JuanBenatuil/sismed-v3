@@ -13,6 +13,12 @@ import { fakeAuth } from '../../test/fakeAuth'
 import { App } from '../App'
 import { BackupController } from '../backup'
 
+/** Selecciona todo el texto del editor y lo borra. */
+async function borrarTodo(user: ReturnType<typeof userEvent.setup>, el: HTMLElement) {
+  await user.click(el)
+  await user.keyboard('{Control>}a{/Control}{Backspace}')
+}
+
 const img = (name: string) => new File([name], `${name}.jpg`, { type: 'image/jpeg' })
 
 async function abrirConsulta(store: MemoryStorage) {
@@ -65,12 +71,19 @@ describe('Consulta', () => {
     await screen.findByText('2 de 2 para el informe')
     await user.click(screen.getByRole('button', { name: 'Continuar al informe' }))
 
-    const texto = screen.getByLabelText('Texto del informe')
-    expect((texto as HTMLTextAreaElement).value).toContain('Hallazgos:')
-    await user.clear(texto)
+    const texto = screen.getByRole('textbox', { name: 'Texto del informe' })
+    expect(texto).toHaveTextContent('Fosas nasales:')
+    expect(within(texto).getByRole('heading', { name: 'Hallazgos' })).toBeInTheDocument()
+    await borrarTodo(user, texto)
     await user.type(texto, 'Mucosa normal.')
     const [c] = await store.listConsultations(p.id)
     await waitFor(async () => expect((await store.getConsultation(c.id))?.report).toBe('Mucosa normal.'))
+    // Negrita desde la barra: se guarda con su marca, sin HTML.
+    await user.click(screen.getByRole('button', { name: 'Negrita' }))
+    await user.keyboard(' Sin lesiones.')
+    await waitFor(async () =>
+      expect((await store.getConsultation(c.id))?.report).toBe('Mucosa normal.** Sin lesiones.**'),
+    )
     expect(await screen.findByText('Guardado en este equipo')).toBeInTheDocument()
 
     const [a, b] = reportPhotos(await store.listPhotos(c.id))
@@ -187,7 +200,7 @@ describe('Plantillas', () => {
     const name = screen.getByLabelText('Nombre del examen')
     await user.clear(name)
     await user.type(name, 'Laringoscopía')
-    await user.type(screen.getByLabelText('Texto de la plantilla'), 'Cuerdas vocales:')
+    await user.type(screen.getByRole('textbox', { name: 'Texto de la plantilla' }), 'Cuerdas vocales:')
     await user.click(screen.getByRole('button', { name: 'Guardar plantillas' }))
     expect(await screen.findByText('Guardado')).toBeInTheDocument()
 
@@ -198,22 +211,24 @@ describe('Plantillas', () => {
     await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
     await user.click(await screen.findByRole('button', { name: 'Continuar al informe' }))
     const examen = screen.getByLabelText('Examen')
-    const texto = screen.getByLabelText('Texto del informe') as HTMLTextAreaElement
-    expect(texto.value).toContain('Hallazgos:')
+    const texto = () => screen.getByRole('textbox', { name: 'Texto del informe' })
+    expect(texto()).toHaveTextContent('Hallazgos')
 
     // Texto sin tocar: se cambia por el de la plantilla.
     await user.selectOptions(examen, 'Laringoscopía')
-    await waitFor(() => expect(texto.value).toBe('Cuerdas vocales:'))
+    await waitFor(() => expect(texto()).toHaveTextContent(/^Cuerdas vocales:$/))
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Laringoscopía')
 
     // Texto ya escrito: se mantiene y se ofrece reemplazarlo.
-    await user.type(texto, ' normales.')
+    await user.type(texto(), ' normales.')
     await user.selectOptions(examen, 'Nasofibroscopía')
     expect(await screen.findByText(/Se mantuvo el texto ya escrito/)).toBeInTheDocument()
-    expect(texto.value).toBe('Cuerdas vocales: normales.')
+    // (jsdom deja el cursor al inicio: el orden de las palabras no importa aquí)
+    expect(texto()).toHaveTextContent(/normales\./)
+    expect(texto()).toHaveTextContent(/Cuerdas vocales:/)
     const [c] = await store.listConsultations(p.id)
     await waitFor(async () => expect((await store.getConsultation(c.id))?.kind).toBe('Nasofibroscopía'))
     await user.click(screen.getByRole('button', { name: 'Usar el texto de la plantilla' }))
-    expect(texto.value).toContain('Hallazgos:')
+    await waitFor(() => expect(texto()).toHaveTextContent('Fosas nasales:'))
   })
 })
