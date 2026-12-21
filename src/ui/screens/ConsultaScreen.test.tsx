@@ -209,7 +209,9 @@ describe('Consulta', () => {
     await user.click(screen.getByRole('button', { name: 'Siguiente: Envío ›' }))
     // (las imágenes de prueba no son fotos reales: aquí no importa el PDF)
     await user.click(await screen.findByRole('button', { name: 'Terminar consulta' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Se borran la foto no elegida')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'El informe todavía no se ha enviado. Se borran la foto no elegida',
+    )
     await user.click(screen.getByRole('button', { name: 'Cancelar' }))
     expect(screen.queryByRole('button', { name: 'Sí, terminar' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Terminar consulta' }))
@@ -329,6 +331,42 @@ describe('Enviar por correo', () => {
     expect(await screen.findByText(/^Enviado a paciente@ejemplo\.cl/)).toBeInTheDocument()
     const [c] = await store.listConsultations(p.id)
     expect(c).toMatchObject({ status: 'enviada', sentTo: 'paciente@ejemplo.cl' })
+  })
+
+  it('sin fotos ni adjuntos avisa antes de enviar por si falta un video', async () => {
+    const sync = new MemorySyncState()
+    const local = new MemoryStorage()
+    const store = new SyncingStorage(local, sync)
+    const auth = fakeAuth()
+    await auth.connect()
+    const sent: OutgoingMail[] = []
+    const backup = new BackupController({
+      store,
+      local,
+      sync,
+      cloud: new MemoryCloud(),
+      mail: { send: async (m) => void sent.push(m) },
+      auth,
+      profiles: { list: () => [], merge: () => {} },
+    })
+    const user = userEvent.setup()
+    await local.savePatient(makePatient({ name: 'Paciente De Prueba', email: 'paciente@ejemplo.cl' }))
+    render(<App store={store} backup={backup} />)
+    await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
+    await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
+    await user.click(await screen.findByText('Paciente De Prueba'))
+    await empezarDesdeFicha(user)
+    await irAlEnvio(user)
+    await screen.findByTitle('Vista previa del PDF')
+
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('¿Necesitas adjuntar un video')
+    expect(sent).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: 'Adjuntar video' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar sin adjuntos' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
   })
 })
 
