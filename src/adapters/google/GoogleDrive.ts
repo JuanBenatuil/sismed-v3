@@ -44,8 +44,9 @@ export class GoogleDrive implements CloudPort {
     return ((await res.json()).files as { id: string }[])[0]?.id
   }
 
-  async ensureFolder(path: string[]) {
+  async ensureFolder(path: string[], fresh = false) {
     const cache: Record<string, string> = JSON.parse(localStorage.getItem(FOLDERS_KEY) ?? '{}')
+    if (fresh) for (let i = 1; i <= path.length; i++) delete cache[path.slice(0, i).join('/')]
     let parent = 'root'
     for (let i = 0; i < path.length; i++) {
       const key = path.slice(0, i + 1).join('/')
@@ -75,14 +76,18 @@ export class GoogleDrive implements CloudPort {
   }
 
   private async upload(meta: object, content: Blob, existingId?: string) {
+    return (await this.uploadInfo(meta, content, existingId)).id
+  }
+
+  private async uploadInfo(meta: object, content: Blob, existingId?: string) {
     const body = new FormData()
     body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }))
     body.append('file', content)
     const url = existingId
-      ? `${UPLOAD}/files/${existingId}?uploadType=multipart&fields=id`
-      : `${UPLOAD}/files?uploadType=multipart&fields=id`
+      ? `${UPLOAD}/files/${existingId}?uploadType=multipart&fields=id,modifiedTime`
+      : `${UPLOAD}/files?uploadType=multipart&fields=id,modifiedTime`
     const res = await this.call(url, { method: existingId ? 'PATCH' : 'POST', body })
-    return (await res.json()).id as string
+    return (await res.json()) as { id: string; modifiedTime: string }
   }
 
   async putFile(folderId: string, name: string, content: Blob, existingId?: string) {
@@ -92,7 +97,7 @@ export class GoogleDrive implements CloudPort {
         return await this.upload(meta, content, existingId)
       } catch (e) {
         // Si alguien borró el archivo en Drive, se vuelve a crear.
-        if (!(e instanceof Error && e.message.endsWith('404'))) throw e
+        if (!isGone(e)) throw e
       }
     }
     return this.upload({ ...meta, parents: [folderId] }, content)
@@ -111,10 +116,43 @@ export class GoogleDrive implements CloudPort {
     await this.upload(id ? meta : { ...meta, parents: ['appDataFolder'] }, blob, id)
   }
 
+  async putAppFile(name: string, content: Blob, existingId?: string) {
+    const meta = { name, mimeType: content.type || 'application/octet-stream' }
+    if (existingId) {
+      try {
+        return await this.uploadInfo(meta, content, existingId)
+      } catch (e) {
+        if (!isGone(e)) throw e
+      }
+    }
+    const id = await this.find(`name = '${escapeQ(name)}'`, 'appDataFolder')
+    return this.uploadInfo(id ? meta : { ...meta, parents: ['appDataFolder'] }, content, id)
+  }
+
+  async deleteAppFile(id: string) {
+    try {
+      await this.call(`${API}/files/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    } catch (e) {
+      if (!isGone(e)) throw e
+    }
+  }
+
+  async fileInfo(id: string) {
+    try {
+      const res = await this.call(`${API}/files/${encodeURIComponent(id)}?fields=modifiedTime,trashed`)
+      const f = (await res.json()) as { modifiedTime: string; trashed?: boolean }
+      return f.trashed ? undefined : { modifiedTime: f.modifiedTime }
+    } catch (e) {
+      if (!isGone(e)) throw e
+      return undefined
+    }
+  }
+
   async listFiles(q: FileQuery): Promise<RemoteFile[]> {
     const parts = ['trashed = false']
     if (q.name) parts.push(`name = '${escapeQ(q.name)}'`)
     if (q.namePrefix) parts.push(`name contains '${escapeQ(q.namePrefix)}'`)
+    for (const p of q.notNamePrefixes ?? []) parts.push(`not name contains '${escapeQ(p)}'`)
     if (q.parentId) parts.push(`'${escapeQ(q.parentId)}' in parents`)
     if (q.since) parts.push(`modifiedTime > '${q.since}'`)
     const out: RemoteFile[] = []
@@ -136,6 +174,7 @@ export class GoogleDrive implements CloudPort {
       }[]) {
         // "contains" de Drive busca palabras: se confirma que de verdad empiece así.
         if (q.namePrefix && !f.name.startsWith(q.namePrefix)) continue
+        if (q.notNamePrefixes?.some((p) => f.name.startsWith(p))) continue
         out.push({ id: f.id, name: f.name, parentId: f.parents?.[0], modifiedTime: f.modifiedTime })
       }
       pageToken = data.nextPageToken ?? ''
@@ -156,7 +195,7 @@ export class GoogleDrive implements CloudPort {
       })
     } catch (e) {
       // Ya la borraron a mano en Drive: no hay nada que hacer.
-      if (!(e instanceof Error && e.message.endsWith('404'))) throw e
+      if (!isGone(e)) throw e
     }
   }
 
@@ -196,6 +235,8 @@ export class GoogleDrive implements CloudPort {
     return (await res.json()).user.emailAddress
   }
 }
+
+const isGone = (e: unknown) => e instanceof Error && e.message.endsWith('404')
 
 export function escapeQ(s: string) {
   return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")

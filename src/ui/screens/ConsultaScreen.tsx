@@ -56,7 +56,8 @@ export function ConsultaScreen({
   onDiscarded?: () => void
 }) {
   const consultation = useLoad(
-    (s) => (consultationId ? s.getConsultation(consultationId) : Promise.resolve(undefined)),
+    (s) =>
+      consultationId ? s.getConsultation(consultationId).then((c) => c ?? null) : Promise.resolve(null),
     consultationId ?? '',
   )
   const hasPhotos = useLoad(
@@ -78,6 +79,21 @@ export function ConsultaScreen({
       </>
     )
   }
+  // Se descartó en otro PC mientras estaba abierta aquí (#95).
+  if (consultation === null)
+    return (
+      <>
+        <ScreenHeader title="Consulta" onBack={onBack} />
+        <div className="content">
+          <section className="card empty">
+            <h2 className="card__title">Esta consulta ya no existe</h2>
+            <p className="muted" style={{ margin: 0 }}>
+              Se descartó en otro computador. Los datos del paciente siguen en su ficha.
+            </p>
+          </section>
+        </div>
+      </>
+    )
   if (!consultation || hasPhotos === undefined) return <ScreenHeader title="" onBack={onBack} />
   if (consultation.imported) return <ImportedReport consultation={consultation} onBack={onBack} />
   return (

@@ -1,6 +1,6 @@
 # 0004. Offline sin bloqueo y cola de sincronización
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada. Cómo se trae y qué archivos se usan: reemplazado por [0016](0016-sincronizar-comparando-la-lista.md)
 - **Fecha:** 2026-12-16
 - **Decide:** JuanDi
 

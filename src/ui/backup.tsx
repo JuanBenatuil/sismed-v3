@@ -1,5 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import { folderFor, queueReportMail, queueReportPdf, runBackup, syncProfiles } from '../application/backup'
+import { doneFile } from '../application/cloudRecords'
 import { addAttachment, removeAttachment } from '../application/consultations'
 import { runPull } from '../application/pull'
 import { notifyDataChanged } from './storage'
@@ -39,6 +40,8 @@ const RENEW_EVERY_MS = 10 * 60 * 1000
 export const PULL_VISIBLE_MS = 10_000
 /** Con la app oculta o minimizada. */
 export const PULL_HIDDEN_MS = 60_000
+/** Cada cuánto se revisa todo (terminadas, pacientes y archivos antiguos), no solo las abiertas. */
+const FULL_EVERY_MS = 5 * 60_000
 
 /**
  * Coordina el respaldo: sube la bandeja de salida cuando hay red y acceso, y renueva el acceso
@@ -55,6 +58,7 @@ export class BackupController {
   private running = false
   private again = false
   private lastRenew = 0
+  private lastFull = -Infinity
 
   constructor(deps: Deps) {
     this.deps = deps
@@ -147,7 +151,10 @@ export class BackupController {
       if (!auth.hasToken()) return this.set({ phase: pending ? 'needsClick' : 'idle' })
       this.set({ phase: 'uploading', error: undefined })
       this.deps.profiles.merge(await syncProfiles(this.deps.cloud, this.deps.profiles.list()))
-      const pulled = await runPull(this.deps)
+      const full = performance.now() - this.lastFull > FULL_EVERY_MS
+      const pulled = await runPull({ ...this.deps, full })
+      // Si faltó algo, la próxima revisión completa es en un minuto, no en cada pasada.
+      if (full) this.lastFull = performance.now() - (pulled.incomplete ? FULL_EVERY_MS - 60_000 : 0)
       if (pulled.patients || pulled.consultations) notifyDataChanged()
       const notices = [
         ...(pulled.conflicts
@@ -155,7 +162,7 @@ export class BackupController {
               'Una consulta cambió en dos equipos: quedó la versión más nueva y la otra se guardó como copia en Drive.',
             ]
           : []),
-        ...pulled.warnings,
+        ...new Set(pulled.warnings),
       ]
       if (notices.length) this.set({ notice: notices.join(' ') })
       const r = await runBackup({ ...this.deps, profileName: this.profileName })
@@ -165,6 +172,7 @@ export class BackupController {
         phase: r.needsReconnect ? 'needsClick' : r.failed ? 'error' : 'idle',
         error: left.find((i) => i.error)?.error,
       })
+      if (r.retry) this.schedule()
     } catch (e) {
       if (e instanceof NeedsReconnect) return this.set({ phase: 'needsClick' })
       this.set({ phase: 'error', error: e instanceof Error ? e.message : String(e) })
@@ -195,6 +203,18 @@ export class BackupController {
   async queuePdf(consultationId: string, pdf: Blob) {
     await queueReportPdf(this.deps.sync, consultationId, pdf)
     this.schedule()
+  }
+
+  /**
+   * Consulta terminada sin PDF en la nube (se terminó antes de que alcanzara a generarse, o alguien
+   * lo borró en Drive): se sube el que se está mostrando. Las de versiones anteriores no se tocan.
+   */
+  async queueMissingPdf(consultationId: string, pdf: Blob) {
+    const { sync } = this.deps
+    const queued = new Set((await sync.list()).map((i) => i.key))
+    if (queued.has(`pdf:${consultationId}`) || (await sync.getRemoteId(`file:pdf:${consultationId}`))) return
+    const known = await sync.getRemoteId(`rec:${doneFile(consultationId)}`)
+    if (known || queued.has(`consultation:${consultationId}`)) await this.queuePdf(consultationId, pdf)
   }
 
   /** Deja el correo en la bandeja de salida y, si se puede, lo envía ya. Llamar dentro de un clic. */

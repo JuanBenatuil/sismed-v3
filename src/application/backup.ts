@@ -6,6 +6,26 @@ import { NeedsReconnect, type CloudPort } from '../ports/CloudPort'
 import type { MailPort } from '../ports/MailPort'
 import type { StoragePort } from '../ports/StoragePort'
 import type { OutboxItem, SyncStatePort } from '../ports/SyncStatePort'
+import {
+  discardFile,
+  DONE,
+  doneFile,
+  hiddenPhotoFile,
+  idIn,
+  isSettled,
+  OPEN,
+  openFile,
+  PATIENT,
+  PHOTO,
+  photoIdsIn,
+  readBase,
+  remember,
+  visiblePhotoFile,
+  writeBase,
+  type ConsultationRecord,
+  type VisibleFiles,
+} from './cloudRecords'
+import { inOrder, stampAfter } from './consultations'
 
 /**
  * Envuelve el almacenamiento local: guarda primero en el equipo y deja cada cambio en la
@@ -70,7 +90,7 @@ export class SyncingStorage implements StoragePort {
   }
   async updatePhoto(photo: Photo) {
     await this.local.updatePhoto(photo)
-    // La selección, el orden y el rótulo van en consulta.json.
+    // La selección, el orden y el rótulo van en la ficha de la consulta.
     await this.mark('consultation', photo.consultationId)
   }
   listPhotos(consultationId: string) {
@@ -81,19 +101,30 @@ export class SyncingStorage implements StoragePort {
   }
   async deletePhoto(photoId: string) {
     await this.local.deletePhoto(photoId)
-    // Si la foto ya subió, su archivo va a la papelera de Drive. Si no alcanzó a subir, no sube.
-    await this.mark('trash', photoId)
+    await this.markTrash(photoId)
+  }
+  /**
+   * Solo para fotos en la carpeta visible (de antes de ADR 0016): van a la papelera de Drive.
+   * Se anota el archivo de ahora: si después llega de otro PC una terminada que sí eligió esa foto,
+   * la suya no se toca. Las ocultas se borran al confirmar la terminada o la marca de descarte.
+   */
+  private async markTrash(photoId: string) {
+    const fileId = await this.sync.getRemoteId(`file:photo:${photoId}`)
+    if (!fileId) return
+    const at = new Date().toISOString()
+    await this.sync.enqueue({ key: `trash:${photoId}`, kind: 'trash', id: photoId, at, fileId })
+    this.onChange()
   }
   /**
    * Descarta una consulta (#85): se borra en el equipo, lo que faltaba subir de ella ya no sube,
-   * y en la nube sus archivos van a la papelera y queda un aviso para que los otros PCs la saquen.
+   * y en la nube queda una marca permanente para que ningún PC la conserve ni la reviva.
    */
   async deleteConsultation(id: string) {
     const photos = await this.local.listPhotos(id)
     await this.local.deleteConsultation(id)
     await dropPending(this.sync, id)
     // Cada foto que ya subió va a la papelera, igual que al borrar una foto (#82).
-    for (const p of photos) await this.mark('trash', p.id)
+    for (const p of photos) await this.markTrash(p.id)
     await this.mark('discard', id)
   }
   async saveReportFile(consultationId: string, pdf: Blob) {
@@ -115,9 +146,6 @@ export async function dropPending(sync: SyncStatePort, consultationId: string) {
     if (mine) await sync.done(i.key, i.at)
   }
 }
-
-/** Aviso en la carpeta oculta de la app: esta consulta se descartó (#85). */
-export const discardFile = (consultationId: string) => `descartada-${consultationId}.json`
 
 /** Deja el PDF del informe en la bandeja de salida (reemplaza al anterior de la misma consulta). */
 export async function queueReportPdf(sync: SyncStatePort, consultationId: string, pdf: Blob) {
@@ -178,17 +206,17 @@ export function reportFileName(c: Consultation) {
   return `${name}.pdf`
 }
 
-function photoFileName(photo: Photo, type: string) {
-  const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'
-  return `foto ${photo.takenAt.slice(0, 19).replace(/[T:]/g, '-')} ${photo.id.slice(0, 6)}.${ext}`
-}
-
 export type BackupResult = {
   uploaded: number
   failed: number
   /** El token venció: la subida espera un clic del médico. */
   needsReconnect: boolean
+  /** Algo quedó esperando otra pasada (otro PC cambió lo mismo recién, o falta subir el PDF antes). */
+  retry: boolean
 }
+
+/** No es una falla: el elemento queda en la bandeja y se intenta en la próxima pasada. */
+class TryAgain extends Error {}
 
 type Ctx = {
   store: StoragePort
@@ -207,17 +235,21 @@ export async function folderFor(ctx: Ctx, consultationId: string) {
   if (!patient) throw new Error('El paciente no existe en este equipo')
   const path = consultationPath(ctx.profileName(c.profileId), patient, c)
   // Se recuerda la carpeta de cada consulta: si después cambia el nombre, no se duplica.
+  // Pero si está en la papelera, lo que se suba ahí no lo ve nadie: se crea otra (#95).
   const known = await ctx.sync.getRemoteId(`folder:${c.id}`)
-  if (known) return { c, patient, folderId: known }
-  const folderId = await ctx.cloud.ensureFolder(path)
+  if (known && (await ctx.cloud.fileInfo(known))) return { c, patient, folderId: known }
+  let folderId = await ctx.cloud.ensureFolder(path)
+  if (!(await ctx.cloud.fileInfo(folderId))) folderId = await ctx.cloud.ensureFolder(path, true)
   await ctx.sync.setRemoteId(`folder:${c.id}`, folderId)
   return { c, patient, folderId }
 }
 
+/** Sube un archivo a la carpeta visible; si el anterior está en la papelera, crea otro. */
 async function put(ctx: Ctx, folderId: string, name: string, content: Blob, remoteKey: string) {
-  const existing = await ctx.sync.getRemoteId(remoteKey)
+  const known = await ctx.sync.getRemoteId(remoteKey)
+  const existing = known && (await ctx.cloud.fileInfo(known)) ? known : undefined
   const id = await ctx.cloud.putFile(folderId, name, content, existing)
-  if (id !== existing) await ctx.sync.setRemoteId(remoteKey, id)
+  if (id !== known) await ctx.sync.setRemoteId(remoteKey, id)
 }
 
 /** Huella corta de un texto (FNV-1a), para saber si algo cambió sin guardar la copia. */
@@ -227,13 +259,100 @@ export function fingerprint(text: string) {
   return (h >>> 0).toString(16)
 }
 
-/** Lo que define una consulta para comparar versiones entre PCs (sin la copia del paciente). */
-export function consultationFingerprint(c: Consultation, photos: Photo[]) {
-  const sorted = [...photos].sort((a, b) => a.id.localeCompare(b.id))
-  return fingerprint(JSON.stringify({ c, sorted }))
+const json = (data: unknown) => new Blob([JSON.stringify(data)], { type: 'application/json' })
+
+/**
+ * Guarda la ficha oculta de una consulta. Si otro PC la cambió después de la última vez que este la
+ * leyó, no la pisa: primero se trae y se une en la próxima pasada.
+ */
+async function putRecord(ctx: Ctx, name: string, record: ConsultationRecord, complete = true) {
+  const key = `rec:${name}`
+  const known = await ctx.sync.getRemoteId(key)
+  const now = known ? await ctx.cloud.fileInfo(known) : undefined
+  if (known && now && now.modifiedTime !== (await ctx.sync.getRemoteId(`ver:${known}`))) throw new TryAgain()
+  const saved = await ctx.cloud.putAppFile(name, json(record), now ? known : undefined)
+  await ctx.sync.setRemoteId(key, saved.id)
+  await remember(ctx.sync, saved.id, saved.modifiedTime, complete)
+  await writeBase(ctx.sync, record.consultation.id, record)
 }
 
-const json = (data: unknown) => new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+/** Fotos que la nube ya lista y que todavía no bajan a este PC: no se pueden perder al subir. */
+async function photosOnTheWay(ctx: Ctx, consultationId: string, here: Photo[]) {
+  const mine = new Set(here.map((p) => p.id))
+  const base = await readBase(ctx.sync, consultationId)
+  return { base, photos: (base?.photos ?? []).filter((p) => !mine.has(p.id)) }
+}
+
+/**
+ * Consulta terminada (o importada): lo definitivo va a la carpeta visible y su ficha liviana a la
+ * oculta. Lo temporal se borra solo después de confirmar en la nube que lo definitivo está (#95).
+ */
+async function uploadSettled(ctx: Ctx, id: string) {
+  // Primero el PDF, que va por su cuenta en la bandeja.
+  if ((await ctx.sync.list()).some((i) => i.key === `pdf:${id}`)) throw new TryAgain()
+  const { c, patient, folderId } = await folderFor(ctx, id)
+  const here = await ctx.store.listPhotos(id)
+  const coming = await photosOnTheWay(ctx, id, here)
+  const photos = [
+    ...here.filter((p) => p.selected),
+    ...(c.finishedAt && coming.base?.consultation.finishedAt === c.finishedAt ? coming.photos : []),
+  ]
+  const visible: VisibleFiles = { folderId, photoIds: {} }
+  for (const p of photos) {
+    const key = `file:photo:${p.id}`
+    const known = await ctx.sync.getRemoteId(key)
+    if (!known || !(await ctx.cloud.fileInfo(known))) {
+      const image = await ctx.store.getPhotoImage(p.id)
+      // Sin su imagen aquí ni en la carpeta visible: la agrega el PC que la tiene, y mientras tanto
+      // no se borra nada temporal.
+      if (!image) continue
+      await put(ctx, folderId, visiblePhotoFile(p, image.type), image, key)
+    }
+    visible.photoIds[p.id] = (await ctx.sync.getRemoteId(key))!
+  }
+  const pdfId = await ctx.sync.getRemoteId(`file:pdf:${id}`)
+  if (pdfId && (await ctx.cloud.fileInfo(pdfId))) visible.pdfId = pdfId
+  else if (pdfId) await ctx.sync.setRemoteId(`file:pdf:${id}`, '') // se borró a mano en Drive
+  const record: ConsultationRecord = { version: 2, consultation: c, patient, photos, visible }
+  await putRecord(ctx, doneFile(id), record)
+  await cleanTemporary(ctx.cloud, record)
+  // La ficha antigua (visible) ya no hace falta.
+  const legacy = await ctx.sync.getRemoteId(`file:consulta:${id}`)
+  if (legacy) await ctx.cloud.trashFile(legacy)
+}
+
+/** Todos los archivos ocultos menos los que crecen sin fin y aquí no sirven. */
+export const listTemporary = (cloud: CloudPort) =>
+  cloud.listFiles({ appData: true, notNamePrefixes: [DONE, PATIENT] })
+
+/**
+ * Borra lo temporal de una consulta terminada, solo si en la nube están su ficha, el PDF y todas
+ * las fotos elegidas. Una foto que nadie eligió ni descartó (tomada en otro PC) no se toca.
+ */
+export async function cleanTemporary(cloud: CloudPort, record: ConsultationRecord) {
+  const { consultation: c, visible } = record
+  if (!isSettled(c) || !visible?.pdfId) return false
+  const files = [visible.pdfId, ...record.photos.map((p) => visible.photoIds[p.id])]
+  for (const f of files) if (!f || !(await cloud.fileInfo(f))) return false
+  if (!(await cloud.listFiles({ appData: true, name: doneFile(c.id) })).length) return false
+  const done = new Set([...record.photos.map((p) => p.id), ...(c.droppedPhotoIds ?? [])])
+  for (const f of await listTemporary(cloud)) {
+    const mine = f.name.startsWith(PHOTO) && photoIdsIn(f.name).consultationId === c.id
+    if ((mine && done.has(photoIdsIn(f.name).photoId)) || f.name === openFile(c.id))
+      await cloud.deleteAppFile(f.id)
+  }
+  return true
+}
+
+/** Borra lo oculto de una consulta descartada. Llamar solo con su marca ya guardada en la nube. */
+export async function cleanDiscarded(cloud: CloudPort, consultationId: string) {
+  for (const f of await listTemporary(cloud)) {
+    const mine =
+      (f.name.startsWith(OPEN) && idIn(f.name, OPEN) === consultationId) ||
+      (f.name.startsWith(PHOTO) && photoIdsIn(f.name).consultationId === consultationId)
+    if (mine) await cloud.deleteAppFile(f.id)
+  }
+}
 
 async function upload(ctx: Ctx, item: OutboxItem) {
   switch (item.kind) {
@@ -241,25 +360,30 @@ async function upload(ctx: Ctx, item: OutboxItem) {
       const p = await ctx.store.getPatient(item.id)
       if (!p) return
       const text = JSON.stringify(p)
-      await ctx.cloud.writeAppFile(`paciente-${p.id}.json`, text)
+      await ctx.cloud.writeAppFile(`${PATIENT}${p.id}.json`, text)
       await ctx.sync.setRemoteId(`synced:patient:${p.id}`, fingerprint(text))
       return
     }
     case 'consultation': {
-      const { c, patient, folderId } = await folderFor(ctx, item.id)
-      const photos = await ctx.store.listPhotos(c.id)
-      const data = { version: 1, consultation: c, patient, photos }
-      await put(ctx, folderId, 'consulta.json', json(data), `file:consulta:${c.id}`)
-      await ctx.sync.setRemoteId(`synced:consultation:${c.id}`, consultationFingerprint(c, photos))
+      const c = await ctx.store.getConsultation(item.id)
+      if (!c) return
+      if (isSettled(c)) return uploadSettled(ctx, c.id)
+      const patient = await ctx.store.getPatient(c.patientId)
+      if (!patient) throw new Error('El paciente no existe en este equipo')
+      const here = await ctx.store.listPhotos(c.id)
+      const coming = (await photosOnTheWay(ctx, c.id, here)).photos
+      const record = { version: 2 as const, consultation: c, patient, photos: [...here, ...coming] }
+      await putRecord(ctx, openFile(c.id), record, !coming.length)
       return
     }
     case 'photo': {
+      const c = item.consultationId ? await ctx.store.getConsultation(item.consultationId) : undefined
+      // Terminada: las fotos elegidas suben a la carpeta visible junto con su ficha.
+      if (!c || isSettled(c)) return
       const image = await ctx.store.getPhotoImage(item.id)
-      const photos = item.consultationId ? await ctx.store.listPhotos(item.consultationId) : []
-      const photo = photos.find((p) => p.id === item.id)
+      const photo = (await ctx.store.listPhotos(c.id)).find((p) => p.id === item.id)
       if (!image || !photo) return
-      const { folderId } = await folderFor(ctx, photo.consultationId)
-      await put(ctx, folderId, photoFileName(photo, image.type), image, `file:photo:${photo.id}`)
+      await ctx.cloud.putAppFile(hiddenPhotoFile(photo, image.type), image)
       return
     }
     case 'mail': {
@@ -279,23 +403,28 @@ async function upload(ctx: Ctx, item: OutboxItem) {
         await ctx.sync.enqueue(again)
         throw e
       }
-      const c = await ctx.store.getConsultation(item.id)
-      if (c) {
+      await inOrder(item.id, async () => {
+        const c = await ctx.store.getConsultation(item.id)
+        if (!c) return
         const now = new Date().toISOString()
-        await ctx.store.saveConsultation({ ...c, status: 'enviada', sentTo: to, sentAt: now, updatedAt: now })
-      }
+        const updatedAt = stampAfter(c)
+        await ctx.store.saveConsultation({ ...c, status: 'enviada', sentTo: to, sentAt: now, updatedAt })
+      })
       return
     }
     case 'trash': {
-      const fileId = await ctx.sync.getRemoteId(`file:photo:${item.id}`)
+      const fileId = item.fileId ?? (await ctx.sync.getRemoteId(`file:photo:${item.id}`))
       if (fileId) await ctx.cloud.trashFile(fileId)
       return
     }
     case 'discard': {
-      // Primero el aviso para los otros PCs; después sus archivos a la papelera (30 días en Drive).
-      // Las fotos ya se fueron con sus propios elementos `trash`. La carpeta se va solo si quedó
-      // vacía: otra consulta del mismo día y examen usa la misma carpeta.
+      // Se terminó en otro PC antes de que este descarte llegara: vale la terminada.
+      if ((await ctx.cloud.listFiles({ appData: true, name: doneFile(item.id) })).length) return
+      // Primero la marca permanente; solo con ella guardada se borra lo demás.
       await ctx.cloud.writeAppFile(discardFile(item.id), JSON.stringify({ id: item.id, at: item.at }))
+      await cleanDiscarded(ctx.cloud, item.id)
+      // Lo que haya en la carpeta visible va a la papelera (30 días en Drive). La carpeta se va solo
+      // si quedó vacía: otra consulta del mismo día y examen usa la misma.
       for (const key of [`file:consulta:${item.id}`, `file:pdf:${item.id}`]) {
         const fileId = await ctx.sync.getRemoteId(key)
         if (fileId) await ctx.cloud.trashFile(fileId)
@@ -306,9 +435,17 @@ async function upload(ctx: Ctx, item: OutboxItem) {
       return
     }
     case 'pdf': {
-      if (!item.blob) return
+      if (!item.blob || !(await ctx.store.getConsultation(item.id))) return
       const { c, folderId } = await folderFor(ctx, item.id)
       await put(ctx, folderId, reportFileName(c), item.blob, `file:pdf:${item.id}`)
+      // El PDF llegó después que la ficha: se vuelve a subir para anotarlo y limpiar lo temporal.
+      if (isSettled(c) && !(await ctx.sync.list()).some((i) => i.key === `consultation:${c.id}`))
+        await ctx.sync.enqueue({
+          key: `consultation:${c.id}`,
+          kind: 'consultation',
+          id: c.id,
+          at: new Date().toISOString(),
+        })
       return
     }
   }
@@ -318,24 +455,30 @@ async function upload(ctx: Ctx, item: OutboxItem) {
 const PHOTOS_AT_ONCE = 4
 
 /**
- * Sube la bandeja de salida. Primero los datos (pacientes, consultas), para que el otro PC sepa
- * enseguida qué fotos vienen; después las fotos, varias a la vez, y al final PDFs y correos.
+ * Sube la bandeja de salida. Primero los datos (pacientes, consultas abiertas), para que el otro PC
+ * sepa enseguida qué fotos vienen; después las fotos, varias a la vez, luego PDFs y correos, y al
+ * final las consultas terminadas (necesitan su PDF arriba) y los descartes.
  * Un error en un elemento no frena a los demás; si el token venció, se detiene y espera un clic.
- * Nunca borra nada local (la única baja es la papelera de fotos no elegidas al terminar, #82).
  */
 export async function runBackup(ctx: Ctx): Promise<BackupResult> {
-  const result: BackupResult = { uploaded: 0, failed: 0, needsReconnect: false }
+  const result: BackupResult = { uploaded: 0, failed: 0, needsReconnect: false, retry: false }
   const items = await ctx.sync.list()
-  const rank = (i: OutboxItem) =>
-    i.kind === 'patient'
-      ? 0
-      : i.kind === 'consultation'
-        ? 1
-        : i.kind === 'photo'
-          ? 2
-          : i.kind === 'discard'
-            ? 4
-            : 3
+  const settled = new Set<string>()
+  for (const i of items) {
+    if (i.kind !== 'consultation') continue
+    const c = await ctx.store.getConsultation(i.id)
+    if (c && isSettled(c)) settled.add(i.id)
+  }
+  const order: Record<OutboxItem['kind'], number> = {
+    patient: 0,
+    consultation: 1,
+    photo: 2,
+    pdf: 3,
+    mail: 3,
+    trash: 3,
+    discard: 5,
+  }
+  const rank = (i: OutboxItem) => (i.kind === 'consultation' && settled.has(i.id) ? 4 : order[i.kind])
   const ordered = [...items].sort((a, b) => rank(a) - rank(b))
   const one = async (item: OutboxItem) => {
     try {
@@ -345,6 +488,10 @@ export async function runBackup(ctx: Ctx): Promise<BackupResult> {
     } catch (e) {
       if (e instanceof NeedsReconnect) {
         result.needsReconnect = true
+        return
+      }
+      if (e instanceof TryAgain) {
+        result.retry = true
         return
       }
       await ctx.sync.failed(item.key, e instanceof Error ? e.message : String(e))

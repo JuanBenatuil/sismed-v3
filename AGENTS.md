@@ -79,7 +79,7 @@ El template de PR repite esta lista. Si trabajas fuera de un PR (ej. investigaci
 - PWA: Vite + TypeScript + React (ADR 0001).
 - Hexagonal: el dominio no conoce Drive ni IndexedDB. Habla con puertos (`StoragePort`, `MailPort`, …) que tienen adaptadores (`LocalAdapter` IndexedDB/Dexie, `GoogleDriveAdapter`, `OneDriveAdapter`) (ADR 0003).
 - Identidad = cuenta Google o Microsoft conectada; perfiles de médico sin PIN, guardados en la nube (ADR 0002).
-- Offline-first con cola de sincronización (ADR 0004).
+- Offline-first con cola de sincronización (ADR 0004). Entre PCs se compara la lista completa de abiertas, que viven ocultas en Drive; que algo falte en la nube nunca borra nada local (ADR 0016).
 - PDF se genera en el cliente; correo sale por la cuenta del médico (ADR 0005).
 - Diseño visual "Navy" (ADR 0009): **toda UI sigue [`docs/DISENO.md`](docs/DISENO.md)** (tokens, layout, componentes y checklist de limpieza).
 

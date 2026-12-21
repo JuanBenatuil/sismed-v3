@@ -9,7 +9,7 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | [0001](0001-pwa-local-first.md) | PWA local-first con Vite + TypeScript + React | Aceptada |
 | [0002](0002-identidad-y-perfiles.md) | Sin login propio: la cuenta es Google/Microsoft; perfiles sin PIN | Aceptada ("todos ven todo" reemplazado por 0012) |
 | [0003](0003-almacenamiento-enchufable.md) | Almacenamiento enchufable (StoragePort) y arquitectura hexagonal | Aceptada |
-| [0004](0004-offline-y-sincronizacion.md) | Offline sin bloqueo y cola de sincronización | Aceptada |
+| [0004](0004-offline-y-sincronizacion.md) | Offline sin bloqueo y cola de sincronización | Aceptada (cómo se trae de otros PCs: 0016) |
 | [0005](0005-informe-pdf-y-correo.md) | Informe con plantilla, PDF en cliente, envío por correo del médico | Aceptada (detalles en Propuesta) |
 | [0006](0006-video-desde-celular.md) | Video desde el celular vía QR | Aceptada |
 | [0007](0007-flujo-de-trabajo-agentico.md) | Flujo de trabajo: Issues + Milestones, ADRs y specs | Aceptada |
@@ -21,3 +21,4 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | [0013](0013-importar-historial-pdf.md) | Importar historial: leer PDF con pdf.js y agrupar por RUN | Aceptada |
 | [0014](0014-informe-con-formato.md) | Informe con formato: marcas mínimas en texto y editor TipTap, nunca HTML | Aceptada |
 | [0015](0015-comprimir-videos.md) | Comprimir los videos en el dispositivo antes de subirlos (30 fps, 720p) | Aceptada |
+| [0016](0016-sincronizar-comparando-la-lista.md) | Sincronizar comparando la lista completa; lo abierto va oculto | Aceptada |

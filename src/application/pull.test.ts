@@ -99,7 +99,7 @@ describe('traer de otro PC', () => {
     await finishConsultation(a.store, (await a.local.getConsultation(c.id))!)
     await a.push()
     const names = [...cloud.files.values()].map((f) => f.name)
-    expect(names.filter((n) => n.startsWith('foto'))).toHaveLength(1)
+    expect(names.filter((n) => n.startsWith('foto'))).toHaveLength(1) // la elegida, visible
 
     await b.pull()
     expect((await b.local.listPhotos(c.id)).map((x) => x.id)).toEqual([keep.id])
@@ -109,7 +109,7 @@ describe('traer de otro PC', () => {
     expect(await b.sync.list()).toEqual([])
   })
 
-  it('una consulta descartada se va a la papelera y sale de los dos PCs (#85)', async () => {
+  it('una consulta descartada sale de la nube y de los dos PCs (#85)', async () => {
     const { a, b, cloud } = twoPcs()
     const p = makePatient()
     const c = makeConsultation(p.id)
@@ -127,8 +127,11 @@ describe('traer de otro PC', () => {
     await a.store.deleteConsultation(c.id)
     expect(await a.local.getConsultation(c.id)).toBeUndefined()
     await a.push()
-    // Solo queda consulta.json de la otra consulta (comparten carpeta: mismo día y examen).
-    expect([...cloud.files.values()].map((f) => f.name)).toEqual(['consulta.json'])
+    expect([...cloud.appFiles.keys()].sort()).toEqual([
+      `abierta-${otra.id}.json`,
+      `descartada-${c.id}.json`,
+      `paciente-${p.id}.json`,
+    ])
 
     await b.pull()
     expect(await b.local.getConsultation(c.id)).toBeUndefined()
@@ -208,22 +211,24 @@ describe('traer de otro PC', () => {
       await a.store.addPhoto(f, fakeImage(f.id))
     }
     // La red es lenta: en esta pasada solo alcanza a subir una foto.
-    const put = cloud.putFile.bind(cloud)
+    const put = cloud.putAppFile.bind(cloud)
     let fotosSubidas = 0
     const orden: string[] = []
-    cloud.putFile = async (folder, name, content, existing) => {
+    cloud.putAppFile = async (name, content, existing) => {
       orden.push(name)
       if (name.startsWith('foto') && ++fotosSubidas > 1) throw new Error('lento')
-      return put(folder, name, content, existing)
+      return put(name, content, existing)
     }
     await a.push()
-    // consulta.json sube antes que las fotos: el otro PC sabe enseguida qué viene y trae la que hay.
-    expect(orden[0]).toBe('consulta.json')
+    // La ficha sube antes que las fotos: el otro PC sabe enseguida qué viene y trae la que hay.
+    expect(orden.findIndex((n) => n.startsWith('abierta-'))).toBeLessThan(
+      orden.findIndex((n) => n.startsWith('foto-')),
+    )
     const r = await b.pull()
     expect(r.incomplete).toBe(true)
     expect(await b.local.listPhotos(c.id)).toHaveLength(1)
 
-    cloud.putFile = put
+    cloud.putAppFile = put
     await a.push()
     await b.pull()
     expect(await b.local.listPhotos(c.id)).toHaveLength(3)
@@ -243,7 +248,7 @@ describe('traer de otro PC', () => {
       updatedAt: new Date(Date.now() + 1000).toISOString(),
     })
     await b.push()
-    expect(cloud.paths().filter((x) => x.endsWith('consulta.json'))).toHaveLength(1)
+    expect([...cloud.appFiles.keys()].filter((x) => x.startsWith('abierta-'))).toHaveLength(1)
     await a.pull()
     expect((await a.local.getConsultation(c.id))?.report).toBe('Desde B')
   })
