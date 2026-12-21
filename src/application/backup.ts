@@ -261,13 +261,22 @@ async function upload(ctx: Ctx, item: OutboxItem) {
   }
 }
 
+/** Fotos que se suben a la vez: varias en paralelo llegan antes al otro PC (#75). */
+const PHOTOS_AT_ONCE = 4
+
 /**
- * Sube la bandeja de salida, lo más antiguo primero. Un error en un elemento no frena a los demás;
- * si el token venció, se detiene y espera un clic. Nunca borra nada local.
+ * Sube la bandeja de salida. Primero los datos (pacientes, consultas), para que el otro PC sepa
+ * enseguida qué fotos vienen; después las fotos, varias a la vez, y al final PDFs y correos.
+ * Un error en un elemento no frena a los demás; si el token venció, se detiene y espera un clic.
+ * Nunca borra nada local.
  */
 export async function runBackup(ctx: Ctx): Promise<BackupResult> {
   const result: BackupResult = { uploaded: 0, failed: 0, needsReconnect: false }
-  for (const item of await ctx.sync.list()) {
+  const items = await ctx.sync.list()
+  const rank = (i: OutboxItem) =>
+    i.kind === 'patient' ? 0 : i.kind === 'consultation' ? 1 : i.kind === 'photo' ? 2 : 3
+  const ordered = [...items].sort((a, b) => rank(a) - rank(b))
+  const one = async (item: OutboxItem) => {
     try {
       await upload(ctx, item)
       await ctx.sync.done(item.key, item.at)
@@ -275,11 +284,19 @@ export async function runBackup(ctx: Ctx): Promise<BackupResult> {
     } catch (e) {
       if (e instanceof NeedsReconnect) {
         result.needsReconnect = true
-        break
+        return
       }
       await ctx.sync.failed(item.key, e instanceof Error ? e.message : String(e))
       result.failed++
     }
+  }
+  for (let i = 0; i < ordered.length && !result.needsReconnect;) {
+    const batch =
+      ordered[i].kind === 'photo'
+        ? ordered.slice(i, i + PHOTOS_AT_ONCE).filter((x) => x.kind === 'photo')
+        : [ordered[i]]
+    await Promise.all(batch.map(one))
+    i += batch.length
   }
   return result
 }

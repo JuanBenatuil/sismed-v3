@@ -32,3 +32,9 @@ Las fotos nunca se borran, así que al traer una consulta se suman las de los do
 local, se bajan igual las fotos nuevas del otro PC; si gana la de la nube y aquí hay fotos que ella no
 lista, la consulta se vuelve a subir con todas. Antes, una foto podía quedar solo en un PC si los dos
 tocaban la misma consulta.
+
+## Fotos en una consulta en curso (segunda prueba)
+
+Con 17 fotos, `consulta.json` subía recién después de todas las fotos, una por una, así que el otro PC
+no veía nada por más de un minuto. Ahora la bandeja sube primero pacientes y consultas, después las fotos
+de a 4 en paralelo, y el otro PC las baja también de a 4 y va mostrando las que ya llegaron.
