@@ -1628,3 +1628,53 @@ button.picker__card:focus-visible {
   flex: 0 0 auto;
   min-width: 240px;
 }
+
+/* Consulta (#81): Fotos solo muestra lo tomado; Elegir fotos es una grilla grande. */
+.thumb--view {
+  cursor: default;
+  opacity: 1;
+}
+.photos-panel__skip {
+  align-self: center;
+}
+.pick-panel {
+  display: flex;
+  flex-direction: column;
+}
+.pick-panel > :not(.pick-grid) {
+  flex-shrink: 0;
+}
+.pick-panel .pick-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-auto-rows: min-content;
+}
+.report-side__photos .report-side__thumbs {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-auto-rows: min-content;
+}
+.report-side__photos > :not(.report-photos):not(.report-side__thumbs) {
+  flex-shrink: 0;
+}
+.editor__reason[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+/* Consulta terminada (#82) */
+.finished__status {
+  color: var(--primary);
+  font-weight: 600;
+}
+.finished-side .report-side__thumbs {
+  max-height: none;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-auto-rows: min-content;
+}
+.step-nav__warn {
+  color: var(--text);
+  font-weight: 600;
+}

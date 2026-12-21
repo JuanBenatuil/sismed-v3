@@ -34,6 +34,21 @@ async function abrirConsulta(store: MemoryStorage) {
   return { user, p }
 }
 
+type User = ReturnType<typeof userEvent.setup>
+
+/** Fotos › Elegir fotos › Informe. */
+async function irAlInforme(user: User) {
+  await user.click(await screen.findByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
+  await user.click(screen.getByRole('button', { name: 'Siguiente: Informe ›' }))
+}
+
+/** Hasta el envío: el motivo es obligatorio (#81). */
+async function irAlEnvio(user: User) {
+  await irAlInforme(user)
+  await user.type(screen.getByLabelText(/Motivo|Comentario/), 'Control')
+  await user.click(screen.getByRole('button', { name: 'Siguiente: Envío ›' }))
+}
+
 beforeEach(() => {
   seedProfile()
 })
@@ -46,37 +61,69 @@ describe('Consulta', () => {
     expect(screen.getByRole('button', { name: 'Capturar foto' })).toBeDisabled()
 
     await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b'), img('c')])
-    expect(await screen.findByText('3 de 3 para el informe')).toBeInTheDocument()
-    // La más reciente queda primera en la lista (#67).
-    const fotos = screen.getAllByRole('button', { name: /^Foto \d/ }).map((b) => b.getAttribute('aria-label'))
+    expect(await screen.findByText('3 tomadas')).toBeInTheDocument()
+    // La más reciente queda primera en la lista (#67) y se destaca (#76). Aquí solo se miran.
+    const fotos = screen.getAllByRole('img', { name: /^Foto \d/ }).map((b) => b.getAttribute('aria-label'))
     expect(fotos).toEqual(['Foto 3', 'Foto 2', 'Foto 1'])
-    // La última agregada se destaca como confirmación (#76).
-    expect(screen.getByRole('button', { name: 'Foto 3' })).toHaveTextContent('Recién tomada')
+    expect(screen.getByRole('img', { name: 'Foto 3' })).toHaveTextContent('Recién tomada')
     expect(screen.getAllByText('Recién tomada')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Foto 1' })).not.toBeInTheDocument()
 
+    // Elegir fotos es un paso aparte (#81).
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
+    expect(await screen.findByText(/^3 de 3 elegidas/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Foto 1' }))
-    expect(await screen.findByText('2 de 3 para el informe')).toBeInTheDocument()
+    expect(await screen.findByText(/^2 de 3 elegidas/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Foto 1' })).toHaveAttribute('aria-pressed', 'false')
 
     await user.click(screen.getByRole('button', { name: 'Quitar todas' }))
-    expect(await screen.findByText('0 de 3 para el informe')).toBeInTheDocument()
+    expect(await screen.findByText(/^0 de 3 elegidas/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Seleccionar todas' }))
-    expect(await screen.findByText('3 de 3 para el informe')).toBeInTheDocument()
+    expect(await screen.findByText(/^3 de 3 elegidas/)).toBeInTheDocument()
     // Los pasos también se pueden cliquear para ir y volver.
     const pasos = screen.getByRole('list', { name: 'Pasos de la consulta' })
     await user.click(within(pasos).getByRole('button', { name: 'Informe' }))
     expect(await screen.findByLabelText('Texto del informe')).toBeInTheDocument()
     expect(within(pasos).getByRole('button', { name: 'Informe' })).toHaveAttribute('aria-current', 'step')
+    await user.click(screen.getByRole('button', { name: 'Cambiar fotos' }))
+    expect(await screen.findByText(/^3 de 3 elegidas/)).toBeInTheDocument()
     await user.click(within(pasos).getByRole('button', { name: 'Fotos' }))
-    expect(await screen.findByText('3 de 3 para el informe')).toBeInTheDocument()
+    expect(await screen.findByText('3 tomadas')).toBeInTheDocument()
+  })
+
+  it('sin fotos se puede seguir directo al informe', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    await user.click(screen.getByRole('button', { name: 'Seguir sin fotos' }))
+    expect(await screen.findByLabelText('Texto del informe')).toBeInTheDocument()
+  })
+
+  it('no deja pasar al envío sin motivo (#81)', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    await irAlInforme(user)
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Envío ›' }))
+    expect(screen.getByLabelText('Texto del informe')).toBeInTheDocument()
+    expect(screen.getByText(/para continuar\.$/)).toBeInTheDocument()
+    const motivo = screen.getByLabelText(/Motivo|Comentario/)
+    expect(motivo).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(motivo).toHaveFocus())
+    // Tampoco por la lista de pasos.
+    const pasos = screen.getByRole('list', { name: 'Pasos de la consulta' })
+    await user.click(within(pasos).getByRole('button', { name: 'Envío' }))
+    expect(screen.queryByTitle('Vista previa del PDF')).not.toBeInTheDocument()
+    await user.type(motivo, 'Disfonía')
+    expect(screen.queryByText(/para continuar\.$/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Envío ›' }))
+    expect(await screen.findByTitle('Vista previa del PDF')).toBeInTheDocument()
   })
 
   it('escribe el informe con autoguardado, ordena y rotula las fotos', async () => {
     const store = new MemoryStorage()
     const { user, p } = await abrirConsulta(store)
     await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b')])
-    await screen.findByText('2 de 2 para el informe')
-    await user.click(screen.getByRole('button', { name: 'Siguiente: Informe ›' }))
+    await screen.findByText('2 tomadas')
+    await irAlInforme(user)
 
     const texto = screen.getByRole('textbox', { name: 'Texto del informe' })
     expect(texto).toHaveTextContent('Fosas nasales:')
@@ -94,7 +141,9 @@ describe('Consulta', () => {
     expect(await screen.findByText('Guardado en este equipo')).toBeInTheDocument()
 
     const [a, b] = reportPhotos(await store.listPhotos(c.id))
-    await user.click(screen.getByRole('button', { name: 'Bajar foto 1' }))
+    // Orden y rótulos están en Elegir fotos.
+    await user.click(screen.getByRole('button', { name: 'Cambiar fotos' }))
+    await user.click(await screen.findByRole('button', { name: 'Bajar foto 1' }))
     await waitFor(async () =>
       expect(reportPhotos(await store.listPhotos(c.id)).map((x) => x.id)).toEqual([b.id, a.id]),
     )
@@ -110,7 +159,7 @@ describe('Consulta', () => {
   it('muestra el texto que llega de otro PC si aquí no hay cambios sin guardar (#75)', async () => {
     const store = new MemoryStorage()
     const { user, p } = await abrirConsulta(store)
-    await user.click(screen.getByRole('button', { name: 'Siguiente: Informe ›' }))
+    await irAlInforme(user)
     const texto = screen.getByRole('textbox', { name: 'Texto del informe' })
     const [c] = await store.listConsultations(p.id)
     // Llega de la nube una versión más nueva, escrita en el otro PC.
@@ -128,14 +177,42 @@ describe('Consulta', () => {
   it('genera el PDF con vista previa y descarga', async () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)
-    await user.click(screen.getByRole('button', { name: 'Siguiente: Informe ›' }))
-    await user.click(screen.getByRole('button', { name: 'Siguiente: PDF y envío ›' }))
+    await irAlEnvio(user)
     expect(await screen.findByTitle('Vista previa del PDF')).toBeInTheDocument()
     const link = screen.getByRole('link', { name: 'Descargar PDF' })
     expect(link.getAttribute('download')).toMatch(/^Informe .*Paciente De Prueba .*\.pdf$/)
     expect(screen.getByText('El PDF va sin membrete. Complétalo en Ajustes.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '‹ Atrás: Informe' }))
     expect(screen.getByLabelText('Texto del informe')).toBeInTheDocument()
+  })
+
+  it('terminar la consulta borra las fotos no elegidas y la deja solo para leer (#82)', async () => {
+    const store = new MemoryStorage()
+    const { user, p } = await abrirConsulta(store)
+    await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b'), img('c')])
+    await screen.findByText('3 tomadas')
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
+    await user.click(await screen.findByRole('button', { name: 'Foto 1' }))
+    await screen.findByText(/^2 de 3 elegidas/)
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Informe ›' }))
+    await user.type(screen.getByLabelText(/Motivo|Comentario/), 'Control')
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Envío ›' }))
+    // (las imágenes de prueba no son fotos reales: aquí no importa el PDF)
+    await user.click(await screen.findByRole('button', { name: 'Terminar consulta' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Se borran la foto no elegida')
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('button', { name: 'Sí, terminar' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Terminar consulta' }))
+    await user.click(screen.getByRole('button', { name: 'Sí, terminar' }))
+
+    expect(await screen.findByText('Solo lectura')).toBeInTheDocument()
+    expect(screen.getByText(/^Terminada el .* sin enviar$/)).toBeInTheDocument()
+    expect(screen.getByText('Fotos del informe (2)')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Texto del informe')).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Pasos de la consulta' })).not.toBeInTheDocument()
+    const [c] = await store.listConsultations(p.id)
+    expect(c).toMatchObject({ status: 'terminada', reason: 'Control', finishedAt: expect.any(String) })
+    expect(await store.listPhotos(c.id)).toHaveLength(2)
   })
 
   it('al volver a la ficha la consulta aparece en curso y se puede retomar', async () => {
@@ -185,8 +262,7 @@ describe('Enviar por correo', () => {
     await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
     await user.click(await screen.findByText('Paciente De Prueba'))
     await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
-    await user.click(await screen.findByRole('button', { name: 'Siguiente: Informe ›' }))
-    await user.click(screen.getByRole('button', { name: 'Siguiente: PDF y envío ›' }))
+    await irAlEnvio(user)
     await screen.findByTitle('Vista previa del PDF')
 
     expect(screen.getByLabelText('Correo del paciente')).toHaveValue('paciente@ejemplo.cl')
@@ -234,7 +310,7 @@ describe('Plantillas', () => {
     await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
     await user.click(await screen.findByText('Paciente De Prueba'))
     await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
-    await user.click(await screen.findByRole('button', { name: 'Siguiente: Informe ›' }))
+    await irAlInforme(user)
     const examen = screen.getByLabelText('Examen')
     const texto = () => screen.getByRole('textbox', { name: 'Texto del informe' })
     expect(texto()).toHaveTextContent('Hallazgos')

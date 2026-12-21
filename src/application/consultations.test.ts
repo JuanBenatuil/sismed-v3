@@ -5,6 +5,7 @@ import { DEFAULT_REPORT_TEMPLATE } from '../domain/reportTemplate'
 import { fakeImage } from '../test/storageContract'
 import {
   addPhoto,
+  finishConsultation,
   labelPhoto,
   movePhoto,
   openOrStartConsultation,
@@ -110,5 +111,25 @@ describe('consultas', () => {
     expect((await store.getConsultation(c.id))?.reason).toHaveLength(CONSULTATION_LIMITS.reason)
     await saveReason(store, c, '   ', now)
     expect(await store.getConsultation(c.id)).not.toHaveProperty('reason')
+  })
+})
+
+describe('terminar consulta (#82)', () => {
+  it('borra las fotos no elegidas y la deja terminada', async () => {
+    const { store, c, photos } = await setup(3)
+    const [a] = await photos()
+    await togglePhoto(store, a, await photos())
+    const done = await finishConsultation(store, c)
+    expect(done).toMatchObject({ status: 'terminada', finishedAt: expect.any(String) })
+    expect((await photos()).map((p) => p.id)).not.toContain(a.id)
+    expect(await photos()).toHaveLength(2)
+    expect(await store.getPhotoImage(a.id)).toBeUndefined()
+    expect(await store.getConsultation(c.id)).toEqual(done)
+  })
+
+  it('una consulta ya enviada sigue como enviada', async () => {
+    const { store, c } = await setup()
+    const done = await finishConsultation(store, { ...c, status: 'enviada' })
+    expect(done.status).toBe('enviada')
   })
 })

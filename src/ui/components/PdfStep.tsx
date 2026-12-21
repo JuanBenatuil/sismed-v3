@@ -73,10 +73,13 @@ export function PdfStep({
   patient,
   consultation,
   photos,
+  readOnly,
 }: {
   patient: Patient
   consultation: Consultation
   photos: Photo[]
+  /** Consulta terminada (#82): en vez del correo, esto (fotos, adjuntos) y la descarga. */
+  readOnly?: ReactNode
 }) {
   const store = useStorage()
   const backup = useBackup()
@@ -101,6 +104,7 @@ export function PdfStep({
   useEffect(() => {
     inputs.current = { patient, consultation, photos, letterhead, design, signature, backup }
   })
+  const readOnlyRef = useRef(Boolean(readOnly))
   const [result, setResult] = useState<{ key: string; url?: string; blob?: Blob; error?: string }>()
 
   useEffect(() => {
@@ -110,7 +114,7 @@ export function PdfStep({
     makePdf(store, letterhead ?? EMPTY_LETTERHEAD, design, signature, patient, consultation, photos)
       .then((blob) => {
         if (!alive) return
-        void backup?.queuePdf(consultation.id, blob)
+        if (!readOnlyRef.current) void backup?.queuePdf(consultation.id, blob)
         created = URL.createObjectURL(blob)
         setResult({ key, url: created, blob })
       })
@@ -145,31 +149,46 @@ export function PdfStep({
         )}
       </section>
       <aside className="split__side stack">
-        <SendCard
-          patient={patient}
-          consultation={consultation}
-          pdf={current?.blob}
-          fileName={fileName(patient, consultation)}
-          doctor={doctor}
-          note={noLetterhead ? 'El PDF va sin membrete. Complétalo en Ajustes.' : ''}
-          pdfActions={
-            <div className="actions actions--tight">
-              {url ? (
-                <a
-                  className="btn btn--secondary btn--sm"
-                  href={url}
-                  download={fileName(patient, consultation)}
-                >
-                  Descargar PDF
-                </a>
-              ) : (
-                <button type="button" className="btn btn--secondary btn--sm" disabled>
-                  Descargar PDF
-                </button>
-              )}
-            </div>
-          }
-        />
+        {readOnly ? (
+          <section className="card stack finished-side">
+            {readOnly}
+            {url ? (
+              <a className="btn btn--secondary" href={url} download={fileName(patient, consultation)}>
+                Descargar PDF
+              </a>
+            ) : (
+              <button type="button" className="btn btn--secondary" disabled>
+                Descargar PDF
+              </button>
+            )}
+          </section>
+        ) : (
+          <SendCard
+            patient={patient}
+            consultation={consultation}
+            pdf={current?.blob}
+            fileName={fileName(patient, consultation)}
+            doctor={doctor}
+            note={noLetterhead ? 'El PDF va sin membrete. Complétalo en Ajustes.' : ''}
+            pdfActions={
+              <div className="actions actions--tight">
+                {url ? (
+                  <a
+                    className="btn btn--secondary btn--sm"
+                    href={url}
+                    download={fileName(patient, consultation)}
+                  >
+                    Descargar PDF
+                  </a>
+                ) : (
+                  <button type="button" className="btn btn--secondary btn--sm" disabled>
+                    Descargar PDF
+                  </button>
+                )}
+              </div>
+            }
+          />
+        )}
       </aside>
     </div>
   )

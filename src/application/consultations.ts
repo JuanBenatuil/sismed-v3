@@ -147,3 +147,20 @@ export async function saveReason(store: StoragePort, c: Consultation, reason: st
   await store.saveConsultation(next)
   return next
 }
+
+/**
+ * Termina la consulta (#82): borra las fotos no elegidas y la deja solo para leer.
+ * Si ya se envió, sigue como "Enviada"; si no, queda "Terminada".
+ */
+export async function finishConsultation(store: StoragePort, c: Consultation): Promise<Consultation> {
+  for (const p of await store.listPhotos(c.id)) if (!p.selected) await store.deletePhoto(p.id)
+  const now = new Date().toISOString()
+  const done: Consultation = {
+    ...c,
+    status: c.status === 'enviada' ? 'enviada' : 'terminada',
+    finishedAt: now,
+    updatedAt: now,
+  }
+  await store.saveConsultation(done)
+  return done
+}

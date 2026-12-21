@@ -47,6 +47,24 @@ describe('GoogleDrive', () => {
     expect(calls[0].url).toContain('/files/archivo-1?uploadType=multipart')
   })
 
+  it('manda un archivo a la papelera, y si ya no existe no falla (#82)', async () => {
+    const { f, calls } = fakeFetch()
+    const drive = new GoogleDrive(
+      () => 'tok',
+      () => {},
+      f,
+    )
+    await drive.trashFile('foto-1')
+    expect(calls[0]).toMatchObject({ method: 'PATCH' })
+    expect(calls[0].url).toContain('/drive/v3/files/foto-1')
+    const gone = new GoogleDrive(
+      () => 'tok',
+      () => {},
+      fakeFetch(404).f,
+    )
+    await expect(gone.trashFile('foto-2')).resolves.toBeUndefined()
+  })
+
   it('un 401 invalida el token y pide reconectar', async () => {
     const { f } = fakeFetch(401)
     let invalidated = false

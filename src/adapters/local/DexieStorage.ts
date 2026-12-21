@@ -88,6 +88,12 @@ export class DexieStorage implements StoragePort {
   async getPhotoImage(photoId: string) {
     return (await this.db.photoImages.get(photoId))?.image
   }
+  async deletePhoto(photoId: string) {
+    await this.db.transaction('rw', this.db.photos, this.db.photoImages, async () => {
+      await this.db.photos.delete(photoId)
+      await this.db.photoImages.delete(photoId)
+    })
+  }
 
   close() {
     this.db.close()
