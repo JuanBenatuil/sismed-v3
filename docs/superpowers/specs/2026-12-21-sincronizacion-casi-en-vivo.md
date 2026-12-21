@@ -25,3 +25,10 @@ escribir y el otro lo trae en la siguiente pasada).
 ## Fuera
 
 - Edición simultánea en los dos PCs (tipo Google Docs): no se pidió y sin backend no es viable.
+
+## Fotos (agregado tras la prueba de la mamá)
+
+Las fotos nunca se borran, así que al traer una consulta se suman las de los dos PCs: si gana la versión
+local, se bajan igual las fotos nuevas del otro PC; si gana la de la nube y aquí hay fotos que ella no
+lista, la consulta se vuelve a subir con todas. Antes, una foto podía quedar solo en un PC si los dos
+tocaban la misma consulta.
