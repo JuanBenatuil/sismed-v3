@@ -1152,6 +1152,24 @@ button.picker__card:focus-visible {
   margin: 0;
 }
 
+.sidebar__update {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--on-dark);
+  border-radius: var(--radius-control);
+  color: var(--on-dark);
+  font-size: var(--fs-sm);
+}
+.sidebar__version {
+  margin-top: var(--space-3);
+  padding: 0 10px;
+  color: var(--on-dark);
+  opacity: 0.7;
+  font-size: var(--fs-xs);
+}
+
 /* Enviar al paciente (#15) */
 .field .mail-text {
   padding: var(--space-2) var(--space-3);

@@ -2,14 +2,18 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
+// Número de publicación: el de la ejecución de pages.yml en GitHub; "dev" en el equipo de desarrollo.
+const version = process.env.GITHUB_RUN_NUMBER ? `v${process.env.GITHUB_RUN_NUMBER}` : 'dev'
+
 // 5173 lo usa SisMed v2 en el PC de desarrollo; v3 corre en 5174.
 export default defineConfig({
   base: process.env.SISMED_BASE ?? '/',
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     react(),
     VitePWA({
-      // 'prompt' sin mostrar aviso: la versión nueva se descarga en segundo plano y se aplica
-      // la próxima vez que se abre la app, nunca en medio de una consulta (ADR 0011).
+      // 'prompt': la versión nueva se descarga en segundo plano, se avisa en la barra lateral y se
+      // aplica solo cuando el médico pulsa "Actualizar", nunca en medio de una consulta (ADR 0011).
       registerType: 'prompt',
       includeAssets: ['favicon.png'],
       workbox: {
