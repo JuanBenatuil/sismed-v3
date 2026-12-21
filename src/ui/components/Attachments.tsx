@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CONSULTATION_LIMITS, formatSize, type Attachment } from '../../domain/consultation'
+import { compressVideo, isVideo } from '../../adapters/video/compress'
 import type { UploadedFile, UploadStatus } from '../../ports/CloudPort'
 
 /** Lo que el componente necesita del respaldo (BackupController). Así se prueba con uno falso. */
@@ -45,7 +46,7 @@ export function Attachments({
   disabled?: string
 }) {
   const [phone, setPhone] = useState<{ url?: string; error?: string }>()
-  const [local, setLocal] = useState<{ name: string; sent: number; total: number }>()
+  const [local, setLocal] = useState<{ name: string; sent: number; total: number; preparing?: number }>()
   const [error, setError] = useState('')
   const full = list.length >= CONSULTATION_LIMITS.attachments
 
@@ -65,8 +66,17 @@ export function Attachments({
     const name = file.name.slice(0, 120) || 'Archivo'
     setLocal({ name, sent: 0, total: file.size })
     try {
+      let body: Blob = file
+      if (isVideo(file)) {
+        // Se comprime antes de subir: pesa mucho menos y cuesta menos subirlo a Drive.
+        setLocal({ name, sent: 0, total: file.size, preparing: 0 })
+        body = (await compressVideo(file, (f) => setLocal({ name, sent: 0, total: file.size, preparing: f })))
+          .blob
+      }
+      const total = body.size
+      setLocal({ name, sent: 0, total })
       const url = await api.openUpload(consultationId, name)
-      const done = await api.uploadFile(url, file, (sent) => setLocal({ name, sent, total: file.size }))
+      const done = await api.uploadFile(url, body, (sent) => setLocal({ name, sent, total }))
       await api.attach(consultationId, done, 'archivo')
     } catch (e) {
       setError(errorText(e))
@@ -107,7 +117,11 @@ export function Attachments({
               {local.name}
             </span>
             <span className="muted small">
-              {local.total ? `${Math.floor((local.sent / local.total) * 100)} %` : 'Subiendo…'}
+              {local.preparing !== undefined
+                ? `Preparando ${Math.floor(local.preparing * 100)} %`
+                : local.total
+                  ? `${Math.floor((local.sent / local.total) * 100)} %`
+                  : 'Subiendo…'}
             </span>
           </li>
         )}
