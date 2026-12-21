@@ -1,5 +1,7 @@
 export type ConsultationStatus = 'borrador' | 'terminada' | 'enviada'
 
+export type ConsultationStep = 1 | 2 | 3 | 4
+
 /** Una consulta = un registro (y a futuro un archivo JSON en la nube, ADR 0003). */
 export interface Consultation {
   id: string
@@ -24,6 +26,11 @@ export interface Consultation {
   finishedAt?: string
   /** Archivos que van con el correo como enlace (#83): video del celular u otro archivo. */
   attachments?: Attachment[]
+  /**
+   * Paso donde quedó (1 Fotos, 2 Elegir fotos, 3 Informe, 4 Envío), para retomarla ahí en
+   * cualquier PC. Las antiguas no lo tienen.
+   */
+  lastStep?: ConsultationStep
   /** Informe antiguo traído desde una carpeta (#62): su PDF original es el informe. */
   imported?: { fileName: string; hash: string }
   createdAt: string
@@ -78,6 +85,15 @@ export const STATUS_LABEL: Record<ConsultationStatus, string> = {
 /** Terminada con el botón "Terminar consulta" (#82): solo lectura. */
 export function isFinished(c: Consultation) {
   return Boolean(c.finishedAt)
+}
+
+/** Paso en el que se retoma una consulta. Sin dato (antigua), se deduce de lo que ya tiene. */
+export function resumeStep(c: Consultation, hasPhotos: boolean): ConsultationStep {
+  if (c.lastStep) return c.lastStep
+  if (c.sentAt) return 4
+  if (c.reason?.trim()) return 3
+  // Con fotos ya tomadas no se vuelve a abrir la cámara.
+  return hasPhotos ? 2 : 1
 }
 
 /** Fotos que van al informe, en su orden. */

@@ -4,6 +4,7 @@ import {
   type Attachment,
   type Consultation,
   type Photo,
+  type ConsultationStep,
 } from '../domain/consultation'
 import { DEFAULT_TEMPLATES, type ReportTemplate } from '../domain/reportTemplate'
 import type { StoragePort } from '../ports/StoragePort'
@@ -44,6 +45,7 @@ export async function startConsultation(
     date: localDate(now),
     kind: template.name,
     status: 'borrador',
+    lastStep: 1,
     report: template.text,
     createdAt: iso,
     updatedAt: iso,
@@ -115,17 +117,38 @@ export async function labelPhoto(store: StoragePort, photo: Photo, label: string
   await store.updatePhoto(clean ? { ...rest, label: clean } : rest)
 }
 
+const writes = new Map<string, Promise<unknown>>()
+
+/** Las escrituras de una consulta leen y vuelven a guardar: van en fila para no pisarse. */
+function inOrder<T>(id: string, write: () => Promise<T>): Promise<T> {
+  const next = (writes.get(id) ?? Promise.resolve()).then(write, write)
+  writes.set(id, next)
+  return next
+}
+
+/** Recuerda el paso donde quedó la consulta. */
+export function saveLastStep(store: StoragePort, id: string, step: ConsultationStep) {
+  return inOrder(id, async () => {
+    const c = await store.getConsultation(id)
+    if (!c || isFinished(c) || c.lastStep === step) return
+    // Sin tocar updatedAt: moverse entre pasos no puede ganarle a lo escrito en otro PC.
+    await store.saveConsultation({ ...c, lastStep: step })
+  })
+}
+
 /** Guarda el texto del informe (autoguardado). Corta en el largo máximo. */
 export async function saveReport(store: StoragePort, c: Consultation, report: string, now = new Date()) {
-  // Se relee: el envío por correo pudo cambiar el estado mientras se escribía.
-  const current = (await store.getConsultation(c.id)) ?? c
-  const next = {
-    ...current,
-    report: report.slice(0, CONSULTATION_LIMITS.report),
-    updatedAt: now.toISOString(),
-  }
-  await store.saveConsultation(next)
-  return next
+  return inOrder(c.id, async () => {
+    // Se relee: el envío por correo pudo cambiar el estado mientras se escribía.
+    const current = (await store.getConsultation(c.id)) ?? c
+    const next = {
+      ...current,
+      report: report.slice(0, CONSULTATION_LIMITS.report),
+      updatedAt: now.toISOString(),
+    }
+    await store.saveConsultation(next)
+    return next
+  })
 }
 
 /**
@@ -139,29 +162,33 @@ export async function applyTemplate(
   replaceText: boolean,
   now = new Date(),
 ) {
-  const current = (await store.getConsultation(c.id)) ?? c
-  const next = {
-    ...current,
-    kind: template.name,
-    ...(replaceText ? { report: template.text } : {}),
-    updatedAt: now.toISOString(),
-  }
-  await store.saveConsultation(next)
-  return next
+  return inOrder(c.id, async () => {
+    const current = (await store.getConsultation(c.id)) ?? c
+    const next = {
+      ...current,
+      kind: template.name,
+      ...(replaceText ? { report: template.text } : {}),
+      updatedAt: now.toISOString(),
+    }
+    await store.saveConsultation(next)
+    return next
+  })
 }
 
 /** Guarda el motivo o comentario de la consulta (va en la ficha del PDF, #57). Se relee como el informe. */
 export async function saveReason(store: StoragePort, c: Consultation, reason: string, now = new Date()) {
-  const current = (await store.getConsultation(c.id)) ?? c
-  const clean = reason.replace(/\s+/g, ' ').trim().slice(0, CONSULTATION_LIMITS.reason)
-  const { reason: _old, ...rest } = current
-  const next: Consultation = {
-    ...rest,
-    ...(clean ? { reason: clean } : {}),
-    updatedAt: now.toISOString(),
-  }
-  await store.saveConsultation(next)
-  return next
+  return inOrder(c.id, async () => {
+    const current = (await store.getConsultation(c.id)) ?? c
+    const clean = reason.replace(/\s+/g, ' ').trim().slice(0, CONSULTATION_LIMITS.reason)
+    const { reason: _old, ...rest } = current
+    const next: Consultation = {
+      ...rest,
+      ...(clean ? { reason: clean } : {}),
+      updatedAt: now.toISOString(),
+    }
+    await store.saveConsultation(next)
+    return next
+  })
 }
 
 /**

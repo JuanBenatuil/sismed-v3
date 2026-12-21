@@ -6,6 +6,7 @@ import {
   finishConsultation,
   labelPhoto,
   movePhoto,
+  saveLastStep,
   saveReason,
   saveReport,
   selectAllPhotos,
@@ -18,6 +19,8 @@ import {
   reportPhotos,
   type Consultation,
   type Photo,
+  resumeStep,
+  type ConsultationStep,
 } from '../../domain/consultation'
 import { activeDesign, fichaLabels } from '../../domain/pdfDesign'
 import { DEFAULT_TEMPLATES, type ReportTemplate } from '../../domain/reportTemplate'
@@ -34,7 +37,7 @@ import { formatDate } from '../format'
 import { notifyDataChanged, useLoad, useStorage } from '../storage'
 import { usePhotoUrl } from '../usePhotoUrl'
 
-type Step = 1 | 2 | 3 | 4
+type Step = ConsultationStep
 const STEPS: { n: Step; label: string }[] = [
   { n: 1, label: 'Fotos' },
   { n: 2, label: 'Elegir fotos' },
@@ -56,6 +59,10 @@ export function ConsultaScreen({
     (s) => (consultationId ? s.getConsultation(consultationId) : Promise.resolve(undefined)),
     consultationId ?? '',
   )
+  const hasPhotos = useLoad(
+    (s) => (consultationId ? s.listPhotos(consultationId).then((p) => p.length > 0) : Promise.resolve(false)),
+    consultationId ?? '',
+  )
   if (!consultationId) {
     return (
       <>
@@ -71,10 +78,16 @@ export function ConsultaScreen({
       </>
     )
   }
-  if (!consultation) return <ScreenHeader title="" onBack={onBack} />
+  if (!consultation || hasPhotos === undefined) return <ScreenHeader title="" onBack={onBack} />
   if (consultation.imported) return <ImportedReport consultation={consultation} onBack={onBack} />
   return (
-    <ConsultaEditor key={consultation.id} initial={consultation} onBack={onBack} onDiscarded={onDiscarded} />
+    <ConsultaEditor
+      key={consultation.id}
+      initial={consultation}
+      initialStep={resumeStep(consultation, hasPhotos)}
+      onBack={onBack}
+      onDiscarded={onDiscarded}
+    />
   )
 }
 
@@ -117,19 +130,14 @@ function ImportedReport({ consultation: c, onBack }: { consultation: Consultatio
   )
 }
 
-/** Paso donde quedó la consulta: enviada → Envío; con motivo escrito → Informe; si no, Fotos. */
-export function resumeStep(c: Consultation): Step {
-  if (c.sentAt) return 4
-  if (c.reason?.trim()) return 3
-  return 1
-}
-
 function ConsultaEditor({
   initial,
+  initialStep,
   onBack,
   onDiscarded,
 }: {
   initial: Consultation
+  initialStep: Step
   onBack?: () => void
   onDiscarded?: () => void
 }) {
@@ -137,9 +145,9 @@ function ConsultaEditor({
   // Se vuelve a leer cuando llega algo de otro PC (#75).
   const current = useLoad((s) => s.getConsultation(initial.id), initial.id) ?? initial
   const patient = useLoad((s) => s.getPatient(initial.patientId), initial.patientId)
-  const [step, setStep] = useState<Step>(() => resumeStep(initial))
+  const [step, setStep] = useState<Step>(initialStep)
   /** La cámara se usa una vez: tras el primer Siguiente deja de ser un paso y pasa a ser una pregunta. */
-  const [cameraDone, setCameraDone] = useState(() => resumeStep(initial) !== 1)
+  const [cameraDone, setCameraDone] = useState(initialStep !== 1)
   const steps = cameraDone && step !== 1 ? STEPS.filter((s) => s.n !== 1) : STEPS
   const [version, setVersion] = useState(0)
   const photos = useLoad((s) => s.listPhotos(initial.id), `${initial.id}:${version}`) ?? []
@@ -191,10 +199,15 @@ function ConsultaEditor({
     if (n === 4 && !reason.trim()) {
       setReasonMissing(true)
       setStep(3)
+      void saveLastStep(store, initial.id, 3)
       setTimeout(() => document.getElementById('motivo')?.focus(), 0)
       return
     }
-    if (n !== 1) setCameraDone(true)
+    // La cámara es de una sola vez: volver a ella no cambia dónde se retoma.
+    if (n !== 1) {
+      setCameraDone(true)
+      void saveLastStep(store, initial.id, n)
+    }
     setStep(n)
   }
   const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
