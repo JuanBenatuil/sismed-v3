@@ -29,9 +29,17 @@ export function InicioScreen({
 }) {
   const profileId = useProfiles().active?.id
   const [query, setQuery] = useState('')
+  /** Nombre escrito que no está en la lista y que la médica quiere registrar (#69). */
+  const [newName, setNewName] = useState<string>()
   const [today] = useState(() => new Date())
   const queryRef = useRef<HTMLInputElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
+  const runRef = useRef<HTMLInputElement>(null)
+  const typedName = query.trim()
+  const registerByName = (name: string) => {
+    setNewName(name)
+    setTimeout(() => runRef.current?.focus())
+  }
 
   const patients = useLoad((s) => s.listPatients(profileId), profileId ?? '')
   const todays = useLoad((s) => todaysConsultations(s, profileId, today), profileId ?? '')
@@ -51,6 +59,7 @@ export function InicioScreen({
     e.preventDefault()
     if (target) onStart(target.id)
     else if (match.kind === 'nuevo') nameRef.current?.focus()
+    else if (match.kind === 'sinResultados') registerByName(typedName)
   }
 
   const hint = (() => {
@@ -78,7 +87,7 @@ export function InicioScreen({
       case 'incompleto':
         return { text: 'Escribe el RUN completo, con dígito verificador.', tone: '' }
       case 'sinResultados':
-        return { text: '', tone: '' }
+        return { text: 'No está registrado. Presiona Enter y escribe su RUN.', tone: 'ok' }
     }
   })()
 
@@ -98,7 +107,10 @@ export function InicioScreen({
                 ref={queryRef}
                 className="num"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setNewName(undefined)
+                }}
                 onKeyDown={onKey}
                 placeholder="RUN o nombre del paciente"
                 maxLength={LIMITS.name}
@@ -112,6 +124,7 @@ export function InicioScreen({
                   className="backup__link"
                   onClick={() => {
                     setQuery('')
+                    setNewName(undefined)
                     queryRef.current?.focus()
                   }}
                 >
@@ -124,13 +137,22 @@ export function InicioScreen({
             </p>
 
             <div className="quick__results">
-              {match.patients.length > 0 && (
+              {match.patients.length > 0 && !newName && (
                 <PatientRows
                   patients={match.patients}
                   highlight={target?.id}
                   today={today}
                   onPick={(p) => onStart(p.id)}
                 />
+              )}
+              {match.kind === 'lista' && !newName && (
+                <p className="muted small quick__other">
+                  ¿No es ninguno?{' '}
+                  <button type="button" className="link" onClick={() => registerByName(typedName)}>
+                    Registrar a “<span className="truncate">{typedName.slice(0, 40)}</span>” como paciente
+                    nuevo
+                  </button>
+                </p>
               )}
               {match.kind === 'nuevo' && (
                 <QuickRegister
@@ -140,11 +162,14 @@ export function InicioScreen({
                   onSaved={onStart}
                 />
               )}
-              {match.kind === 'sinResultados' && (
-                <p className="muted quick__empty">
-                  No hay pacientes que coincidan con “{query.trim().slice(0, 40)}”. Escribe el RUN completo
-                  para registrarlo.
-                </p>
+              {(newName !== undefined || match.kind === 'sinResultados') && (
+                <QuickRegister
+                  key={`nombre:${newName ?? typedName}`}
+                  initialName={newName ?? typedName}
+                  nameRef={nameRef}
+                  runRef={runRef}
+                  onSaved={onStart}
+                />
               )}
               {match.kind === 'recientes' && patients?.length === 0 && (
                 <p className="muted quick__empty">
@@ -223,31 +248,41 @@ function PatientRows(props: {
 }
 
 function QuickRegister(props: {
-  run: string
+  /** RUN ya validado (se escribió en el campo de Inicio). Si no viene, se pide aquí. */
+  run?: string
+  /** Nombre ya escrito en el campo de Inicio (#69). */
+  initialName?: string
   nameRef: RefObject<HTMLInputElement | null>
+  runRef?: RefObject<HTMLInputElement | null>
   onSaved: (patientId: string) => void
 }) {
   const store = useStorage()
   const profileId = useProfiles().active?.id
-  const [name, setName] = useState('')
+  const [run, setRun] = useState(props.run ?? '')
+  const [name, setName] = useState(props.initialName ?? '')
   const [email, setEmail] = useState('')
   const [birth, setBirth] = useState<BirthParts>({ day: '', month: '', year: '' })
   const [insurance, setInsurance] = useState<Insurance>()
+  const [insuranceOther, setInsuranceOther] = useState('')
   const [errors, setErrors] = useState<FieldErrors>({})
   const [saving, setSaving] = useState(false)
+  const [existingId, setExistingId] = useState<string>()
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
     const r = await registerPatient(
       store,
-      { run: props.run, name, email, birth, insurance },
+      { run, name, email, birth, insurance, insuranceOther },
       new Date(),
       profileId,
     )
     setSaving(false)
     if (r.ok) props.onSaved(r.patient.id)
-    else setErrors(r.errors)
+    else {
+      setErrors(r.errors)
+      setExistingId(r.existingId)
+    }
   }
   const err = (k: keyof FieldErrors) =>
     errors[k] && <span className="field__hint field__hint--error">{errors[k]}</span>
@@ -256,9 +291,31 @@ function QuickRegister(props: {
     <form className="quick__new" onSubmit={submit} noValidate aria-label="Paciente nuevo">
       <div className="quick__new-head">
         <h2 className="card__title">Paciente nuevo</h2>
-        <span className="field__hint field__hint--ok num">RUN {props.run} válido</span>
+        {props.run && <span className="field__hint field__hint--ok num">RUN {props.run} válido</span>}
       </div>
       <div className="form-grid">
+        {!props.run && (
+          <div className="field">
+            <label htmlFor="q-run">RUN</label>
+            <input
+              id="q-run"
+              ref={props.runRef}
+              className="num"
+              value={run}
+              onChange={(e) => setRun(e.target.value)}
+              placeholder="12.345.678-5"
+              maxLength={12}
+              autoComplete="off"
+              aria-invalid={!!errors.run}
+            />
+            {err('run')}
+            {existingId && (
+              <button type="button" className="link small" onClick={() => props.onSaved(existingId)}>
+                Empezar la consulta con ese paciente
+              </button>
+            )}
+          </div>
+        )}
         <div className="field">
           <label htmlFor="q-name">Nombre completo</label>
           <input
@@ -323,16 +380,28 @@ function QuickRegister(props: {
         </fieldset>
         <div className="field">
           <label htmlFor="q-insurance">Previsión</label>
-          <select
-            id="q-insurance"
-            value={insurance ?? ''}
-            onChange={(e) => setInsurance((e.target.value || undefined) as Insurance)}
-          >
-            <option value="">Sin indicar</option>
-            {INSURANCES.filter((i) => i !== 'Otra').map((i) => (
-              <option key={i}>{i}</option>
-            ))}
-          </select>
+          <div className="inline-inputs">
+            <select
+              id="q-insurance"
+              value={insurance ?? ''}
+              onChange={(e) => setInsurance((e.target.value || undefined) as Insurance)}
+            >
+              <option value="">Sin indicar</option>
+              {INSURANCES.map((i) => (
+                <option key={i}>{i}</option>
+              ))}
+            </select>
+            {insurance === 'Otra' && (
+              <input
+                aria-label="¿Cuál previsión?"
+                placeholder="¿Cuál?"
+                value={insuranceOther}
+                onChange={(e) => setInsuranceOther(e.target.value)}
+                maxLength={LIMITS.insuranceOther}
+              />
+            )}
+          </div>
+          {err('insuranceOther')}
         </div>
       </div>
       <div className="actions">

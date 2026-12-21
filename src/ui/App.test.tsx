@@ -148,6 +148,27 @@ describe('Inicio rápido (#64)', () => {
     expect(await within(hoy).findByText('José Muñoz')).toBeInTheDocument()
     expect(within(hoy).getByText('En curso')).toBeInTheDocument()
   })
+
+  it('con un nombre que no existe pide el RUN y registra al paciente (#69, #70)', async () => {
+    const user = userEvent.setup()
+    const store = new MemoryStorage()
+    render(<App store={store} />)
+    await user.type(await screen.findByLabelText('Nueva consulta'), 'Ana Rojas{Enter}')
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('Ana Rojas')
+    expect(screen.getByLabelText('RUN')).toHaveFocus()
+    await user.type(screen.getByLabelText('RUN'), '12.345.678-5')
+    await user.selectOptions(screen.getByLabelText('Previsión'), 'Otra')
+    await user.type(screen.getByLabelText('¿Cuál previsión?'), 'Seguro escolar')
+    await user.click(screen.getByRole('button', { name: 'Guardar y tomar fotos' }))
+    expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
+    const [p] = await store.listPatients()
+    expect(p).toMatchObject({
+      runBody: 12345678,
+      name: 'Ana Rojas',
+      insurance: 'Otra',
+      insuranceOther: 'Seguro escolar',
+    })
+  })
 })
 
 describe('Perfiles', () => {

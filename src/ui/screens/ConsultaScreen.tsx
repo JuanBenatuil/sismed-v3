@@ -209,18 +209,22 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                     </button>
                   </div>
                   <div className="thumbs">
-                    {photos.map((p, i) => (
-                      <PhotoToggle
-                        key={p.id}
-                        photo={p}
-                        n={i + 1}
-                        position={p.selected ? inReport.indexOf(p) + 1 : undefined}
-                        onToggle={async () => {
-                          await togglePhoto(store, p, photos)
-                          refresh()
-                        }}
-                      />
-                    ))}
+                    {/* La más reciente primero (#67); el número sigue siendo el orden de captura. */}
+                    {photos
+                      .map((p, i) => ({ p, n: i + 1 }))
+                      .reverse()
+                      .map(({ p, n }) => (
+                        <PhotoToggle
+                          key={p.id}
+                          photo={p}
+                          n={n}
+                          position={p.selected ? inReport.indexOf(p) + 1 : undefined}
+                          onToggle={async () => {
+                            await togglePhoto(store, p, photos)
+                            refresh()
+                          }}
+                        />
+                      ))}
                   </div>
                   <span className="muted small">
                     Haz clic en una foto para incluirla o quitarla del informe.

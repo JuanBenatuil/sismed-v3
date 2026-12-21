@@ -1431,6 +1431,18 @@ button.picker__card:focus-visible {
   flex-direction: column;
   gap: var(--space-4);
 }
+.quick__other {
+  margin: 0;
+  padding: var(--space-3) var(--space-6);
+}
+.quick__other .truncate {
+  display: inline-block;
+  max-width: 28ch;
+  vertical-align: bottom;
+}
+.field > .link {
+  align-self: flex-start;
+}
 .quick__new-head {
   display: flex;
   align-items: baseline;

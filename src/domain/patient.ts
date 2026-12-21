@@ -1,5 +1,20 @@
-export type Insurance = 'Fonasa' | 'Isapre' | 'Particular' | 'Otra'
-export const INSURANCES: Insurance[] = ['Fonasa', 'Isapre', 'Particular', 'Otra']
+/** Previsiones que se ofrecen al registrar (#70): Fonasa, isapres abiertas, FF.AA., particular y otra. */
+export const INSURANCES = [
+  'Fonasa',
+  'Isapre Banmédica',
+  'Isapre Colmena',
+  'Isapre Consalud',
+  'Isapre CruzBlanca',
+  'Isapre Esencial',
+  'Isapre Nueva Masvida',
+  'Isapre Vida Tres',
+  'Capredena',
+  'Dipreca',
+  'Particular',
+  'Otra',
+] as const
+/** 'Isapre' a secas quedó de pacientes antiguos: se sigue mostrando, pero ya no se ofrece. */
+export type Insurance = (typeof INSURANCES)[number] | 'Isapre'
 
 /**
  * Largos máximos de cada texto (regla "a prueba de balas", docs/DISENO.md §6).
