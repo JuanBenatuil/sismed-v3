@@ -19,6 +19,8 @@ export interface StoragePort {
   listConsultations(patientId: string): Promise<Consultation[]>
   /** Consultas de un día (AAAA-MM-DD), de todos los pacientes; las más nuevas primero. */
   listConsultationsOn(date: string): Promise<Consultation[]>
+  /** Consultas sin terminar (ni importadas), de todos los pacientes y fechas; más nuevas primero (#85). */
+  listOpenConsultations(): Promise<Consultation[]>
 
   /** Guarda una foto nueva con su imagen, en una sola operación. */
   addPhoto(photo: Photo, image: Blob): Promise<void>
@@ -29,6 +31,8 @@ export interface StoragePort {
   getPhotoImage(photoId: string): Promise<Blob | undefined>
   /** Borra una foto y su imagen (fotos no elegidas al terminar la consulta, #82). Si no existe, nada. */
   deletePhoto(photoId: string): Promise<void>
+  /** Borra la consulta con sus fotos y su PDF (descartar, #85). No toca al paciente. */
+  deleteConsultation(id: string): Promise<void>
 
   /** PDF que es el informe de la consulta (informes importados, #62). Reemplaza al anterior. */
   saveReportFile(consultationId: string, pdf: Blob): Promise<void>

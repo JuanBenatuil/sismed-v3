@@ -11,7 +11,8 @@ interface Props {
   id: string
   onBack: () => void
   onEdit: () => void
-  onNewConsultation: () => void
+  /** Nueva consulta con el RUN del paciente ya escrito (#85). */
+  onNewConsultation: (run: string) => void
   onOpenConsultation: (id: string) => void
 }
 
@@ -21,7 +22,6 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation, onOpenCon
   const consultations = useLoad((s) => s.listConsultations(id), id)
   if (!patient) return <ScreenHeader title="" onBack={onBack} />
 
-  const hasDraft = consultations?.some((c) => c.status === 'borrador')
   const data: [string, string][] = [
     ['RUN', formatRun(patient.runBody)],
     ['Edad', patient.birthDate ? `${ageOn(patient.birthDate, today)} años` : 'Sin indicar'],
@@ -48,9 +48,13 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation, onOpenCon
             <button type="button" className="btn btn--secondary" onClick={onEdit}>
               Editar datos
             </button>
-            <button type="button" className="btn" onClick={onNewConsultation}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => onNewConsultation(formatRun(patient.runBody))}
+            >
               <Icon name="camera" />
-              {hasDraft ? 'Continuar consulta' : 'Nueva consulta'}
+              Nueva consulta
             </button>
           </div>
         </section>

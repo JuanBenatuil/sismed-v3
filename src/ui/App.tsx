@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { openOrStartConsultation } from '../application/consultations'
+import { useCallback, useState } from 'react'
 import { assignPatientOwners } from '../application/patients'
 import type { StoragePort } from '../ports/StoragePort'
 import { BackupProvider, type BackupController } from './backup'
@@ -9,14 +8,15 @@ import { AjustesScreen } from './screens/AjustesScreen'
 import { ConsultaScreen } from './screens/ConsultaScreen'
 import { ImportarScreen } from './screens/ImportarScreen'
 import { InicioScreen } from './screens/InicioScreen'
+import { NuevaConsultaScreen } from './screens/NuevaConsultaScreen'
 import { PacientesScreen } from './screens/PacientesScreen'
 import { PatientFormScreen } from './screens/PatientFormScreen'
 import { PatientScreen } from './screens/PatientScreen'
 import { ProfilePicker } from './screens/ProfilePicker'
 import { ProfilesProvider, useProfiles } from './profiles'
-import { notifyDataChanged, StorageContext, useLoad, useStorage } from './storage'
+import { notifyDataChanged, StorageContext, useLoad } from './storage'
 
-type Section = 'inicio' | 'pacientes' | 'consulta' | 'ajustes'
+type Section = 'inicio' | 'pacientes' | 'ajustes'
 
 type View =
   | { s: 'inicio' }
@@ -24,21 +24,28 @@ type View =
   | { s: 'nuevo'; run: string }
   | { s: 'paciente'; id: string }
   | { s: 'editar'; id: string }
-  | { s: 'consulta'; id?: string; patientId?: string }
+  /** Datos del paciente antes de las fotos (#85). `from`: a dónde vuelve "Cancelar". */
+  | { s: 'nueva'; run?: string; from?: View }
+  /** `from`: pantalla a la que vuelve la flecha (Inicio o la ficha). */
+  | { s: 'consulta'; id: string; patientId: string; from: 'inicio' | 'paciente' }
   | { s: 'ajustes' }
   | { s: 'importar' }
 
 const sections: { id: Section; label: string; icon: IconName }[] = [
   { id: 'inicio', label: 'Inicio', icon: 'home' },
   { id: 'pacientes', label: 'Pacientes', icon: 'users' },
-  { id: 'consulta', label: 'Consulta', icon: 'camera' },
   { id: 'ajustes', label: 'Ajustes', icon: 'settings' },
 ]
 
+// Una consulta pertenece a la sección desde donde se abrió; "Consulta" ya no está en el menú (#85).
 function sectionOf(v: View): Section {
-  if (v.s === 'inicio') return 'inicio'
-  return v.s === 'consulta' ? 'consulta' : v.s === 'ajustes' || v.s === 'importar' ? 'ajustes' : 'pacientes'
+  if (v.s === 'inicio' || v.s === 'nueva') return 'inicio'
+  if (v.s === 'consulta') return v.from === 'inicio' ? 'inicio' : 'pacientes'
+  return v.s === 'ajustes' || v.s === 'importar' ? 'ajustes' : 'pacientes'
 }
+
+/** Desde la ficha, la consulta vuelve a la ficha; si no, a Inicio. */
+const fromOf = (v: Extract<View, { s: 'nueva' }>) => (v.from?.s === 'paciente' ? 'paciente' : 'inicio')
 
 /** Si lo buscado parece un RUN, se usa para prellenar el formulario de paciente nuevo. */
 function runFromQuery(q: string) {
@@ -69,21 +76,12 @@ function ProfileGate() {
 }
 
 function Shell() {
-  const store = useStorage()
   const { active, choose } = useProfiles()
   // Siempre se abre en Inicio después de elegir perfil (#64).
   const [view, setView] = useState<View>({ s: 'inicio' })
-  // "Consulta" en el menú vuelve a la última consulta abierta.
-  const [lastConsultation, setLastConsultation] = useState<{ id: string; patientId: string }>()
-  const openConsultation = (id: string, patientId: string) => {
-    setLastConsultation({ id, patientId })
-    setView({ s: 'consulta', id, patientId })
-  }
   const section = sectionOf(view)
-  const startConsultation = async (patientId: string) => {
-    const c = await openOrStartConsultation(store, patientId, new Date(), active?.id, active?.templates[0])
-    openConsultation(c.id, patientId)
-  }
+  const goHome = useCallback(() => setView({ s: 'inicio' }), [])
+  const newConsultation = useCallback(() => setView({ s: 'nueva' }), [])
 
   return (
     <div className="app">
@@ -107,9 +105,7 @@ function Shell() {
               type="button"
               className="nav-item"
               aria-current={s.id === section ? 'page' : undefined}
-              onClick={() =>
-                setView(s.id === 'consulta' ? { s: 'consulta', ...lastConsultation } : ({ s: s.id } as View))
-              }
+              onClick={() => setView({ s: s.id } as View)}
             >
               <Icon name={s.icon} />
               {s.label}
@@ -121,7 +117,19 @@ function Shell() {
 
       <main className="main">
         {view.s === 'inicio' && (
-          <InicioScreen onStart={startConsultation} onOpenConsultation={openConsultation} />
+          <InicioScreen
+            onNew={newConsultation}
+            onOpenConsultation={(id, patientId) => setView({ s: 'consulta', id, patientId, from: 'inicio' })}
+          />
+        )}
+        {view.s === 'nueva' && (
+          <NuevaConsultaScreen
+            key={view.run ?? ''}
+            initialRun={view.run}
+            onStarted={(id, patientId) => setView({ s: 'consulta', id, patientId, from: fromOf(view) })}
+            onContinue={(id, patientId) => setView({ s: 'consulta', id, patientId, from: fromOf(view) })}
+            onCancel={() => setView(view.from ?? { s: 'inicio' })}
+          />
         )}
         {view.s === 'pacientes' && (
           <PacientesScreen
@@ -143,14 +151,20 @@ function Shell() {
             id={view.id}
             onBack={() => setView({ s: 'pacientes' })}
             onEdit={() => setView({ s: 'editar', id: view.id })}
-            onNewConsultation={() => startConsultation(view.id)}
-            onOpenConsultation={(cid) => openConsultation(cid, view.id)}
+            onNewConsultation={(run) => setView({ s: 'nueva', run, from: view })}
+            onOpenConsultation={(cid) =>
+              setView({ s: 'consulta', id: cid, patientId: view.id, from: 'paciente' })
+            }
           />
         )}
         {view.s === 'consulta' && (
           <ConsultaScreen
+            key={view.id}
             consultationId={view.id}
-            onBack={view.patientId ? () => setView({ s: 'paciente', id: view.patientId! }) : undefined}
+            onBack={view.from === 'inicio' ? goHome : () => setView({ s: 'paciente', id: view.patientId })}
+            onDiscarded={
+              view.from === 'inicio' ? goHome : () => setView({ s: 'paciente', id: view.patientId })
+            }
           />
         )}
         {view.s === 'ajustes' && <AjustesScreen onImport={() => setView({ s: 'importar' })} />}

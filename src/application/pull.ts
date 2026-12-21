@@ -3,7 +3,7 @@ import type { Patient } from '../domain/patient'
 import { NeedsReconnect, type CloudPort, type RemoteFile } from '../ports/CloudPort'
 import type { StoragePort } from '../ports/StoragePort'
 import type { SyncStatePort } from '../ports/SyncStatePort'
-import { consultationFingerprint, fingerprint, reportFileName } from './backup'
+import { consultationFingerprint, dropPending, fingerprint, reportFileName } from './backup'
 
 /**
  * Trae a este PC lo que otros PCs subieron a la nube (#8).
@@ -51,6 +51,23 @@ export async function runPull(ctx: Ctx): Promise<PullResult> {
   const last = await ctx.sync.getRemoteId(LAST_PULL)
   const since = last ? new Date(Date.parse(last) - MARGIN_MS).toISOString() : undefined
 
+  // Consultas descartadas en otro PC (#85): se sacan aquí antes de mirar las demás.
+  for (const f of await ctx.cloud.listFiles({ appData: true, namePrefix: 'descartada-', since })) {
+    try {
+      const { id } = await readJson<{ id: string }>(ctx.cloud, f)
+      if (typeof id !== 'string' || (await ctx.sync.getRemoteId(`discarded:${id}`))) continue
+      if (await ctx.local.getConsultation(id)) {
+        await ctx.local.deleteConsultation(id)
+        await dropPending(ctx.sync, id)
+        r.consultations++
+      }
+      await ctx.sync.setRemoteId(`discarded:${id}`, f.id)
+    } catch (e) {
+      if (e instanceof NeedsReconnect) throw e
+      r.warnings.push('No se pudo leer una consulta descartada en la nube.')
+      r.incomplete = true
+    }
+  }
   for (const f of await ctx.cloud.listFiles({ appData: true, namePrefix: 'paciente-', since })) {
     if (f.name.includes(' copia')) continue
     try {
@@ -118,6 +135,8 @@ async function pullConsultation(ctx: Ctx, f: RemoteFile, now: Date, r: PullResul
   if (data?.version !== 1 || typeof data.consultation?.id !== 'string' || !data.consultation.patientId) return
   const remote = data.consultation
   const photos = data.photos ?? []
+  // Descartada en algún PC (#85): no vuelve.
+  if (await ctx.sync.getRemoteId(`discarded:${remote.id}`)) return
   const key = `consultation:${remote.id}`
   const hash = consultationFingerprint(remote, photos)
   // Desde ahora este PC sube a los mismos archivos, sin duplicar.

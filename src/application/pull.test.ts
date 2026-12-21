@@ -109,6 +109,50 @@ describe('traer de otro PC', () => {
     expect(await b.sync.list()).toEqual([])
   })
 
+  it('una consulta descartada se va a la papelera y sale de los dos PCs (#85)', async () => {
+    const { a, b, cloud } = twoPcs()
+    const p = makePatient()
+    const c = makeConsultation(p.id)
+    const otra = makeConsultation(p.id)
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    await a.store.saveConsultation(otra)
+    await a.store.addPhoto(makePhoto(c.id), fakeImage('foto'))
+    await a.push()
+    await b.pull()
+    expect(await b.local.getConsultation(c.id)).toBeTruthy()
+
+    // B tenía un cambio sin subir de esa consulta: igual se descarta, y no vuelve a subir.
+    await b.store.saveConsultation({ ...c, reason: 'Cambio en B' })
+    await a.store.deleteConsultation(c.id)
+    expect(await a.local.getConsultation(c.id)).toBeUndefined()
+    await a.push()
+    // Solo queda consulta.json de la otra consulta (comparten carpeta: mismo día y examen).
+    expect([...cloud.files.values()].map((f) => f.name)).toEqual(['consulta.json'])
+
+    await b.pull()
+    expect(await b.local.getConsultation(c.id)).toBeUndefined()
+    expect(await b.local.listPhotos(c.id)).toEqual([])
+    expect(await b.local.getConsultation(otra.id)).toBeTruthy()
+    expect(await b.local.getPatient(p.id)).toBeTruthy()
+    expect(await b.sync.list()).toEqual([])
+    await b.push()
+    expect(await a.pull()).toMatchObject({ consultations: 0 })
+    expect(await a.local.getConsultation(c.id)).toBeUndefined()
+  })
+
+  it('descartar antes de que suba no deja nada en la nube (#85)', async () => {
+    const { a, cloud } = twoPcs()
+    const p = makePatient()
+    const c = makeConsultation(p.id)
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    await a.store.addPhoto(makePhoto(c.id), fakeImage('foto'))
+    await a.store.deleteConsultation(c.id)
+    expect(await a.push()).toMatchObject({ failed: 0 })
+    expect(cloud.files.size).toBe(0)
+  })
+
   it('una consulta terminada le gana a cambios sin terminar del otro PC (#82)', async () => {
     const { a, b } = twoPcs()
     const p = makePatient()

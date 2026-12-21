@@ -1,0 +1,320 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { lookupRun, saveAndStartConsultation } from '../../application/newConsultation'
+import type { FieldErrors, PatientInput } from '../../application/patients'
+import { MONTHS, splitBirthDate, type BirthParts } from '../../domain/birthDate'
+import { STATUS_LABEL } from '../../domain/consultation'
+import { INSURANCES, LIMITS, type Insurance, type Patient } from '../../domain/patient'
+import { splitPhone } from '../../domain/phone'
+import { formatRun } from '../../domain/run'
+import { ScreenHeader } from '../components/ScreenHeader'
+import { formatDate } from '../format'
+import { useProfiles } from '../profiles'
+import { useLoad, useStorage } from '../storage'
+
+const digitsOnly = (v: string) => v.replace(/\D/g, '')
+const time = (iso: string) =>
+  new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+const LATER_STEPS = ['Fotos', 'Elegir fotos', 'Informe', 'Envío']
+
+const emptyForm = (run = ''): PatientInput => ({
+  run,
+  name: '',
+  email: '',
+  birth: { day: '', month: '', year: '' },
+  insurance: undefined,
+  insuranceOther: '',
+})
+
+/** Datos del paciente que ya vino: se rellenan para revisarlos (se conserva su teléfono). */
+function formFrom(p: Patient, run: string): PatientInput {
+  const phone = splitPhone(p.phone)
+  return {
+    run,
+    name: p.name,
+    email: p.email ?? '',
+    birth: splitBirthDate(p.birthDate),
+    insurance: p.insurance,
+    insuranceOther: p.insuranceOther ?? '',
+    phoneCode: phone.code,
+    phoneNumber: phone.number,
+  }
+}
+
+/**
+ * Nueva consulta, paso previo a las fotos (#85): el RUN primero. Casi siempre el paciente es
+ * nuevo; si ya vino, sus datos se rellenan, y si tiene una consulta sin terminar se ofrece seguirla.
+ */
+export function NuevaConsultaScreen({
+  initialRun = '',
+  onStarted,
+  onContinue,
+  onCancel,
+}: {
+  initialRun?: string
+  /** Consulta creada: va a Fotos. */
+  onStarted: (consultationId: string, patientId: string) => void
+  /** Seguir la consulta sin terminar del paciente. */
+  onContinue: (consultationId: string, patientId: string) => void
+  onCancel: () => void
+}) {
+  const store = useStorage()
+  const { active } = useProfiles()
+  const profileId = active?.id
+  const [today] = useState(() => new Date())
+  const [form, setForm] = useState<PatientInput>(() => emptyForm(initialRun))
+  const [errors, setErrors] = useState<FieldErrors>({})
+  const [saving, setSaving] = useState(false)
+  /** Paciente cuyos datos se rellenaron en el formulario. */
+  const [filledId, setFilledId] = useState<string>()
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  const found = useLoad((s) => lookupRun(s, form.run, profileId), `${profileId}|${form.run}`)
+  const existing = found?.kind === 'existe' ? found : undefined
+
+  // Al reconocer el RUN se rellenan los datos; si el RUN cambia a uno nuevo, se limpian.
+  useEffect(() => {
+    if (existing && existing.patient.id !== filledId) {
+      setForm((f) => formFrom(existing.patient, f.run))
+      setFilledId(existing.patient.id)
+      setErrors({})
+    } else if (!existing && filledId && found) {
+      setForm((f) => emptyForm(f.run))
+      setFilledId(undefined)
+    }
+  }, [existing, filledId, found])
+
+  const set =
+    (key: keyof PatientInput, transform: (v: string) => string = (v) => v) =>
+    (e: { target: { value: string } }) =>
+      setForm((f) => ({ ...f, [key]: transform(e.target.value) }))
+  const setBirth =
+    (key: keyof BirthParts, transform: (v: string) => string = (v) => v) =>
+    (e: { target: { value: string } }) =>
+      setForm((f) => ({ ...f, birth: { ...f.birth!, [key]: transform(e.target.value) } }))
+
+  async function submit(e?: FormEvent) {
+    e?.preventDefault()
+    if (saving) return
+    setSaving(true)
+    const r = await saveAndStartConsultation(
+      store,
+      form,
+      existing?.patient,
+      new Date(),
+      profileId,
+      active?.templates[0],
+    )
+    setSaving(false)
+    if (r.ok) onStarted(r.consultation.id, r.patient.id)
+    else setErrors(r.errors)
+  }
+
+  function onRunKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    if (found?.kind === 'nuevo' || existing) nameRef.current?.focus()
+  }
+
+  const runHint = (() => {
+    if (errors.run) return { text: errors.run, tone: 'error' }
+    switch (found?.kind) {
+      case 'nuevo':
+        return { text: 'RUN válido. Paciente nuevo: completa sus datos.', tone: 'ok' }
+      case 'existe':
+        return { text: 'RUN válido. Ya está registrado.', tone: 'ok' }
+      case 'invalido':
+        return found.expectedDv && digitsOnly(form.run).length >= 8
+          ? { text: `El dígito verificador debería ser ${found.expectedDv}. Revisa el RUN.`, tone: 'error' }
+          : { text: 'Escribe el RUN completo, con dígito verificador.', tone: '' }
+      default:
+        return { text: 'Con dígito verificador, con o sin puntos.', tone: '' }
+    }
+  })()
+  const err = (k: keyof FieldErrors) =>
+    errors[k] && <span className="field__hint field__hint--error">{errors[k]}</span>
+
+  return (
+    <>
+      <ScreenHeader
+        crumb={`Nueva consulta · ${formatDate(today.toISOString())}`}
+        title="Datos del paciente"
+        onBack={onCancel}
+      />
+      <form className="content content--fill" onSubmit={submit} noValidate aria-label="Datos del paciente">
+        <div className="steps-bar">
+          <ol className="steps" aria-label="Pasos de la consulta">
+            <li className="step">
+              <span className="step__btn" aria-current="step">
+                Paciente
+              </span>
+            </li>
+            {LATER_STEPS.map((s) => (
+              <li key={s} className="step">
+                {s}
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <section className="card new-visit">
+          {existing?.open && (
+            <div className="notice notice--warn" role="status">
+              <p>
+                <strong>Este paciente tiene una consulta sin terminar</strong> (
+                {formatDate(existing.open.createdAt)}, {time(existing.open.createdAt)}).
+              </p>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => onContinue(existing.open!.id, existing.patient.id)}
+                >
+                  Seguir esa consulta
+                </button>
+                <span className="small">
+                  o usa “Siguiente” para empezar una nueva; la otra queda en “Sin terminar” en Inicio.
+                </span>
+              </div>
+            </div>
+          )}
+          {existing && !existing.open && (
+            <p className="notice" role="status">
+              <strong>Este paciente ya vino antes.</strong>{' '}
+              {existing.last
+                ? `Última consulta: ${existing.last.kind}, ${formatDate(existing.last.date)} (${STATUS_LABEL[existing.last.status].toLowerCase()}). `
+                : ''}
+              Sus datos ya están puestos: revisa que el correo siga siendo el mismo.
+            </p>
+          )}
+
+          <div className="form-grid">
+            <div className="field new-visit__run">
+              <label htmlFor="nv-run">RUN</label>
+              <input
+                id="nv-run"
+                className="num"
+                value={form.run}
+                onChange={set('run')}
+                onKeyDown={onRunKey}
+                placeholder="12.345.678-5"
+                maxLength={12}
+                autoComplete="off"
+                autoFocus
+                aria-invalid={!!errors.run}
+                aria-describedby="nv-run-hint"
+              />
+              <span
+                id="nv-run-hint"
+                className={`field__hint ${runHint.tone ? `field__hint--${runHint.tone}` : ''}`}
+              >
+                {runHint.text}
+              </span>
+            </div>
+            <div className="field">
+              <label htmlFor="nv-name">Nombre completo</label>
+              <input
+                id="nv-name"
+                ref={nameRef}
+                value={form.name}
+                onChange={set('name')}
+                placeholder="Nombre y apellidos"
+                maxLength={LIMITS.name}
+                aria-invalid={!!errors.name}
+              />
+              {err('name')}
+            </div>
+            <div className="field">
+              <label htmlFor="nv-email">Correo (para enviar el informe)</label>
+              <input
+                id="nv-email"
+                type="email"
+                value={form.email}
+                onChange={set('email')}
+                placeholder="paciente@correo.cl"
+                maxLength={LIMITS.email}
+                aria-invalid={!!errors.email}
+              />
+              {err('email')}
+            </div>
+            <fieldset className="field fieldset">
+              <legend>Fecha de nacimiento</legend>
+              <div className="inline-inputs">
+                <input
+                  aria-label="Día"
+                  placeholder="Día"
+                  inputMode="numeric"
+                  maxLength={2}
+                  value={form.birth?.day ?? ''}
+                  onChange={setBirth('day', digitsOnly)}
+                  className="input--day"
+                />
+                <select aria-label="Mes" value={form.birth?.month ?? ''} onChange={setBirth('month')}>
+                  <option value="">Mes</option>
+                  {MONTHS.map((m, i) => (
+                    <option key={m} value={String(i + 1)}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  aria-label="Año"
+                  placeholder="Año"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={form.birth?.year ?? ''}
+                  onChange={setBirth('year', digitsOnly)}
+                  className="input--year"
+                />
+              </div>
+              {err('birth')}
+            </fieldset>
+            <div className="field">
+              <label htmlFor="nv-insurance">Previsión</label>
+              <div className="inline-inputs">
+                <select
+                  id="nv-insurance"
+                  value={form.insurance ?? ''}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, insurance: (e.target.value || undefined) as Insurance }))
+                  }
+                >
+                  <option value="">Sin indicar</option>
+                  {INSURANCES.map((i) => (
+                    <option key={i}>{i}</option>
+                  ))}
+                </select>
+                {form.insurance === 'Otra' && (
+                  <input
+                    aria-label="¿Cuál previsión?"
+                    placeholder="¿Cuál?"
+                    value={form.insuranceOther}
+                    onChange={set('insuranceOther')}
+                    maxLength={LIMITS.insuranceOther}
+                  />
+                )}
+              </div>
+              {err('insuranceOther')}
+            </div>
+          </div>
+          {err('phoneNumber')}
+          <p className="muted small new-visit__foot">
+            {existing
+              ? `RUN ${formatRun(existing.patient.runBody)}. El teléfono y el resto se cambian en su ficha.`
+              : 'El teléfono y el resto de los datos se completan después en la ficha.'}
+          </p>
+        </section>
+
+        <nav className="step-nav" aria-label="Avanzar en la consulta">
+          <button type="button" className="btn btn--secondary" onClick={onCancel}>
+            Cancelar
+          </button>
+          <span className="muted step-nav__hint truncate">Datos del paciente; después vienen las fotos</span>
+          <button type="submit" className="btn step-nav__next" disabled={saving}>
+            Siguiente: Fotos ›
+          </button>
+        </nav>
+      </form>
+    </>
+  )
+}

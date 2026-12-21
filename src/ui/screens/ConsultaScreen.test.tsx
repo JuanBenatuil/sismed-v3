@@ -29,9 +29,16 @@ async function abrirConsulta(store: MemoryStorage) {
   render(<App store={store} />)
   await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
   await user.click(await screen.findByText('Paciente De Prueba'))
-  await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
-  await screen.findByRole('list', { name: 'Pasos de la consulta' })
+  await empezarDesdeFicha(user)
   return { user, p }
+}
+
+/** En la ficha, "Nueva consulta" pasa por Datos del paciente (#85) y llega a Fotos. */
+async function empezarDesdeFicha(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
+  await screen.findByText('RUN válido. Ya está registrado.')
+  await user.click(screen.getByRole('button', { name: 'Siguiente: Fotos ›' }))
+  await screen.findByRole('button', { name: 'Siguiente: Elegir fotos ›' })
 }
 
 type User = ReturnType<typeof userEvent.setup>
@@ -219,21 +226,42 @@ describe('Consulta', () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)
     await user.click(screen.getByRole('button', { name: 'Volver' }))
-    const lista = await screen.findByText('En curso')
-    expect(lista).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Continuar consulta' }))
+    await user.click(await screen.findByText('En curso'))
     expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Volver' }))
     await screen.findByText('En curso')
     expect(within(screen.getByRole('main')).getAllByText('En curso')).toHaveLength(1)
   })
 
-  it('el menú Consulta vuelve a la última consulta abierta', async () => {
+  it('el menú ya no tiene "Consulta": las sin terminar se siguen desde Inicio (#85)', async () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)
-    await user.click(screen.getByRole('button', { name: 'Pacientes' }))
-    await user.click(screen.getByRole('button', { name: 'Consulta' }))
+    expect(screen.queryByRole('button', { name: 'Consulta' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Inicio' }))
+    const lista = await screen.findByRole('list', { name: 'Consultas sin terminar' })
+    expect(within(lista).getByText('Paciente De Prueba')).toBeInTheDocument()
+    await user.click(within(lista).getByRole('button', { name: 'Seguir la consulta de Paciente De Prueba' }))
     expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
+  })
+
+  it('descartar pide confirmación, borra la consulta y deja al paciente (#85)', async () => {
+    const store = new MemoryStorage()
+    const { user, p } = await abrirConsulta(store)
+    await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a')])
+    await screen.findByText('1 tomada')
+    await user.click(screen.getByRole('button', { name: 'Descartar consulta' }))
+    const dialog = screen.getByRole('alertdialog', { name: '¿Descartar esta consulta?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Volver' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(await store.listConsultations(p.id)).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Descartar consulta' }))
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Descartar consulta' }),
+    )
+    expect(await screen.findByRole('heading', { level: 1, name: 'Paciente De Prueba' })).toBeInTheDocument()
+    expect(await store.listConsultations(p.id)).toEqual([])
+    expect(await store.getPatient(p.id)).toBeTruthy()
   })
 })
 
@@ -261,7 +289,7 @@ describe('Enviar por correo', () => {
     await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
     await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
     await user.click(await screen.findByText('Paciente De Prueba'))
-    await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
+    await empezarDesdeFicha(user)
     await irAlEnvio(user)
     await screen.findByTitle('Vista previa del PDF')
 
@@ -309,7 +337,7 @@ describe('Plantillas', () => {
     await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
     await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
     await user.click(await screen.findByText('Paciente De Prueba'))
-    await user.click(await screen.findByRole('button', { name: 'Nueva consulta' }))
+    await empezarDesdeFicha(user)
     await irAlInforme(user)
     const examen = screen.getByLabelText('Examen')
     const texto = () => screen.getByRole('textbox', { name: 'Texto del informe' })

@@ -138,6 +138,24 @@ export function storageContract(name: string, makeStore: () => StoragePort) {
       ])
     })
 
+    it('lista las consultas sin terminar, de todos los días, más nuevas primero (#85)', async () => {
+      const store = makeStore()
+      const ayer = makeConsultation('p1', { date: '2026-12-20', createdAt: '2026-12-20T12:00:00.000Z' })
+      const hoy = makeConsultation('p2', { date: '2026-12-21', createdAt: '2026-12-21T15:00:00.000Z' })
+      await store.saveConsultation(ayer)
+      await store.saveConsultation(hoy)
+      // Enviada pero sin "Terminar consulta" sigue abierta (#82).
+      const enviada = makeConsultation('p1', { status: 'enviada', createdAt: '2026-12-19T12:00:00.000Z' })
+      await store.saveConsultation(enviada)
+      await store.saveConsultation(
+        makeConsultation('p1', { status: 'enviada', finishedAt: '2026-12-21T16:00:00.000Z' }),
+      )
+      await store.saveConsultation(
+        makeConsultation('p1', { status: 'enviada', imported: { fileName: 'a.pdf', hash: 'x' } }),
+      )
+      expect((await store.listOpenConsultations()).map((c) => c.id)).toEqual([hoy.id, ayer.id, enviada.id])
+    })
+
     it('guarda fotos con su imagen y las lista por hora de captura', async () => {
       const store = makeStore()
       const tarde = makePhoto('c1', { takenAt: '2026-12-19T10:05:00.000Z' })
@@ -171,6 +189,27 @@ export function storageContract(name: string, makeStore: () => StoragePort) {
       expect(await store.getPhotoImage(a.id)).toBeUndefined()
       expect(await (await store.getPhotoImage(b.id))?.text()).toBe('b')
       await store.deletePhoto('no-existe')
+    })
+
+    it('borra una consulta con sus fotos y su PDF, sin tocar las demás (#85)', async () => {
+      const store = makeStore()
+      const a = makeConsultation('p1')
+      const b = makeConsultation('p1')
+      await store.saveConsultation(a)
+      await store.saveConsultation(b)
+      const fa = makePhoto(a.id)
+      const fb = makePhoto(b.id)
+      await store.addPhoto(fa, fakeImage('a'))
+      await store.addPhoto(fb, fakeImage('b'))
+      await store.saveReportFile(a.id, new Blob(['pdf-ficticio'], { type: 'application/pdf' }))
+      await store.deleteConsultation(a.id)
+      expect(await store.getConsultation(a.id)).toBeUndefined()
+      expect(await store.listPhotos(a.id)).toEqual([])
+      expect(await store.getPhotoImage(fa.id)).toBeUndefined()
+      expect(await store.getReportFile(a.id)).toBeUndefined()
+      expect((await store.listConsultations('p1')).map((c) => c.id)).toEqual([b.id])
+      expect(await (await store.getPhotoImage(fb.id))?.text()).toBe('b')
+      await store.deleteConsultation('no-existe')
     })
 
     it('guarda el PDF de un informe importado y lo reemplaza (#62)', async () => {

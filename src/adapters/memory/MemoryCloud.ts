@@ -73,9 +73,12 @@ export class MemoryCloud implements CloudPort {
     throw new Error('No existe')
   }
 
+  /** Como en Drive: una carpeta a la papelera se lleva lo que tiene adentro. */
   async trashFile(id: string) {
     this.check()
     this.files.delete(id)
+    for (const [fileId, f] of this.files) if (f.folderId === id) this.files.delete(fileId)
+    for (const [path, folderId] of this.folders) if (folderId === id) this.folders.delete(path)
   }
 
   /** Para tests: simula que otro PC usa la misma nube. */
