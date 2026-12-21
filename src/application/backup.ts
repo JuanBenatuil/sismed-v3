@@ -199,7 +199,8 @@ type Ctx = {
   mail?: MailPort
 }
 
-async function folderFor(ctx: Ctx, consultationId: string) {
+/** Carpeta de la consulta en la nube (la crea si falta). También la usan los adjuntos (#83). */
+export async function folderFor(ctx: Ctx, consultationId: string) {
   const c = await ctx.store.getConsultation(consultationId)
   if (!c) throw new Error('La consulta no existe en este equipo')
   const patient = await ctx.store.getPatient(c.patientId)

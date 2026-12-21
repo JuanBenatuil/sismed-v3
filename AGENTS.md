@@ -94,6 +94,7 @@ src/
                  todo adaptador de StoragePort pasa src/test/storageContract.ts;
                  toda bandeja de salida (SyncStatePort) pasa src/test/syncStateContract.ts
   ui/            componentes, pantallas React y theme/ (tokens.css = tokens de docs/DISENO.md)
+  subir/         página mínima del celular (subir.html) para subir videos por QR (ADR 0006)
   test/          setup de Vitest, helpers y fixtures/ (solo datos ficticios; `fakeRuns()` genera RUNs válidos)
 public/          íconos y recursos de la app (única carpeta con imágenes permitida fuera de fixtures)
 scripts/         guardia-datos.sh y utilidades

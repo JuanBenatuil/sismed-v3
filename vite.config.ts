@@ -33,6 +33,8 @@ export default defineConfig({
       },
     }),
   ],
+  // Dos páginas: la app y la página mínima del celular para subir videos (#83).
+  build: { rollupOptions: { input: { main: 'index.html', subir: 'subir.html' } } },
   server: { port: 5174, strictPort: true },
   preview: { port: 5174, strictPort: true },
   test: {

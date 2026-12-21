@@ -1,4 +1,10 @@
-import { CONSULTATION_LIMITS, isFinished, type Consultation, type Photo } from '../domain/consultation'
+import {
+  CONSULTATION_LIMITS,
+  isFinished,
+  type Attachment,
+  type Consultation,
+  type Photo,
+} from '../domain/consultation'
 import { DEFAULT_TEMPLATES, type ReportTemplate } from '../domain/reportTemplate'
 import type { StoragePort } from '../ports/StoragePort'
 
@@ -184,4 +190,22 @@ export async function discardConsultation(store: StoragePort, id: string) {
   if (!c || isFinished(c) || c.imported) return false
   await store.deleteConsultation(id)
   return true
+}
+
+/** Agrega un adjunto ya guardado en la nube (#83). Si ya estaba, no lo repite. */
+export async function addAttachment(store: StoragePort, consultationId: string, a: Attachment) {
+  const c = await store.getConsultation(consultationId)
+  if (!c) throw new Error('La consulta no existe')
+  const list = (c.attachments ?? []).filter((x) => x.fileId !== a.fileId)
+  const next = { ...c, attachments: [...list, a], updatedAt: new Date().toISOString() }
+  await store.saveConsultation(next)
+  return next
+}
+
+/** Saca un adjunto de la consulta (el archivo en la nube se manda a la papelera aparte). */
+export async function removeAttachment(store: StoragePort, consultationId: string, fileId: string) {
+  const c = await store.getConsultation(consultationId)
+  if (!c) return
+  const attachments = (c.attachments ?? []).filter((x) => x.fileId !== fileId)
+  await store.saveConsultation({ ...c, attachments, updatedAt: new Date().toISOString() })
 }

@@ -11,7 +11,7 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | [0003](0003-almacenamiento-enchufable.md) | Almacenamiento enchufable (StoragePort) y arquitectura hexagonal | Aceptada |
 | [0004](0004-offline-y-sincronizacion.md) | Offline sin bloqueo y cola de sincronización | Aceptada |
 | [0005](0005-informe-pdf-y-correo.md) | Informe con plantilla, PDF en cliente, envío por correo del médico | Aceptada (detalles en Propuesta) |
-| [0006](0006-video-desde-celular.md) | Video desde el celular vía QR | Propuesta |
+| [0006](0006-video-desde-celular.md) | Video desde el celular vía QR | Aceptada |
 | [0007](0007-flujo-de-trabajo-agentico.md) | Flujo de trabajo: Issues + Milestones, ADRs y specs | Aceptada |
 | [0008](0008-ia-post-mvp.md) | IA dentro de la app solo después del MVP | Aceptada |
 | [0009](0009-diseno-visual-navy.md) | Diseño visual "Navy" y guía `docs/DISENO.md` | Aceptada |

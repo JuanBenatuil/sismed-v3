@@ -22,10 +22,26 @@ export interface Consultation {
    * no elegidas. Las antiguas no lo tienen y siguen editables.
    */
   finishedAt?: string
+  /** Archivos que van con el correo como enlace (#83): video del celular u otro archivo. */
+  attachments?: Attachment[]
   /** Informe antiguo traído desde una carpeta (#62): su PDF original es el informe. */
   imported?: { fileName: string; hash: string }
   createdAt: string
   updatedAt: string
+}
+
+/** Adjunto ya guardado en el Drive del médico; el correo lleva su enlace (ADR 0006). */
+export interface Attachment {
+  /** Id del archivo en la nube. */
+  fileId: string
+  name: string
+  /** Bytes. */
+  size?: number
+  mimeType?: string
+  /** Enlace para verlo (cualquiera con el enlace). */
+  link: string
+  source: 'celular' | 'archivo'
+  addedAt: string
 }
 
 /** Una foto de la consulta. La imagen (JPEG) se guarda aparte, por id. */
@@ -48,6 +64,9 @@ export const CONSULTATION_LIMITS = {
   reason: 120,
   photoLabel: 60,
   photosPerConsultation: 60,
+  attachments: 10,
+  /** Un video de un minuto del celular pesa ~100-200 MB; esto deja margen. */
+  attachmentBytes: 1024 * 1024 * 1024,
 } as const
 
 export const STATUS_LABEL: Record<ConsultationStatus, string> = {
@@ -64,4 +83,18 @@ export function isFinished(c: Consultation) {
 /** Fotos que van al informe, en su orden. */
 export function reportPhotos(photos: Photo[]): Photo[] {
   return photos.filter((p) => p.selected).sort((a, b) => a.order - b.order)
+}
+
+/** "38 MB", "850 KB": tamaño corto para mostrar. */
+export function formatSize(bytes?: number) {
+  if (bytes === undefined) return ''
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  const mb = bytes / (1024 * 1024)
+  return `${mb < 10 ? mb.toFixed(1).replace('.', ',') : Math.round(mb)} MB`
+}
+
+/** Lo que se agrega al final del correo: un enlace por adjunto (#83). */
+export function attachmentsText(list: Attachment[] = []) {
+  if (!list.length) return ''
+  return `\n\nAdjuntos:\n${list.map((a) => `- ${a.name}: ${a.link}`).join('\n')}`
 }
