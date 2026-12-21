@@ -50,6 +50,57 @@ describe('traer de otro PC', () => {
     expect(await b.pull()).toMatchObject({ patients: 0, consultations: 0 })
   })
 
+  it('fotos tomadas en los dos PCs en la misma consulta quedan en ambos, aunque haya conflicto (#75)', async () => {
+    const { a, b } = twoPcs()
+    const p = makePatient()
+    const c = makeConsultation(p.id, { updatedAt: '2026-12-20T10:00:00.000Z' })
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    await a.push()
+    await b.pull()
+    // A toma fotos (sin elegirlas aún); B, a la vez, cambia el motivo y toma otra foto.
+    const fa = makePhoto(c.id, { selected: false })
+    await a.store.addPhoto(fa, fakeImage('foto-a'))
+    await a.push()
+    const fb = makePhoto(c.id, { selected: false })
+    await b.store.addPhoto(fb, fakeImage('foto-b'))
+    await b.store.saveConsultation({ ...c, reason: 'Control', updatedAt: '2026-12-20T10:05:00.000Z' })
+
+    await b.pull()
+    await b.push()
+    await a.pull()
+    await a.push()
+    await b.pull()
+
+    for (const pcX of [a, b]) {
+      const ids = (await pcX.local.listPhotos(c.id)).map((x) => x.id).sort()
+      expect(ids).toEqual([fa.id, fb.id].sort())
+    }
+    expect(await (await b.local.getPhotoImage(fa.id))!.text()).toBe('foto-a')
+    expect(await (await a.local.getPhotoImage(fb.id))!.text()).toBe('foto-b')
+    expect((await a.local.getConsultation(c.id))?.reason).toBe('Control')
+  })
+
+  it('si gana la versión de la nube, las fotos de este PC igual se suben (#75)', async () => {
+    const { a, b } = twoPcs()
+    const p = makePatient()
+    const c = makeConsultation(p.id, { updatedAt: '2026-12-20T10:00:00.000Z' })
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    await a.push()
+    await b.pull()
+    const fb = makePhoto(c.id, { selected: false })
+    await b.store.addPhoto(fb, fakeImage('foto-b'))
+    await a.store.saveConsultation({ ...c, reason: 'Desde A', updatedAt: '2026-12-20T10:09:00.000Z' })
+    await a.push()
+
+    await b.pull()
+    await b.push()
+    await a.pull()
+    expect((await a.local.listPhotos(c.id)).map((x) => x.id)).toEqual([fb.id])
+    expect((await b.local.getConsultation(c.id))?.reason).toBe('Desde A')
+  })
+
   it('al editar en el otro PC sube al mismo archivo, sin duplicar', async () => {
     const { a, b, cloud } = twoPcs()
     const p = makePatient()

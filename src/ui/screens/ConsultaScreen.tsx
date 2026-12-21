@@ -96,6 +96,8 @@ function ImportedReport({ consultation: c, onBack }: { consultation: Consultatio
 
 function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: () => void }) {
   const store = useStorage()
+  // Se vuelve a leer cuando llega algo de otro PC (#75).
+  const current = useLoad((s) => s.getConsultation(initial.id), initial.id) ?? initial
   const patient = useLoad((s) => s.getPatient(initial.patientId), initial.patientId)
   const [step, setStep] = useState<Step>(1)
   const [version, setVersion] = useState(0)
@@ -111,6 +113,14 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
   const profile = useProfiles().active
   const templates = profile?.templates ?? DEFAULT_TEMPLATES
   const reasonLabel = fichaLabels(activeDesign(profile?.designs, profile?.designId)).reason
+
+  // Lo que se escribió en otro PC aparece aquí, salvo que aquí haya cambios sin guardar.
+  const adopt = report.adopt
+  useEffect(() => {
+    if (!adopt(current)) return
+    setKind(current.kind)
+    if (document.activeElement?.id !== 'motivo') setReason(current.reason ?? '')
+  }, [current, adopt])
 
   const chooseTemplate = async (t: ReportTemplate) => {
     report.flush()
@@ -347,7 +357,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
         {step === 3 && patient && (
           <PdfStep
             patient={patient}
-            consultation={{ ...initial, kind, reason: reason.trim() || undefined, report: report.text }}
+            consultation={{ ...current, kind, reason: reason.trim() || undefined, report: report.text }}
             photos={inReport}
             onBack={() => setStep(2)}
           />
@@ -396,7 +406,17 @@ function useAutosavedReport(initial: Consultation) {
     setText(c.report ?? '')
   }, [])
 
-  return { text, saving, change, flush, load }
+  /** Toma una versión más nueva que llegó de otro PC, si aquí no hay nada sin guardar. */
+  const adopt = useCallback(
+    (c: Consultation) => {
+      if (pending.current !== null || saving || c.updatedAt <= latest.current.updatedAt) return false
+      load(c)
+      return true
+    },
+    [saving, load],
+  )
+
+  return { text, saving, change, flush, load, adopt }
 }
 
 function PhotoToggle({
