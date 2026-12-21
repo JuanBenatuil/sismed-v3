@@ -125,6 +125,19 @@ export function storageContract(name: string, makeStore: () => StoragePort) {
       expect((await store.listConsultations(p.id)).map((c) => c.id)).toEqual([nueva.id, vieja.id])
     })
 
+    it('lista las consultas de un día, de todos los pacientes, más nuevas primero', async () => {
+      const store = makeStore()
+      const temprano = makeConsultation('p1', { date: '2026-12-21', createdAt: '2026-12-21T12:00:00.000Z' })
+      const tarde = makeConsultation('p2', { date: '2026-12-21', createdAt: '2026-12-21T15:00:00.000Z' })
+      await store.saveConsultation(temprano)
+      await store.saveConsultation(tarde)
+      await store.saveConsultation(makeConsultation('p1', { date: '2026-12-20' }))
+      expect((await store.listConsultationsOn('2026-12-21')).map((c) => c.id)).toEqual([
+        tarde.id,
+        temprano.id,
+      ])
+    })
+
     it('guarda fotos con su imagen y las lista por hora de captura', async () => {
       const store = makeStore()
       const tarde = makePhoto('c1', { takenAt: '2026-12-19T10:05:00.000Z' })

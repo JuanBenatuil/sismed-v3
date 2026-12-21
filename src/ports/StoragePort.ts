@@ -17,6 +17,8 @@ export interface StoragePort {
   getConsultation(id: string): Promise<Consultation | undefined>
   /** Más recientes primero (por fecha). */
   listConsultations(patientId: string): Promise<Consultation[]>
+  /** Consultas de un día (AAAA-MM-DD), de todos los pacientes; las más nuevas primero. */
+  listConsultationsOn(date: string): Promise<Consultation[]>
 
   /** Guarda una foto nueva con su imagen, en una sola operación. */
   addPhoto(photo: Photo, image: Blob): Promise<void>
