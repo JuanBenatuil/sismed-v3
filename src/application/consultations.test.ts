@@ -5,6 +5,9 @@ import { DEFAULT_REPORT_TEMPLATE } from '../domain/reportTemplate'
 import { fakeImage } from '../test/storageContract'
 import {
   addAttachment,
+  saveLastStep,
+  saveReport,
+  startConsultation,
   addPhoto,
   discardConsultation,
   finishConsultation,
@@ -13,7 +16,6 @@ import {
   openOrStartConsultation,
   removeAttachment,
   saveReason,
-  saveReport,
   selectAllPhotos,
   togglePhoto,
 } from './consultations'
@@ -167,5 +169,18 @@ describe('adjuntos (#83)', () => {
     expect((await store.getConsultation(c.id))?.attachments).toEqual([a])
     await removeAttachment(store, c.id, 'f1')
     expect((await store.getConsultation(c.id))?.attachments).toEqual([])
+  })
+})
+
+describe('saveLastStep', () => {
+  it('guarda el paso sin ganarle a lo escrito en otro PC ni pisar el informe', async () => {
+    const store = new MemoryStorage()
+    const c = await startConsultation(store, 'p1', new Date('2026-12-01T10:00:00Z'))
+    const [saved] = await Promise.all([saveReport(store, c, 'Texto'), saveLastStep(store, c.id, 3)])
+    expect(await store.getConsultation(c.id)).toMatchObject({
+      report: 'Texto',
+      lastStep: 3,
+      updatedAt: saved.updatedAt,
+    })
   })
 })
