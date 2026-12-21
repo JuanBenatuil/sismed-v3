@@ -1,6 +1,7 @@
 import '../ui/theme/tokens.css'
 import './subir.css'
 import { uploadInChunks } from '../adapters/google/resumable'
+import { compressVideo } from '../adapters/video/compress'
 import { formatSize } from '../domain/consultation'
 import { sessionFromHash, MAX_BYTES } from './session'
 
@@ -34,10 +35,17 @@ if (!url) {
     if (file.size > MAX_BYTES) return show('El video es demasiado grande. Graba uno más corto.', 'error')
     pick.hidden = true
     bar.hidden = false
-    show(`Subiendo ${formatSize(file.size)}… No cierres esta página.`)
     try {
-      await uploadInChunks(url, file, (sent) => {
-        bar.value = file.size ? Math.round((sent / file.size) * 100) : 100
+      // Se comprime en el celular antes de subir: gasta menos datos y llega antes.
+      show('Preparando el video para que pese menos… No cierres esta página.')
+      bar.value = 0
+      const { blob } = await compressVideo(file, (f) => {
+        bar.value = Math.round(f * 100)
+      })
+      bar.value = 0
+      show(`Subiendo ${formatSize(blob.size)}… No cierres esta página.`)
+      await uploadInChunks(url, blob, (sent) => {
+        bar.value = blob.size ? Math.round((sent / blob.size) * 100) : 100
       })
       bar.value = 100
       lead.textContent = 'Listo.'

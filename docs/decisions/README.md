@@ -20,3 +20,4 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | [0012](0012-pacientes-por-perfil.md) | Cada perfil tiene sus propios pacientes | Aceptada |
 | [0013](0013-importar-historial-pdf.md) | Importar historial: leer PDF con pdf.js y agrupar por RUN | Aceptada |
 | [0014](0014-informe-con-formato.md) | Informe con formato: marcas mínimas en texto y editor TipTap, nunca HTML | Aceptada |
+| [0015](0015-comprimir-videos.md) | Comprimir los videos en el dispositivo antes de subirlos (30 fps, 720p) | Aceptada |
