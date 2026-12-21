@@ -186,6 +186,7 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
                   }
                 >
                   <option value="">Sin indicar</option>
+                  {form.insurance === 'Isapre' && <option>Isapre</option>}
                   {INSURANCES.map((i) => (
                     <option key={i}>{i}</option>
                   ))}
