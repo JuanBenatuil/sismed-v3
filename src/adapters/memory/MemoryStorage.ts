@@ -67,6 +67,10 @@ export class MemoryStorage implements StoragePort {
   async getPhotoImage(photoId: string) {
     return this.images.get(photoId)
   }
+  async deletePhoto(photoId: string) {
+    this.photos.delete(photoId)
+    this.images.delete(photoId)
+  }
 
   async saveReportFile(consultationId: string, pdf: Blob) {
     this.reportFiles.set(consultationId, pdf)

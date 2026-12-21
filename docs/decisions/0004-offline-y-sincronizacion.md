@@ -22,6 +22,11 @@ La consulta no puede detenerse porque se cayó internet, y nunca se puede perder
   (`consulta (copia de … equipo AAAA-MM-DD HH.MM).json`), con aviso en la app. Nada se pierde.
 - Un mismo RUN registrado en dos PCs con distinto id: se deja el del equipo y se avisa.
 - Nunca se borra local sin confirmar copia en la nube.
+- **Única excepción, pedida por JuanDi (2026-12-21, #82):** al apretar "Terminar consulta" se borran las
+  fotos que el médico no eligió para el informe. Es un acto explícito y con confirmación. Se borran en el
+  equipo, sus archivos van a la **papelera** de Drive (recuperables unos días) y los otros PCs las borran al
+  traer la consulta terminada. Una consulta terminada (`finishedAt`) le gana a una sin terminar en un
+  conflicto y ya no se edita.
 
 ## Alternativas descartadas
 - Modo "solo en línea": inaceptable en consulta.

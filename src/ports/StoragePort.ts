@@ -27,6 +27,8 @@ export interface StoragePort {
   /** Fotos de una consulta, por hora de captura. */
   listPhotos(consultationId: string): Promise<Photo[]>
   getPhotoImage(photoId: string): Promise<Blob | undefined>
+  /** Borra una foto y su imagen (fotos no elegidas al terminar la consulta, #82). Si no existe, nada. */
+  deletePhoto(photoId: string): Promise<void>
 
   /** PDF que es el informe de la consulta (informes importados, #62). Reemplaza al anterior. */
   saveReportFile(consultationId: string, pdf: Blob): Promise<void>

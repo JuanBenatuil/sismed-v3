@@ -1,8 +1,11 @@
 /** Algo que falta subir a la nube. Se agrupa por `key`: varios cambios = una subida. */
 export interface OutboxItem {
-  /** `patient:<id>`, `consultation:<id>`, `photo:<id>`, `pdf:<consultationId>` o `mail:<consultationId>` */
+  /**
+   * `patient:<id>`, `consultation:<id>`, `photo:<id>`, `pdf:<consultationId>`, `mail:<consultationId>`
+   * o `trash:<photoId>` (foto borrada que hay que mandar a la papelera de la nube, #82).
+   */
   key: string
-  kind: 'patient' | 'consultation' | 'photo' | 'pdf' | 'mail'
+  kind: 'patient' | 'consultation' | 'photo' | 'pdf' | 'mail' | 'trash'
   id: string
   /** Solo para `photo`: su consulta. */
   consultationId?: string

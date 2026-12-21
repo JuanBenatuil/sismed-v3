@@ -76,6 +76,11 @@ export class SyncingStorage implements StoragePort {
   getPhotoImage(photoId: string) {
     return this.local.getPhotoImage(photoId)
   }
+  async deletePhoto(photoId: string) {
+    await this.local.deletePhoto(photoId)
+    // Si la foto ya subió, su archivo va a la papelera de Drive. Si no alcanzó a subir, no sube.
+    await this.mark('trash', photoId)
+  }
   async saveReportFile(consultationId: string, pdf: Blob) {
     await this.local.saveReportFile(consultationId, pdf)
     await queueReportPdf(this.sync, consultationId, pdf)
@@ -252,6 +257,11 @@ async function upload(ctx: Ctx, item: OutboxItem) {
       }
       return
     }
+    case 'trash': {
+      const fileId = await ctx.sync.getRemoteId(`file:photo:${item.id}`)
+      if (fileId) await ctx.cloud.trashFile(fileId)
+      return
+    }
     case 'pdf': {
       if (!item.blob) return
       const { c, folderId } = await folderFor(ctx, item.id)
@@ -268,7 +278,7 @@ const PHOTOS_AT_ONCE = 4
  * Sube la bandeja de salida. Primero los datos (pacientes, consultas), para que el otro PC sepa
  * enseguida qué fotos vienen; después las fotos, varias a la vez, y al final PDFs y correos.
  * Un error en un elemento no frena a los demás; si el token venció, se detiene y espera un clic.
- * Nunca borra nada local.
+ * Nunca borra nada local (la única baja es la papelera de fotos no elegidas al terminar, #82).
  */
 export async function runBackup(ctx: Ctx): Promise<BackupResult> {
   const result: BackupResult = { uploaded: 0, failed: 0, needsReconnect: false }

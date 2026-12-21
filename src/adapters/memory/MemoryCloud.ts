@@ -73,6 +73,11 @@ export class MemoryCloud implements CloudPort {
     throw new Error('No existe')
   }
 
+  async trashFile(id: string) {
+    this.check()
+    this.files.delete(id)
+  }
+
   /** Para tests: simula que otro PC usa la misma nube. */
   shareWith(other: MemoryCloud) {
     other.folders = this.folders

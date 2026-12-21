@@ -4,6 +4,7 @@ import { MemoryStorage } from '../adapters/memory/MemoryStorage'
 import { MemorySyncState } from '../adapters/memory/MemorySyncState'
 import { fakeImage, makeConsultation, makePatient, makePhoto } from '../test/storageContract'
 import { runBackup, SyncingStorage } from './backup'
+import { finishConsultation } from './consultations'
 import { runPull } from './pull'
 
 /** Un PC: base local, bandeja de salida y la nube compartida. */
@@ -79,6 +80,56 @@ describe('traer de otro PC', () => {
     expect(await (await b.local.getPhotoImage(fa.id))!.text()).toBe('foto-a')
     expect(await (await a.local.getPhotoImage(fb.id))!.text()).toBe('foto-b')
     expect((await a.local.getConsultation(c.id))?.reason).toBe('Control')
+  })
+
+  it('al terminar, las fotos no elegidas se borran en los dos PCs y en la nube (#82)', async () => {
+    const { a, b, cloud } = twoPcs()
+    const p = makePatient()
+    const c = makeConsultation(p.id, { updatedAt: '2026-12-20T10:00:00.000Z' })
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    const keep = makePhoto(c.id, { selected: true })
+    const drop = makePhoto(c.id, { selected: false })
+    await a.store.addPhoto(keep, fakeImage('va'))
+    await a.store.addPhoto(drop, fakeImage('no-va'))
+    await a.push()
+    await b.pull()
+    expect(await b.local.listPhotos(c.id)).toHaveLength(2)
+
+    await finishConsultation(a.store, (await a.local.getConsultation(c.id))!)
+    await a.push()
+    const names = [...cloud.files.values()].map((f) => f.name)
+    expect(names.filter((n) => n.startsWith('foto'))).toHaveLength(1)
+
+    await b.pull()
+    expect((await b.local.listPhotos(c.id)).map((x) => x.id)).toEqual([keep.id])
+    expect(await b.local.getPhotoImage(drop.id)).toBeUndefined()
+    expect((await b.local.getConsultation(c.id))?.finishedAt).toBeTruthy()
+    // B no la vuelve a subir con la foto borrada.
+    expect(await b.sync.list()).toEqual([])
+  })
+
+  it('una consulta terminada le gana a cambios sin terminar del otro PC (#82)', async () => {
+    const { a, b } = twoPcs()
+    const p = makePatient()
+    const c = makeConsultation(p.id, { updatedAt: '2026-12-20T10:00:00.000Z' })
+    await a.store.savePatient(p)
+    await a.store.saveConsultation(c)
+    await a.push()
+    await b.pull()
+    // B agrega una foto sin elegir y edita después de que A terminó.
+    await finishConsultation(a.store, (await a.local.getConsultation(c.id))!)
+    await a.push()
+    const fb = makePhoto(c.id, { selected: false })
+    await b.store.addPhoto(fb, fakeImage('foto-b'))
+    await b.store.saveConsultation({ ...c, reason: 'Tarde', updatedAt: '2099-01-01T00:00:00.000Z' })
+    await b.pull()
+    await b.push()
+    await a.pull()
+    for (const pcX of [a, b]) {
+      expect((await pcX.local.getConsultation(c.id))?.finishedAt).toBeTruthy()
+    }
+    expect(await a.local.listPhotos(c.id)).toEqual([])
   })
 
   it('si gana la versión de la nube, las fotos de este PC igual se suben (#75)', async () => {

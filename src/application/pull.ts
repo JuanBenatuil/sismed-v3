@@ -130,7 +130,11 @@ async function pullConsultation(ctx: Ctx, f: RemoteFile, now: Date, r: PullResul
   if (local && pending) {
     r.conflicts++
     const localPhotos = await ctx.local.listPhotos(local.id)
-    const localWins = local.updatedAt >= remote.updatedAt
+    // Una consulta terminada (#82) le gana a una sin terminar: ya no se edita.
+    const localWins =
+      Boolean(local.finishedAt) !== Boolean(remote.finishedAt)
+        ? Boolean(local.finishedAt)
+        : local.updatedAt >= remote.updatedAt
     const loser = localWins
       ? data
       : { version: 1, consultation: local, patient: data.patient, photos: localPhotos }
@@ -138,6 +142,11 @@ async function pullConsultation(ctx: Ctx, f: RemoteFile, now: Date, r: PullResul
     if (f.parentId) {
       const blob = new Blob([JSON.stringify(loser, null, 2)], { type: 'application/json' })
       await ctx.cloud.putFile(f.parentId, `consulta (copia ${who} ${stamp(now)}).json`, blob)
+    }
+    if (localWins && local.finishedAt) {
+      // Terminada aquí: las fotos no elegidas ya se borraron; no se traen las del otro PC.
+      await ctx.sync.setRemoteId(`synced:${key}`, hash)
+      return
     }
     if (localWins) {
       // Las fotos nunca se borran: las del otro PC se suman a esta versión, que se sube después (#75).
@@ -159,9 +168,13 @@ async function pullConsultation(ctx: Ctx, f: RemoteFile, now: Date, r: PullResul
     (await pullPhotos(ctx, remote.id, photos, f.parentId)) && (await pullReportFile(ctx, remote, f.parentId))
   if (complete) await ctx.sync.setRemoteId(`synced:${key}`, hash)
   else r.incomplete = true
-  // Fotos de este PC que la versión de la nube no lista: se vuelve a subir la consulta con todas (#75).
   const listed = new Set(photos.map((x) => x.id))
-  if ((await ctx.local.listPhotos(remote.id)).some((x) => !listed.has(x.id))) {
+  const extra = (await ctx.local.listPhotos(remote.id)).filter((x) => !listed.has(x.id))
+  if (remote.finishedAt) {
+    // Se terminó en el otro PC (#82): las fotos que ya no lista son las no elegidas, que se borraron.
+    for (const x of extra) await ctx.local.deletePhoto(x.id)
+  } else if (extra.length) {
+    // Fotos de este PC que la versión de la nube no lista: se vuelve a subir la consulta con todas (#75).
     await ctx.sync.enqueue({ key, kind: 'consultation', id: remote.id, at: new Date().toISOString() })
   }
   r.consultations++

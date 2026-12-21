@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   addPhoto,
   applyTemplate,
+  finishConsultation,
   labelPhoto,
   movePhoto,
   saveReason,
@@ -9,9 +10,16 @@ import {
   selectAllPhotos,
   togglePhoto,
 } from '../../application/consultations'
-import { CONSULTATION_LIMITS, reportPhotos, type Consultation, type Photo } from '../../domain/consultation'
+import {
+  CONSULTATION_LIMITS,
+  isFinished,
+  reportPhotos,
+  type Consultation,
+  type Photo,
+} from '../../domain/consultation'
 import { activeDesign, fichaLabels } from '../../domain/pdfDesign'
 import { DEFAULT_TEMPLATES, type ReportTemplate } from '../../domain/reportTemplate'
+import type { Patient } from '../../domain/patient'
 import { formatRun } from '../../domain/run'
 import { useProfiles } from '../profiles'
 import { CameraPanel } from '../components/CameraPanel'
@@ -20,7 +28,7 @@ import { PdfStep } from '../components/PdfStep'
 import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { formatDate } from '../format'
-import { useLoad, useStorage } from '../storage'
+import { notifyDataChanged, useLoad, useStorage } from '../storage'
 import { usePhotoUrl } from '../usePhotoUrl'
 
 type Step = 1 | 2 | 3 | 4
@@ -157,6 +165,28 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
     setStep(n)
   }
   const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
+
+  const [finishing, setFinishing] = useState(false)
+  const finish = async () => {
+    report.flush()
+    await saveReason(store, initial, reason)
+    const fresh = (await store.getConsultation(initial.id)) ?? current
+    await finishConsultation(store, fresh)
+    setFinishing(false)
+    notifyDataChanged()
+  }
+
+  if (isFinished(current)) {
+    return (
+      <FinishedConsultation
+        consultation={current}
+        patient={patient}
+        photos={inReport}
+        crumb={crumb}
+        onBack={onBack}
+      />
+    )
+  }
 
   return (
     <>
@@ -414,7 +444,18 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
           />
         )}
 
-        <StepNav step={step} onGo={goTo} />
+        {step === 4 ? (
+          <FinishNav
+            discard={photos.length - inReport.length}
+            confirming={finishing}
+            onBack={() => goTo(3)}
+            onAsk={() => setFinishing(true)}
+            onCancel={() => setFinishing(false)}
+            onConfirm={() => void finish()}
+          />
+        ) : (
+          <StepNav step={step} onGo={goTo} />
+        )}
       </div>
     </>
   )
@@ -452,6 +493,114 @@ function StepNav({ step, onGo }: { step: Step; onGo: (n: Step) => void }) {
         <span className="step-nav__next" />
       )}
     </nav>
+  )
+}
+
+/** Último paso: "Terminar consulta", con confirmación en la misma barra (#82). */
+function FinishNav({
+  discard,
+  confirming,
+  onBack,
+  onAsk,
+  onCancel,
+  onConfirm,
+}: {
+  discard: number
+  confirming: boolean
+  onBack: () => void
+  onAsk: () => void
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const warning =
+    discard === 0
+      ? 'La consulta queda solo para leer. ¿Terminar?'
+      : `Se borran ${discard === 1 ? 'la foto no elegida' : `las ${discard} fotos no elegidas`} y la consulta queda solo para leer. ¿Terminar?`
+  return (
+    <nav className="step-nav" aria-label="Avanzar en la consulta">
+      <button type="button" className="btn btn--secondary" onClick={onBack} disabled={confirming}>
+        ‹ Atrás: Informe
+      </button>
+      {confirming ? (
+        <>
+          <span className="step-nav__hint step-nav__warn truncate" role="alert" title={warning}>
+            {warning}
+          </span>
+          <span className="actions actions--tight step-nav__next">
+            <button type="button" className="btn btn--secondary" onClick={onCancel}>
+              Cancelar
+            </button>
+            <button type="button" className="btn" onClick={onConfirm}>
+              Sí, terminar
+            </button>
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="muted step-nav__hint truncate">
+            Paso 4 de 4: {STEP_HINT[4]}. Al final, termina la consulta.
+          </span>
+          <button type="button" className="btn step-nav__next" onClick={onAsk}>
+            Terminar consulta
+          </button>
+        </>
+      )}
+    </nav>
+  )
+}
+
+/** Consulta terminada (#82): solo lectura. PDF, fotos del informe y descarga. */
+function FinishedConsultation({
+  consultation: c,
+  patient,
+  photos,
+  crumb,
+  onBack,
+}: {
+  consultation: Consultation
+  patient?: Patient
+  photos: Photo[]
+  crumb: string
+  onBack?: () => void
+}) {
+  const status = c.sentAt
+    ? `Terminada · enviada el ${formatDate(c.sentAt)} a ${c.sentTo}`
+    : `Terminada el ${formatDate(c.finishedAt!)} · sin enviar`
+  return (
+    <>
+      <ScreenHeader crumb={crumb} title={`${c.kind} · ${formatDate(c.date)}`} onBack={onBack} />
+      <div className="content content--fill">
+        <div className="steps-bar">
+          <span className="finished__status truncate" title={status}>
+            {status}
+          </span>
+          <span className="muted small">Solo lectura</span>
+        </div>
+        {patient && (
+          <PdfStep
+            patient={patient}
+            consultation={c}
+            photos={photos}
+            readOnly={
+              <>
+                <h2 className="card__title">Fotos del informe ({photos.length})</h2>
+                {photos.length === 0 ? (
+                  <p className="muted small" style={{ margin: 0 }}>
+                    El informe va sin fotos.
+                  </p>
+                ) : (
+                  <div className="thumbs report-side__thumbs">
+                    {photos.map((p, i) => (
+                      <PhotoThumb key={p.id} photo={p} n={i + 1} position={i + 1} />
+                    ))}
+                  </div>
+                )}
+              </>
+            }
+          />
+        )}
+      </div>
+    </>
   )
 }
 

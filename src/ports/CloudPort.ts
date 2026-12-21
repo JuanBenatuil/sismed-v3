@@ -13,6 +13,8 @@ export interface CloudPort {
   /** Busca archivos que creó la app (#8). `since`: solo modificados después (ISO). */
   listFiles(q: FileQuery): Promise<RemoteFile[]>
   readFile(id: string): Promise<Blob>
+  /** Manda un archivo a la papelera de la nube (se puede recuperar unos días). Si ya no está, nada. */
+  trashFile(id: string): Promise<void>
 }
 
 export interface FileQuery {

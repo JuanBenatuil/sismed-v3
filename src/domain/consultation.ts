@@ -17,6 +17,11 @@ export interface Consultation {
   /** Último envío por correo al paciente (#15). */
   sentTo?: string
   sentAt?: string
+  /**
+   * Cuándo se terminó (#82). Desde ahí la consulta es solo lectura y ya no tiene fotos
+   * no elegidas. Las antiguas no lo tienen y siguen editables.
+   */
+  finishedAt?: string
   /** Informe antiguo traído desde una carpeta (#62): su PDF original es el informe. */
   imported?: { fileName: string; hash: string }
   createdAt: string
@@ -49,6 +54,11 @@ export const STATUS_LABEL: Record<ConsultationStatus, string> = {
   borrador: 'En curso',
   terminada: 'Terminada',
   enviada: 'Enviada',
+}
+
+/** Terminada con el botón "Terminar consulta" (#82): solo lectura. */
+export function isFinished(c: Consultation) {
+  return Boolean(c.finishedAt)
 }
 
 /** Fotos que van al informe, en su orden. */

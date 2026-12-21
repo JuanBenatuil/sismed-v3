@@ -146,6 +146,19 @@ export class GoogleDrive implements CloudPort {
     return (await this.call(`${API}/files/${encodeURIComponent(id)}?alt=media`)).blob()
   }
 
+  async trashFile(id: string) {
+    try {
+      await this.call(`${API}/files/${encodeURIComponent(id)}?fields=id`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trashed: true }),
+      })
+    } catch (e) {
+      // Ya la borraron a mano en Drive: no hay nada que hacer.
+      if (!(e instanceof Error && e.message.endsWith('404'))) throw e
+    }
+  }
+
   /** Correo de la cuenta conectada. */
   async email(): Promise<string> {
     const res = await this.call(`${API}/about?fields=user(emailAddress)`)

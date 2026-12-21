@@ -160,6 +160,19 @@ export function storageContract(name: string, makeStore: () => StoragePort) {
       await expect(store.updatePhoto(makePhoto('c1'))).rejects.toThrow()
     })
 
+    it('borra una foto con su imagen, sin tocar las demás (#82)', async () => {
+      const store = makeStore()
+      const a = makePhoto('c1')
+      const b = makePhoto('c1')
+      await store.addPhoto(a, fakeImage('a'))
+      await store.addPhoto(b, fakeImage('b'))
+      await store.deletePhoto(a.id)
+      expect((await store.listPhotos('c1')).map((p) => p.id)).toEqual([b.id])
+      expect(await store.getPhotoImage(a.id)).toBeUndefined()
+      expect(await (await store.getPhotoImage(b.id))?.text()).toBe('b')
+      await store.deletePhoto('no-existe')
+    })
+
     it('guarda el PDF de un informe importado y lo reemplaza (#62)', async () => {
       const store = makeStore()
       expect(await store.getReportFile('c1')).toBeUndefined()
