@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Consultation, Photo } from '../../domain/consultation'
+import { isFinished, type Consultation, type Photo } from '../../domain/consultation'
 import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
 
@@ -69,6 +69,11 @@ export class DexieStorage implements StoragePort {
     return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
 
+  async listOpenConsultations() {
+    const list = await this.db.consultations.filter((c) => !isFinished(c) && !c.imported).toArray()
+    return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }
+
   async addPhoto(photo: Photo, image: Blob) {
     await this.db.transaction('rw', this.db.photos, this.db.photoImages, async () => {
       await this.db.photoImages.put({ id: photo.id, image })
@@ -92,6 +97,17 @@ export class DexieStorage implements StoragePort {
     await this.db.transaction('rw', this.db.photos, this.db.photoImages, async () => {
       await this.db.photos.delete(photoId)
       await this.db.photoImages.delete(photoId)
+    })
+  }
+
+  async deleteConsultation(id: string) {
+    const { consultations, photos, photoImages, reportFiles } = this.db
+    await this.db.transaction('rw', [consultations, photos, photoImages, reportFiles], async () => {
+      const ids = (await photos.where('consultationId').equals(id).primaryKeys()) as string[]
+      await photos.bulkDelete(ids)
+      await photoImages.bulkDelete(ids)
+      await reportFiles.delete(id)
+      await consultations.delete(id)
     })
   }
 

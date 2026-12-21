@@ -1,4 +1,4 @@
-import { CONSULTATION_LIMITS, type Consultation, type Photo } from '../domain/consultation'
+import { CONSULTATION_LIMITS, isFinished, type Consultation, type Photo } from '../domain/consultation'
 import { DEFAULT_TEMPLATES, type ReportTemplate } from '../domain/reportTemplate'
 import type { StoragePort } from '../ports/StoragePort'
 
@@ -19,7 +19,17 @@ export async function openOrStartConsultation(
   template: ReportTemplate = DEFAULT_TEMPLATES[0],
 ): Promise<Consultation> {
   const draft = (await store.listConsultations(patientId)).find((c) => c.status === 'borrador')
-  if (draft) return draft
+  return draft ?? startConsultation(store, patientId, now, profileId, template)
+}
+
+/** Crea una consulta nueva aunque el paciente tenga otra sin terminar (#85). */
+export async function startConsultation(
+  store: StoragePort,
+  patientId: string,
+  now = new Date(),
+  profileId?: string,
+  template: ReportTemplate = DEFAULT_TEMPLATES[0],
+): Promise<Consultation> {
   const iso = now.toISOString()
   const c: Consultation = {
     id: crypto.randomUUID(),
@@ -163,4 +173,15 @@ export async function finishConsultation(store: StoragePort, c: Consultation): P
   }
   await store.saveConsultation(done)
   return done
+}
+
+/**
+ * Descarta una consulta sin terminar (#85): se borran sus fotos y su informe; el paciente queda.
+ * Una terminada o importada no se descarta. Devuelve si se borró.
+ */
+export async function discardConsultation(store: StoragePort, id: string) {
+  const c = await store.getConsultation(id)
+  if (!c || isFinished(c) || c.imported) return false
+  await store.deleteConsultation(id)
+  return true
 }

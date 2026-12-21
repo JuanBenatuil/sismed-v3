@@ -5,6 +5,7 @@ import { DEFAULT_REPORT_TEMPLATE } from '../domain/reportTemplate'
 import { fakeImage } from '../test/storageContract'
 import {
   addPhoto,
+  discardConsultation,
   finishConsultation,
   labelPhoto,
   movePhoto,
@@ -131,5 +132,19 @@ describe('terminar consulta (#82)', () => {
     const { store, c } = await setup()
     const done = await finishConsultation(store, { ...c, status: 'enviada' })
     expect(done.status).toBe('enviada')
+  })
+})
+
+describe('descartar consulta (#85)', () => {
+  it('borra una sin terminar con sus fotos, pero no una terminada', async () => {
+    const { store, c, photos } = await setup(2)
+    const otra = await setup(0)
+    await finishConsultation(otra.store, otra.c)
+    expect(await discardConsultation(otra.store, otra.c.id)).toBe(false)
+    expect(await otra.store.getConsultation(otra.c.id)).toBeTruthy()
+
+    expect(await discardConsultation(store, c.id)).toBe(true)
+    expect(await store.getConsultation(c.id)).toBeUndefined()
+    expect(await photos()).toEqual([])
   })
 })

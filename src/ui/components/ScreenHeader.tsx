@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useOnline } from '../useOnline'
 import { Icon } from './Icon'
 import { OfflineBanner } from './OfflineBanner'
@@ -6,10 +7,13 @@ export function ScreenHeader({
   crumb,
   title,
   onBack,
+  actions,
 }: {
   crumb?: string
   title: string
   onBack?: () => void
+  /** Botones a la derecha de la cabecera (p. ej. "Descartar consulta", #85). */
+  actions?: ReactNode
 }) {
   const online = useOnline()
   return (
@@ -32,6 +36,7 @@ export function ScreenHeader({
             </h1>
           </div>
         </div>
+        {actions && <div className="header__actions">{actions}</div>}
       </header>
       {!online && <OfflineBanner />}
     </>

@@ -1,4 +1,4 @@
-import type { Consultation, Photo } from '../../domain/consultation'
+import { isFinished, type Consultation, type Photo } from '../../domain/consultation'
 import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
 
@@ -50,6 +50,12 @@ export class MemoryStorage implements StoragePort {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((c) => structuredClone(c))
   }
+  async listOpenConsultations() {
+    return [...this.consultations.values()]
+      .filter((c) => !isFinished(c) && !c.imported)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((c) => structuredClone(c))
+  }
   async addPhoto(photo: Photo, image: Blob) {
     this.photos.set(photo.id, structuredClone(photo))
     this.images.set(photo.id, image)
@@ -70,6 +76,16 @@ export class MemoryStorage implements StoragePort {
   async deletePhoto(photoId: string) {
     this.photos.delete(photoId)
     this.images.delete(photoId)
+  }
+
+  async deleteConsultation(id: string) {
+    for (const [photoId, p] of this.photos) {
+      if (p.consultationId !== id) continue
+      this.photos.delete(photoId)
+      this.images.delete(photoId)
+    }
+    this.reportFiles.delete(id)
+    this.consultations.delete(id)
   }
 
   async saveReportFile(consultationId: string, pdf: Blob) {

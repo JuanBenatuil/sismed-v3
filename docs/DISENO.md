@@ -56,8 +56,8 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 │  Logo    │ Cabecera: ‹ volver · contexto (opcional) · Título │
 │ SisMed   ├──────────────────────────────────────────────┤
 │          │ (banner "Sin conexión" si aplica)             │
-│ Pacientes│                                              │
-│ Consulta │   Contenido en tarjetas blancas               │
+│ Inicio   │                                              │
+│ Pacientes│   Contenido en tarjetas blancas               │
 │ Ajustes  │   ancho máx. 1160 px                         │
 │          │                                              │
 │ respaldo │                                              │
@@ -66,7 +66,8 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 ```
 
 - **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto (la activa es una franja de borde a borde, sin esquinas redondeadas), y abajo el **estado del respaldo** y el perfil activo ("Cambiar perfil"). Es una app de computador (ventana de 1280 px o más); no se diseña para celular.
-- **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px **solo si aporta** (ej. paciente y RUN en la consulta; nunca "SisMed" ni repetir la sección) y título en 20 px.
+- **Menú**: solo Inicio, Pacientes y Ajustes (#85). No hay ítem "Consulta": las consultas se abren desde Inicio (sin terminar) o desde la ficha, y el menú marca la sección de donde se abrió.
+- **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px **solo si aporta** (ej. paciente y RUN en la consulta; nunca "SisMed" ni repetir la sección) y título en 20 px. A la derecha, acciones secundarias de la pantalla si hacen falta (ej. "Descartar consulta").
 - **Contenido**: tarjetas blancas con borde de 1 px sobre `--bg`. Máximo ~3 tarjetas visibles por fila.
 
 ## 3. Componentes
@@ -85,6 +86,8 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 | Indicador de guardado | "✓ Guardado en este equipo y en Drive" (o solo "en este equipo" sin conexión), discreto, junto a los pasos. |
 | Lista de pacientes | Tabla: Nombre · RUN · Edad · Previsión · Actualizado, con encabezados de columna. **Sin avatares de iniciales** (solo los perfiles de médico llevan avatar). |
 | Avatar | Solo en la pantalla de perfiles: círculo con iniciales; color del perfil (teal o navy). |
+| Aviso en la tarjeta | `.notice`: caja `--info-bg` (o `--warn-bg` con borde `--warn-border` si pide decidir algo), texto 14, una frase en negrita y a lo más un botón chico. Ej. "Este paciente ya vino antes." / "Tiene una consulta sin terminar" + "Seguir esa consulta". |
+| Confirmación destructiva | Diálogo centrado (`.scrim` + `.dialog`, sombra flotante): pregunta como título, qué se borra y qué queda, "Volver" (foco) y el botón rojo `--danger` con el verbo ("Descartar consulta"). Escape cierra. Solo para acciones que borran datos. |
 | Vista de cámara | Única zona oscura permitida (`#0D1B26`), con botón blanco grande "Capturar foto" y atajo pedal/espacio. |
 
 ## 4. Pantallas de referencia
@@ -92,11 +95,12 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 
 1. **¿Quién atiende hoy?** — perfiles tipo Netflix sobre fondo navy, "Agregar perfil", cuenta conectada abajo.
-1. **Inicio** (#64) — la app abre aquí tras elegir perfil. Campo grande "RUN o nombre" con el cursor puesto: Enter con un paciente del perfil lleva directo a Fotos (retoma la consulta en curso); con un RUN nuevo aparece el alta rápida en la misma tarjeta (nombre obligatorio, correo, fecha y previsión) y Enter lleva a Fotos. A la derecha, "Hoy": consultas del día con su estado.
+1. **Inicio** (#85) — la app abre aquí tras elegir perfil. Casi siempre el paciente es nuevo: arriba un botón grande "Nueva consulta" (atajo N). Debajo, "Sin terminar": consultas abiertas de cualquier día con "Seguir" y "Descartar". A la derecha, "Terminadas hoy". No se buscan pacientes aquí (eso es Pacientes).
+1. **Datos del paciente** (#85) — paso previo a Fotos, con "Paciente › Fotos › …" arriba y la barra Cancelar / "Siguiente: Fotos ›". El RUN va primero: si es nuevo se completan nombre, correo, fecha y previsión; si ya vino, se rellenan sus datos y se avisa su última consulta; si tiene una sin terminar, se ofrece "Seguir esa consulta" o empezar otra.
 2. **Pacientes** — buscador grande "Buscar por RUN o nombre", botón "Paciente nuevo" y tabla de pacientes recientes.
 3. **Paciente nuevo** — formulario en 2 columnas; el RUN se valida mientras se escribe.
-4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal, consultas anteriores con miniaturas.
-5. **Consulta** — 3 pasos: Fotos (cámara + miniaturas seleccionables), Informe (plantilla + editor + fotos elegidas), PDF y envío (vista previa del PDF + panel de envío).
+4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal (pasa por Datos del paciente con su RUN puesto), consultas anteriores con miniaturas.
+5. **Consulta** — 4 pasos: Fotos, Elegir fotos, Informe y Envío (ver "Pasos de consulta"). Mientras no esté terminada, "Descartar consulta" en la cabecera.
 6. **Ajustes** — tarjetas: cuenta y respaldo, perfil y membrete, plantillas, cámara.
 
 ## 5. Reglas para mantenerlo limpio (checklist de PR con UI)

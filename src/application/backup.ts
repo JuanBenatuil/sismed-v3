@@ -60,6 +60,9 @@ export class SyncingStorage implements StoragePort {
   listConsultationsOn(date: string) {
     return this.local.listConsultationsOn(date)
   }
+  listOpenConsultations() {
+    return this.local.listOpenConsultations()
+  }
   async addPhoto(photo: Photo, image: Blob) {
     await this.local.addPhoto(photo, image)
     await this.mark('photo', photo.id, photo.consultationId)
@@ -81,6 +84,18 @@ export class SyncingStorage implements StoragePort {
     // Si la foto ya subió, su archivo va a la papelera de Drive. Si no alcanzó a subir, no sube.
     await this.mark('trash', photoId)
   }
+  /**
+   * Descarta una consulta (#85): se borra en el equipo, lo que faltaba subir de ella ya no sube,
+   * y en la nube sus archivos van a la papelera y queda un aviso para que los otros PCs la saquen.
+   */
+  async deleteConsultation(id: string) {
+    const photos = await this.local.listPhotos(id)
+    await this.local.deleteConsultation(id)
+    await dropPending(this.sync, id)
+    // Cada foto que ya subió va a la papelera, igual que al borrar una foto (#82).
+    for (const p of photos) await this.mark('trash', p.id)
+    await this.mark('discard', id)
+  }
   async saveReportFile(consultationId: string, pdf: Blob) {
     await this.local.saveReportFile(consultationId, pdf)
     await queueReportPdf(this.sync, consultationId, pdf)
@@ -90,6 +105,19 @@ export class SyncingStorage implements StoragePort {
     return this.local.getReportFile(consultationId)
   }
 }
+
+/** Saca de la bandeja de salida lo pendiente de una consulta que ya no existe (#85). */
+export async function dropPending(sync: SyncStatePort, consultationId: string) {
+  for (const i of await sync.list()) {
+    const mine =
+      i.consultationId === consultationId ||
+      (['consultation', 'pdf', 'mail'].includes(i.kind) && i.id === consultationId)
+    if (mine) await sync.done(i.key, i.at)
+  }
+}
+
+/** Aviso en la carpeta oculta de la app: esta consulta se descartó (#85). */
+export const discardFile = (consultationId: string) => `descartada-${consultationId}.json`
 
 /** Deja el PDF del informe en la bandeja de salida (reemplaza al anterior de la misma consulta). */
 export async function queueReportPdf(sync: SyncStatePort, consultationId: string, pdf: Blob) {
@@ -262,6 +290,20 @@ async function upload(ctx: Ctx, item: OutboxItem) {
       if (fileId) await ctx.cloud.trashFile(fileId)
       return
     }
+    case 'discard': {
+      // Primero el aviso para los otros PCs; después sus archivos a la papelera (30 días en Drive).
+      // Las fotos ya se fueron con sus propios elementos `trash`. La carpeta se va solo si quedó
+      // vacía: otra consulta del mismo día y examen usa la misma carpeta.
+      await ctx.cloud.writeAppFile(discardFile(item.id), JSON.stringify({ id: item.id, at: item.at }))
+      for (const key of [`file:consulta:${item.id}`, `file:pdf:${item.id}`]) {
+        const fileId = await ctx.sync.getRemoteId(key)
+        if (fileId) await ctx.cloud.trashFile(fileId)
+      }
+      const folderId = await ctx.sync.getRemoteId(`folder:${item.id}`)
+      if (folderId && !(await ctx.cloud.listFiles({ parentId: folderId })).length)
+        await ctx.cloud.trashFile(folderId)
+      return
+    }
     case 'pdf': {
       if (!item.blob) return
       const { c, folderId } = await folderFor(ctx, item.id)
@@ -284,7 +326,15 @@ export async function runBackup(ctx: Ctx): Promise<BackupResult> {
   const result: BackupResult = { uploaded: 0, failed: 0, needsReconnect: false }
   const items = await ctx.sync.list()
   const rank = (i: OutboxItem) =>
-    i.kind === 'patient' ? 0 : i.kind === 'consultation' ? 1 : i.kind === 'photo' ? 2 : 3
+    i.kind === 'patient'
+      ? 0
+      : i.kind === 'consultation'
+        ? 1
+        : i.kind === 'photo'
+          ? 2
+          : i.kind === 'discard'
+            ? 4
+            : 3
   const ordered = [...items].sort((a, b) => rank(a) - rank(b))
   const one = async (item: OutboxItem) => {
     try {

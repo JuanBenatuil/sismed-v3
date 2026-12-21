@@ -2,10 +2,11 @@
 export interface OutboxItem {
   /**
    * `patient:<id>`, `consultation:<id>`, `photo:<id>`, `pdf:<consultationId>`, `mail:<consultationId>`
-   * o `trash:<photoId>` (foto borrada que hay que mandar a la papelera de la nube, #82).
+   * `trash:<photoId>` (foto borrada que hay que mandar a la papelera de la nube, #82)
+   * o `discard:<consultationId>` (consulta descartada: su carpeta va a la papelera, #85).
    */
   key: string
-  kind: 'patient' | 'consultation' | 'photo' | 'pdf' | 'mail' | 'trash'
+  kind: 'patient' | 'consultation' | 'photo' | 'pdf' | 'mail' | 'trash' | 'discard'
   id: string
   /** Solo para `photo`: su consulta. */
   consultationId?: string

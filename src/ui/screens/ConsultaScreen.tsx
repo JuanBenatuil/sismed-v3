@@ -23,6 +23,7 @@ import type { Patient } from '../../domain/patient'
 import { formatRun } from '../../domain/run'
 import { useProfiles } from '../profiles'
 import { CameraPanel } from '../components/CameraPanel'
+import { DiscardDialog } from '../components/DiscardDialog'
 import { Icon } from '../components/Icon'
 import { PdfStep } from '../components/PdfStep'
 import { ReportEditor } from '../components/ReportEditor'
@@ -39,7 +40,16 @@ const STEPS: { n: Step; label: string }[] = [
   { n: 4, label: 'Envío' },
 ]
 
-export function ConsultaScreen({ consultationId, onBack }: { consultationId?: string; onBack?: () => void }) {
+export function ConsultaScreen({
+  consultationId,
+  onBack,
+  onDiscarded,
+}: {
+  consultationId?: string
+  onBack?: () => void
+  /** Se descartó la consulta (#85): volver a Inicio. */
+  onDiscarded?: () => void
+}) {
   const consultation = useLoad(
     (s) => (consultationId ? s.getConsultation(consultationId) : Promise.resolve(undefined)),
     consultationId ?? '',
@@ -52,7 +62,7 @@ export function ConsultaScreen({ consultationId, onBack }: { consultationId?: st
           <section className="card empty">
             <h2 className="card__title">No hay una consulta abierta</h2>
             <p className="muted" style={{ margin: 0 }}>
-              Para empezar una, abre la ficha de un paciente y usa “Nueva consulta”.
+              Para empezar una, usa “Nueva consulta” en Inicio.
             </p>
           </section>
         </div>
@@ -61,7 +71,9 @@ export function ConsultaScreen({ consultationId, onBack }: { consultationId?: st
   }
   if (!consultation) return <ScreenHeader title="" onBack={onBack} />
   if (consultation.imported) return <ImportedReport consultation={consultation} onBack={onBack} />
-  return <ConsultaEditor key={consultation.id} initial={consultation} onBack={onBack} />
+  return (
+    <ConsultaEditor key={consultation.id} initial={consultation} onBack={onBack} onDiscarded={onDiscarded} />
+  )
 }
 
 /** Informe antiguo importado (#62): se muestra su PDF original, sin editar. */
@@ -103,7 +115,15 @@ function ImportedReport({ consultation: c, onBack }: { consultation: Consultatio
   )
 }
 
-function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: () => void }) {
+function ConsultaEditor({
+  initial,
+  onBack,
+  onDiscarded,
+}: {
+  initial: Consultation
+  onBack?: () => void
+  onDiscarded?: () => void
+}) {
   const store = useStorage()
   // Se vuelve a leer cuando llega algo de otro PC (#75).
   const current = useLoad((s) => s.getConsultation(initial.id), initial.id) ?? initial
@@ -167,6 +187,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
   const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
 
   const [finishing, setFinishing] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
   const finish = async () => {
     report.flush()
     await saveReason(store, initial, reason)
@@ -190,7 +211,26 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
 
   return (
     <>
-      <ScreenHeader crumb={crumb} title={`${kind} · ${formatDate(initial.date)}`} onBack={onBack} />
+      <ScreenHeader
+        crumb={crumb}
+        title={`${kind} · ${formatDate(initial.date)}`}
+        onBack={onBack}
+        actions={
+          onDiscarded && (
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => setDiscarding(true)}>
+              Descartar consulta
+            </button>
+          )
+        }
+      />
+      {discarding && onDiscarded && (
+        <DiscardDialog
+          consultationId={initial.id}
+          patientName={patient?.name ?? 'este paciente'}
+          onCancel={() => setDiscarding(false)}
+          onDone={onDiscarded}
+        />
+      )}
       <div className="content content--fill">
         <div className="steps-bar">
           <ol className="steps" aria-label="Pasos de la consulta">
