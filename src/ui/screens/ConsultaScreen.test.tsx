@@ -49,6 +49,9 @@ describe('Consulta', () => {
     // La más reciente queda primera en la lista (#67).
     const fotos = screen.getAllByRole('button', { name: /^Foto \d/ }).map((b) => b.getAttribute('aria-label'))
     expect(fotos).toEqual(['Foto 3', 'Foto 2', 'Foto 1'])
+    // La última agregada se destaca como confirmación (#76).
+    expect(screen.getByRole('button', { name: 'Foto 3' })).toHaveTextContent('Recién tomada')
+    expect(screen.getAllByText('Recién tomada')).toHaveLength(1)
 
     await user.click(screen.getByRole('button', { name: 'Foto 1' }))
     expect(await screen.findByText('2 de 3 para el informe')).toBeInTheDocument()

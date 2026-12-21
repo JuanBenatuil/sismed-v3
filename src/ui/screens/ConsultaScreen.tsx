@@ -102,6 +102,8 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
   const photos = useLoad((s) => s.listPhotos(initial.id), `${initial.id}:${version}`) ?? []
   const refresh = () => setVersion((v) => v + 1)
   const [error, setError] = useState('')
+  /** Última foto agregada: la lista la muestra y la destaca como confirmación (#76). */
+  const [lastId, setLastId] = useState<string>()
   const report = useAutosavedReport(initial)
   const [kind, setKind] = useState(initial.kind)
   const [reason, setReason] = useState(initial.reason ?? '')
@@ -124,6 +126,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
     async (image: Blob) => {
       const r = await addPhoto(store, initial.id, image)
       setError(r.ok ? '' : r.error)
+      if (r.ok) setLastId(r.photo.id)
       setVersion((v) => v + 1)
     },
     [store, initial.id],
@@ -219,6 +222,7 @@ function ConsultaEditor({ initial, onBack }: { initial: Consultation; onBack?: (
                           key={p.id}
                           photo={p}
                           n={n}
+                          fresh={p.id === lastId}
                           position={p.selected ? inReport.indexOf(p) + 1 : undefined}
                           onToggle={async () => {
                             await togglePhoto(store, p, photos)
@@ -399,18 +403,26 @@ function PhotoToggle({
   photo,
   n,
   position,
+  fresh,
   onToggle,
 }: {
   photo: Photo
   n: number
   position?: number
+  /** Recién tomada: se desplaza la lista hasta ella y se destaca. */
+  fresh?: boolean
   onToggle: () => void
 }) {
   const url = usePhotoUrl(photo.id)
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (fresh) ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+  }, [fresh])
   return (
     <button
+      ref={ref}
       type="button"
-      className="thumb"
+      className={fresh ? 'thumb thumb--new' : 'thumb'}
       aria-pressed={photo.selected}
       aria-label={`Foto ${n}${photo.label ? `: ${photo.label}` : ''}`}
       title={photo.label}
@@ -418,6 +430,7 @@ function PhotoToggle({
     >
       {url && <img src={url} alt="" />}
       {position && <span className="thumb__badge">{position}</span>}
+      {fresh && <span className="thumb__new">Recién tomada</span>}
     </button>
   )
 }
