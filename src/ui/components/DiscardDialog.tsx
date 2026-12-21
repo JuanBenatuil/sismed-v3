@@ -4,7 +4,7 @@ import { notifyDataChanged, useStorage } from '../storage'
 
 /**
  * Confirmación para descartar una consulta sin terminar (#85). Borra fotos e informe;
- * el paciente queda en su ficha. En Drive, lo respaldado va a la papelera (30 días).
+ * el paciente queda en su ficha. Lo oculto en Drive no tiene papelera (ADR 0016).
  */
 export function DiscardDialog({
   consultationId,
@@ -47,7 +47,7 @@ export function DiscardDialog({
           </span>{' '}
           se mantienen en su ficha.
         </p>
-        <p className="muted">Si ya estaba respaldada, queda 30 días en la papelera de Drive.</p>
+        <p className="muted">Se quita de todos tus computadores y no se puede deshacer.</p>
         <div className="actions dialog__actions">
           <button ref={cancelRef} type="button" className="btn btn--secondary" onClick={onCancel}>
             Volver

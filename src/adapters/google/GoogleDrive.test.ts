@@ -65,6 +65,37 @@ describe('GoogleDrive', () => {
     await expect(gone.trashFile('foto-2')).resolves.toBeUndefined()
   })
 
+  it('archivos ocultos: reemplaza por id, busca por nombre si ya no está y borra para siempre (#95)', async () => {
+    const { f, calls } = fakeFetch()
+    const drive = new GoogleDrive(
+      () => 'tok',
+      () => {},
+      (async (url: string, init?: RequestInit) =>
+        url.includes('/files/viejo') ? new Response('{}', { status: 404 }) : f(url, init)) as typeof fetch,
+    )
+    await drive.putAppFile('abierta-1.json', new Blob(['{}']), 'id-9')
+    expect(calls[0]).toMatchObject({ method: 'PATCH', url: expect.stringContaining('/files/id-9?') })
+    calls.length = 0
+    await drive.putAppFile('abierta-1.json', new Blob(['{}']), 'viejo')
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'POST'])
+    calls.length = 0
+    await drive.deleteAppFile('id-9')
+    expect(calls[0]).toMatchObject({ method: 'DELETE', url: expect.stringContaining('/files/id-9') })
+    await expect(drive.deleteAppFile('viejo')).resolves.toBeUndefined()
+  })
+
+  it('algo en la papelera cuenta como que no está (#95)', async () => {
+    const info = (body: object, status = 200) =>
+      new GoogleDrive(
+        () => 'tok',
+        () => {},
+        (async () => new Response(JSON.stringify(body), { status })) as typeof fetch,
+      ).fileInfo('x')
+    expect(await info({ modifiedTime: 'm', trashed: false })).toEqual({ modifiedTime: 'm' })
+    expect(await info({ modifiedTime: 'm', trashed: true })).toBeUndefined()
+    expect(await info({}, 404)).toBeUndefined()
+  })
+
   it('abre una subida en la carpeta y comparte el archivo con enlace (#83)', async () => {
     const calls: { url: string; method: string; body?: string }[] = []
     const f = (async (url: string, init: RequestInit = {}) => {

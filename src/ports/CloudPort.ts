@@ -3,13 +3,22 @@
  * Todo adaptador debe pasar `src/test/cloudContract.ts`.
  */
 export interface CloudPort {
-  /** Busca o crea la ruta de carpetas visibles. Devuelve el id de la última. */
-  ensureFolder(path: string[]): Promise<string>
+  /**
+   * Busca o crea la ruta de carpetas visibles. Devuelve el id de la última.
+   * `fresh`: no usar las carpetas recordadas (alguna puede estar en la papelera).
+   */
+  ensureFolder(path: string[], fresh?: boolean): Promise<string>
   /** Sube un archivo a una carpeta; si viene `existingId`, lo reemplaza. Devuelve el id. */
   putFile(folderId: string, name: string, content: Blob, existingId?: string): Promise<string>
   /** Archivo oculto de la app (configuración). `undefined` si no existe. */
   readAppFile(name: string): Promise<string | undefined>
   writeAppFile(name: string, content: string): Promise<void>
+  /** Guarda un archivo oculto. Con `existingId` reemplaza ese; si no, el del mismo nombre o uno nuevo. */
+  putAppFile(name: string, content: Blob, existingId?: string): Promise<{ id: string; modifiedTime: string }>
+  /** Borra para siempre un archivo oculto: esa carpeta no tiene papelera. Si ya no está, nada. */
+  deleteAppFile(id: string): Promise<void>
+  /** Estado de un archivo o carpeta; `undefined` si no existe o está en la papelera. */
+  fileInfo(id: string): Promise<{ modifiedTime: string } | undefined>
   /** Busca archivos que creó la app (#8). `since`: solo modificados después (ISO). */
   listFiles(q: FileQuery): Promise<RemoteFile[]>
   readFile(id: string): Promise<Blob>
@@ -44,6 +53,8 @@ export interface FileQuery {
   name?: string
   /** El nombre empieza así. */
   namePrefix?: string
+  /** Sin los que empiezan así: evita listar lo que no se necesita. */
+  notNamePrefixes?: string[]
   /** Buscar en la carpeta oculta de la app en vez de las visibles. */
   appData?: boolean
   parentId?: string

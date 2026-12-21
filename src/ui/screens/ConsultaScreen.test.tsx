@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { MemoryStorage } from '../../adapters/memory/MemoryStorage'
@@ -268,6 +268,18 @@ describe('Consulta', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Paciente De Prueba' })).toBeInTheDocument()
     expect(await store.listConsultations(p.id)).toEqual([])
     expect(await store.getPatient(p.id)).toBeTruthy()
+  })
+})
+
+describe('consulta descartada en otro PC (#95)', () => {
+  it('avisa en vez de dejar escribiendo en una consulta que ya no existe', async () => {
+    const store = new MemoryStorage()
+    const { p } = await abrirConsulta(store)
+    const [c] = await store.listConsultations(p.id)
+    await store.deleteConsultation(c.id)
+    act(() => notifyDataChanged())
+    expect(await screen.findByText('Esta consulta ya no existe')).toBeInTheDocument()
+    expect(await store.getConsultation(c.id)).toBeUndefined()
   })
 })
 

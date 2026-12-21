@@ -6,6 +6,7 @@ import { newProfile } from '../domain/profile'
 import { NeedsReconnect } from '../ports/CloudPort'
 import type { OutgoingMail as Mail } from '../ports/MailPort'
 import { fakeImage, makeConsultation, makePatient, makePhoto, storageContract } from '../test/storageContract'
+import { finishConsultation } from './consultations'
 import { queueReportMail, queueReportPdf, runBackup, syncProfiles, SyncingStorage } from './backup'
 
 storageContract('SyncingStorage', () => new SyncingStorage(new MemoryStorage(), new MemorySyncState()))
@@ -26,7 +27,25 @@ function setup() {
 }
 
 describe('respaldo en la nube', () => {
-  it('sube la consulta, sus fotos y el PDF a la carpeta del perfil y del paciente', async () => {
+  it('una consulta abierta y sus fotos van a la carpeta oculta, sin nada visible (#95)', async () => {
+    const { sync, store, cloud, ctx } = setup()
+    const p = makePatient()
+    const c = makeConsultation(p.id)
+    const photo = makePhoto(c.id)
+    await store.savePatient(p)
+    await store.saveConsultation(c)
+    await store.addPhoto(photo, fakeImage())
+    expect(await runBackup(ctx)).toEqual({ uploaded: 3, failed: 0, needsReconnect: false, retry: false })
+    expect(await sync.list()).toEqual([])
+    expect(cloud.paths()).toEqual([])
+    expect([...cloud.appFiles.keys()].sort()).toEqual([
+      `abierta-${c.id}.json`,
+      `foto-${c.id}_${photo.id}.jpg`,
+      `paciente-${p.id}.json`,
+    ])
+  })
+
+  it('al terminar quedan visibles el PDF y las fotos elegidas, y se borra lo temporal (#95)', async () => {
     const { sync, store, cloud, ctx } = setup()
     const p = makePatient({ name: 'Paciente Ficticio', runBody: 11111111 })
     const c = makeConsultation(p.id, { profileId: 'p1', date: '2026-12-19', kind: 'Nasofibroscopía' })
@@ -34,18 +53,62 @@ describe('respaldo en la nube', () => {
     await store.saveConsultation(c)
     const photo = makePhoto(c.id, { takenAt: '2026-12-19T10:00:01.000Z' })
     await store.addPhoto(photo, fakeImage())
+    await store.addPhoto(makePhoto(c.id, { selected: false }), fakeImage())
+    await runBackup(ctx)
     await queueReportPdf(sync, c.id, new Blob(['%PDF'], { type: 'application/pdf' }))
-
-    const r = await runBackup(ctx)
-    expect(r).toEqual({ uploaded: 4, failed: 0, needsReconnect: false })
+    await finishConsultation(store, c)
+    await runBackup(ctx)
     expect(await sync.list()).toEqual([])
     const folder = 'SisMed/Dra Ficticia/Paciente Ficticio 11.111.111-1/2026-12-19 Nasofibroscopía'
     expect(cloud.paths()).toEqual([
-      `${folder}/consulta.json`,
       `${folder}/foto 2026-12-19-10-00-01 ${photo.id.slice(0, 6)}.jpg`,
       `${folder}/informe.pdf`,
     ])
-    expect(JSON.parse(cloud.appFiles.get(`paciente-${p.id}.json`)!).name).toBe('Paciente Ficticio')
+    expect([...cloud.appFiles.keys()].sort()).toEqual([`paciente-${p.id}.json`, `terminada-${c.id}.json`])
+  })
+
+  it('no borra lo temporal hasta que el PDF está en la nube (#95)', async () => {
+    const { sync, store, cloud, ctx } = setup()
+    const p = makePatient()
+    const c = makeConsultation(p.id)
+    await store.savePatient(p)
+    await store.saveConsultation(c)
+    await store.addPhoto(makePhoto(c.id), fakeImage())
+    await runBackup(ctx)
+    const temporal = () => [...cloud.appFiles.keys()].filter((n) => /^(abierta|foto)-/.test(n)).length
+    // Terminada sin que el PDF alcanzara a generarse.
+    await finishConsultation(store, c)
+    await runBackup(ctx)
+    expect(temporal()).toBe(2)
+    // El PDF está en la bandeja, pero Drive falla.
+    await queueReportPdf(sync, c.id, new Blob(['%PDF'], { type: 'application/pdf' }))
+    const put = cloud.putFile.bind(cloud)
+    cloud.putFile = async () => {
+      throw new Error('Drive respondió 500')
+    }
+    await runBackup(ctx)
+    expect(temporal()).toBe(2)
+    cloud.putFile = put
+    await runBackup(ctx)
+    await runBackup(ctx)
+    expect(temporal()).toBe(0)
+    expect(cloud.paths().some((x) => x.endsWith('/informe.pdf'))).toBe(true)
+  })
+
+  it('si la carpeta recordada está en la papelera, crea otra (#95)', async () => {
+    const { sync, store, cloud, ctx } = setup()
+    const p = makePatient()
+    const c = makeConsultation(p.id)
+    await store.savePatient(p)
+    await store.saveConsultation(c)
+    const pdf = () => queueReportPdf(sync, c.id, new Blob(['%PDF'], { type: 'application/pdf' }))
+    await pdf()
+    await runBackup(ctx)
+    await cloud.trashFile([...cloud.folders.values()].at(-1)!)
+    expect(cloud.paths()).toEqual([])
+    await pdf()
+    await runBackup(ctx)
+    expect(cloud.paths()).toHaveLength(1)
   })
 
   it('al volver a subir reemplaza los archivos en vez de duplicarlos', async () => {
@@ -56,16 +119,12 @@ describe('respaldo en la nube', () => {
     await store.saveConsultation(c)
     await runBackup(ctx)
     await store.saveConsultation({ ...c, report: 'Mucosa normal.' })
-    await store.savePatient({ ...p, name: 'Otro Nombre' })
     await runBackup(ctx)
-    expect(cloud.files.size).toBe(1)
-    const [file] = cloud.files.values()
-    expect(JSON.parse(await file.content.text()).consultation.report).toBe('Mucosa normal.')
-    // La carpeta se recuerda: cambiar el nombre del paciente no crea otra.
-    expect(cloud.paths()[0]).toContain(p.name)
+    expect(cloud.hidden.size).toBe(2)
+    expect(JSON.parse(cloud.appFiles.get(`abierta-${c.id}.json`)!).consultation.report).toBe('Mucosa normal.')
   })
 
-  it('cambiar la selección de una foto vuelve a subir consulta.json, no la foto', async () => {
+  it('cambiar la selección de una foto vuelve a subir la ficha, no la foto', async () => {
     const { sync, store, ctx } = setup()
     const p = makePatient()
     const c = makeConsultation(p.id)
@@ -82,7 +141,7 @@ describe('respaldo en la nube', () => {
     const { sync, store, cloud, ctx } = setup()
     await store.savePatient(makePatient())
     cloud.fail = () => new NeedsReconnect()
-    expect(await runBackup(ctx)).toEqual({ uploaded: 0, failed: 0, needsReconnect: true })
+    expect(await runBackup(ctx)).toEqual({ uploaded: 0, failed: 0, needsReconnect: true, retry: false })
     expect(await sync.list()).toHaveLength(1)
     cloud.fail = undefined
     expect((await runBackup(ctx)).uploaded).toBe(1)
@@ -94,7 +153,7 @@ describe('respaldo en la nube', () => {
     await store.saveConsultation(makeConsultation('no-existe'))
     await store.savePatient(makePatient())
     const r = await runBackup(ctx)
-    expect(r).toEqual({ uploaded: 1, failed: 1, needsReconnect: false })
+    expect(r).toEqual({ uploaded: 1, failed: 1, needsReconnect: false, retry: false })
     const [left] = await sync.list()
     expect(left).toMatchObject({ kind: 'consultation', attempts: 1 })
   })

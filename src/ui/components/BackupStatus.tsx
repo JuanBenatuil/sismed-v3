@@ -49,7 +49,8 @@ export function BackupStatus({ onConnect }: { onConnect: () => void }) {
       </div>
     )
   }
-  if (s.phase === 'uploading') {
+  // Revisar si hay cambios del otro PC no es subir: solo se dice cuando hay algo por subir (#95).
+  if (s.phase === 'uploading' && s.pending) {
     return (
       <div className="backup" role="status">
         <Icon name="upload" size={16} />

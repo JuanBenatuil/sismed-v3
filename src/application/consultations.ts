@@ -64,6 +64,8 @@ export async function addPhoto(
   now = new Date(),
 ): Promise<AddPhotoResult> {
   if (!image.type.startsWith('image/')) return { ok: false, error: 'El archivo no es una imagen.' }
+  if (!(await store.getConsultation(consultationId)))
+    return { ok: false, error: 'Esta consulta se descartó. La foto no se guardó.' }
   const photos = await store.listPhotos(consultationId)
   if (photos.length >= CONSULTATION_LIMITS.photosPerConsultation) {
     return {
@@ -120,10 +122,19 @@ export async function labelPhoto(store: StoragePort, photo: Photo, label: string
 const writes = new Map<string, Promise<unknown>>()
 
 /** Las escrituras de una consulta leen y vuelven a guardar: van en fila para no pisarse. */
-function inOrder<T>(id: string, write: () => Promise<T>): Promise<T> {
+export function inOrder<T>(id: string, write: () => Promise<T>): Promise<T> {
   const next = (writes.get(id) ?? Promise.resolve()).then(write, write)
   writes.set(id, next)
   return next
+}
+
+/**
+ * Hora del cambio, siempre posterior a la versión que se está editando: con el reloj de un PC
+ * atrasado, lo escrito después igual queda como más nuevo (#95).
+ */
+export function stampAfter(c: Consultation, now = new Date()) {
+  const next = Date.parse(c.updatedAt) + 1
+  return new Date(Math.max(now.getTime(), Number.isNaN(next) ? 0 : next)).toISOString()
 }
 
 /** Recuerda el paso donde quedó la consulta. */
@@ -140,11 +151,13 @@ export function saveLastStep(store: StoragePort, id: string, step: ConsultationS
 export async function saveReport(store: StoragePort, c: Consultation, report: string, now = new Date()) {
   return inOrder(c.id, async () => {
     // Se relee: el envío por correo pudo cambiar el estado mientras se escribía.
-    const current = (await store.getConsultation(c.id)) ?? c
+    const current = await store.getConsultation(c.id)
+    // Se descartó o se terminó (aquí o en otro PC): lo que quedó escribiéndose no la cambia (#95).
+    if (!current || isFinished(current)) return current ?? c
     const next = {
       ...current,
       report: report.slice(0, CONSULTATION_LIMITS.report),
-      updatedAt: now.toISOString(),
+      updatedAt: stampAfter(current, now),
     }
     await store.saveConsultation(next)
     return next
@@ -163,12 +176,14 @@ export async function applyTemplate(
   now = new Date(),
 ) {
   return inOrder(c.id, async () => {
-    const current = (await store.getConsultation(c.id)) ?? c
+    const current = await store.getConsultation(c.id)
+    // Se descartó o se terminó (aquí o en otro PC): lo que quedó escribiéndose no la cambia (#95).
+    if (!current || isFinished(current)) return current ?? c
     const next = {
       ...current,
       kind: template.name,
       ...(replaceText ? { report: template.text } : {}),
-      updatedAt: now.toISOString(),
+      updatedAt: stampAfter(current, now),
     }
     await store.saveConsultation(next)
     return next
@@ -178,13 +193,15 @@ export async function applyTemplate(
 /** Guarda el motivo o comentario de la consulta (va en la ficha del PDF, #57). Se relee como el informe. */
 export async function saveReason(store: StoragePort, c: Consultation, reason: string, now = new Date()) {
   return inOrder(c.id, async () => {
-    const current = (await store.getConsultation(c.id)) ?? c
+    const current = await store.getConsultation(c.id)
+    // Se descartó o se terminó (aquí o en otro PC): lo que quedó escribiéndose no la cambia (#95).
+    if (!current || isFinished(current)) return current ?? c
     const clean = reason.replace(/\s+/g, ' ').trim().slice(0, CONSULTATION_LIMITS.reason)
     const { reason: _old, ...rest } = current
     const next: Consultation = {
       ...rest,
       ...(clean ? { reason: clean } : {}),
-      updatedAt: now.toISOString(),
+      updatedAt: stampAfter(current, now),
     }
     await store.saveConsultation(next)
     return next
@@ -196,16 +213,22 @@ export async function saveReason(store: StoragePort, c: Consultation, reason: st
  * Si ya se envió, sigue como "Enviada"; si no, queda "Terminada".
  */
 export async function finishConsultation(store: StoragePort, c: Consultation): Promise<Consultation> {
-  for (const p of await store.listPhotos(c.id)) if (!p.selected) await store.deletePhoto(p.id)
-  const now = new Date().toISOString()
-  const done: Consultation = {
-    ...c,
-    status: c.status === 'enviada' ? 'enviada' : 'terminada',
-    finishedAt: now,
-    updatedAt: now,
-  }
-  await store.saveConsultation(done)
-  return done
+  return inOrder(c.id, async () => {
+    const current = await store.getConsultation(c.id)
+    if (!current || isFinished(current)) return current ?? c
+    const dropped = (await store.listPhotos(c.id)).filter((p) => !p.selected).map((p) => p.id)
+    const now = stampAfter(current)
+    const done: Consultation = {
+      ...current,
+      status: current.status === 'enviada' ? 'enviada' : 'terminada',
+      finishedAt: now,
+      droppedPhotoIds: dropped,
+      updatedAt: now,
+    }
+    await store.saveConsultation(done)
+    for (const id of dropped) await store.deletePhoto(id)
+    return done
+  })
 }
 
 /**
@@ -213,26 +236,32 @@ export async function finishConsultation(store: StoragePort, c: Consultation): P
  * Una terminada o importada no se descarta. Devuelve si se borró.
  */
 export async function discardConsultation(store: StoragePort, id: string) {
-  const c = await store.getConsultation(id)
-  if (!c || isFinished(c) || c.imported) return false
-  await store.deleteConsultation(id)
-  return true
+  return inOrder(id, async () => {
+    const c = await store.getConsultation(id)
+    if (!c || isFinished(c) || c.imported) return false
+    await store.deleteConsultation(id)
+    return true
+  })
 }
 
 /** Agrega un adjunto ya guardado en la nube (#83). Si ya estaba, no lo repite. */
 export async function addAttachment(store: StoragePort, consultationId: string, a: Attachment) {
-  const c = await store.getConsultation(consultationId)
-  if (!c) throw new Error('La consulta no existe')
-  const list = (c.attachments ?? []).filter((x) => x.fileId !== a.fileId)
-  const next = { ...c, attachments: [...list, a], updatedAt: new Date().toISOString() }
-  await store.saveConsultation(next)
-  return next
+  return inOrder(consultationId, async () => {
+    const c = await store.getConsultation(consultationId)
+    if (!c) throw new Error('La consulta no existe')
+    const list = (c.attachments ?? []).filter((x) => x.fileId !== a.fileId)
+    const next = { ...c, attachments: [...list, a], updatedAt: stampAfter(c) }
+    await store.saveConsultation(next)
+    return next
+  })
 }
 
 /** Saca un adjunto de la consulta (el archivo en la nube se manda a la papelera aparte). */
 export async function removeAttachment(store: StoragePort, consultationId: string, fileId: string) {
-  const c = await store.getConsultation(consultationId)
-  if (!c) return
-  const attachments = (c.attachments ?? []).filter((x) => x.fileId !== fileId)
-  await store.saveConsultation({ ...c, attachments, updatedAt: new Date().toISOString() })
+  return inOrder(consultationId, async () => {
+    const c = await store.getConsultation(consultationId)
+    if (!c) return
+    const attachments = (c.attachments ?? []).filter((x) => x.fileId !== fileId)
+    await store.saveConsultation({ ...c, attachments, updatedAt: stampAfter(c) })
+  })
 }

@@ -1,11 +1,21 @@
 import type { CloudPort, FileQuery, RemoteFile, UploadedFile, UploadStatus } from '../../ports/CloudPort'
 
-/** Nube simulada en memoria (Drive falso) para tests. */
+type Visible = { folderId: string; name: string; content: Blob; modifiedTime: string }
+type Hidden = { name: string; content: Blob; text: string; modifiedTime: string }
+
+/**
+ * Nube simulada en memoria (Drive falso) para tests. Copia lo incómodo de Drive: los archivos en la
+ * papelera se pueden seguir escribiendo sin error, y lo que se sube a una carpeta en la papelera
+ * queda en la papelera.
+ */
 export class MemoryCloud implements CloudPort {
   folders = new Map<string, string>() // ruta → id
-  files = new Map<string, { folderId: string; name: string; content: Blob; modifiedTime: string }>()
-  appFiles = new Map<string, string>()
-  private appMeta = new Map<string, { id: string; modifiedTime: string }>()
+  files = new Map<string, Visible>()
+  trash = new Map<string, Visible>()
+  trashedFolders = new Set<string>()
+  hidden = new Map<string, Hidden>()
+  /** Carpetas que recuerda este PC (GoogleDrive las guarda en localStorage). */
+  private known = new Map<string, string>()
   private clock = 0
   /** Hora de modificación como la daría Drive: la del reloj, siempre creciente. */
   private tick() {
@@ -14,25 +24,34 @@ export class MemoryCloud implements CloudPort {
   }
   /** Si se define, cada llamada lanza este error (simula sin red o token vencido). */
   fail?: () => Error
-  private n = 0
+  private nextId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`
+
+  /** Archivos ocultos por nombre → texto. */
+  get appFiles() {
+    return new Map([...this.hidden.values()].map((f) => [f.name, f.text]))
+  }
 
   private check() {
     if (this.fail) throw this.fail()
   }
-  async ensureFolder(path: string[]) {
+  async ensureFolder(path: string[], fresh = false) {
     this.check()
     let id = ''
     for (let i = 1; i <= path.length; i++) {
       const key = path.slice(0, i).join('/')
-      id = this.folders.get(key) ?? `folder-${++this.n}`
-      this.folders.set(key, id)
+      id = (!fresh && this.known.get(key)) || this.folders.get(key) || this.nextId('folder')
+      this.known.set(key, id)
+      if (!this.trashedFolders.has(id)) this.folders.set(key, id)
     }
     return id
   }
   async putFile(folderId: string, name: string, content: Blob, existingId?: string) {
     this.check()
-    const id = existingId && this.files.has(existingId) ? existingId : `file-${++this.n}`
-    this.files.set(id, { folderId, name, content, modifiedTime: this.tick() })
+    const old = existingId ? (this.files.get(existingId) ?? this.trash.get(existingId)) : undefined
+    const id = old ? existingId! : this.nextId('file')
+    const file = { folderId: old?.folderId ?? folderId, name, content, modifiedTime: this.tick() }
+    const trashed = this.trash.has(id) || this.trashedFolders.has(file.folderId)
+    ;(trashed ? this.trash : this.files).set(id, file)
     return id
   }
   async readAppFile(name: string) {
@@ -40,15 +59,34 @@ export class MemoryCloud implements CloudPort {
     return this.appFiles.get(name)
   }
   async writeAppFile(name: string, content: string) {
+    await this.putAppFile(name, new Blob([content], { type: 'application/json' }))
+  }
+  async putAppFile(name: string, content: Blob, existingId?: string) {
     this.check()
-    this.appFiles.set(name, content)
-    this.appMeta.set(name, { id: this.appMeta.get(name)?.id ?? `app-${++this.n}`, modifiedTime: this.tick() })
+    const text = content.type === 'application/json' ? await content.text() : ''
+    const id =
+      existingId && this.hidden.has(existingId)
+        ? existingId
+        : ([...this.hidden].find(([, f]) => f.name === name)?.[0] ?? this.nextId('app'))
+    const modifiedTime = this.tick()
+    this.hidden.set(id, { name, content, text, modifiedTime })
+    return { id, modifiedTime }
+  }
+  async deleteAppFile(id: string) {
+    this.check()
+    this.hidden.delete(id)
+  }
+  async fileInfo(id: string) {
+    this.check()
+    if ([...this.folders.values()].includes(id)) return { modifiedTime: '' }
+    const f = this.files.get(id) ?? this.hidden.get(id)
+    return f && { modifiedTime: f.modifiedTime }
   }
 
   async listFiles(q: FileQuery): Promise<RemoteFile[]> {
     this.check()
     const all: RemoteFile[] = q.appData
-      ? [...this.appMeta].map(([name, m]) => ({ id: m.id, name, modifiedTime: m.modifiedTime }))
+      ? [...this.hidden].map(([id, f]) => ({ id, name: f.name, modifiedTime: f.modifiedTime }))
       : [...this.files].map(([id, f]) => ({
           id,
           name: f.name,
@@ -59,6 +97,7 @@ export class MemoryCloud implements CloudPort {
       (f) =>
         (!q.name || f.name === q.name) &&
         (!q.namePrefix || f.name.startsWith(q.namePrefix)) &&
+        !q.notNamePrefixes?.some((p) => f.name.startsWith(p)) &&
         (!q.parentId || f.parentId === q.parentId) &&
         (!q.since || f.modifiedTime > q.since),
     )
@@ -66,19 +105,26 @@ export class MemoryCloud implements CloudPort {
 
   async readFile(id: string) {
     this.check()
-    const f = this.files.get(id)
+    const f = this.files.get(id) ?? this.hidden.get(id)
     if (f) return f.content
-    const app = [...this.appMeta].find(([, m]) => m.id === id)
-    if (app) return new Blob([this.appFiles.get(app[0])!], { type: 'application/json' })
     throw new Error('No existe')
   }
 
   /** Como en Drive: una carpeta a la papelera se lleva lo que tiene adentro. */
   async trashFile(id: string) {
     this.check()
-    this.files.delete(id)
-    for (const [fileId, f] of this.files) if (f.folderId === id) this.files.delete(fileId)
-    for (const [path, folderId] of this.folders) if (folderId === id) this.folders.delete(path)
+    const move = (fileId: string, f: Visible) => {
+      this.files.delete(fileId)
+      this.trash.set(fileId, f)
+    }
+    const f = this.files.get(id)
+    if (f) move(id, f)
+    for (const [path, folderId] of this.folders) {
+      if (folderId !== id) continue
+      this.folders.delete(path)
+      this.trashedFolders.add(id)
+      for (const [fileId, x] of this.files) if (x.folderId === id) move(fileId, x)
+    }
   }
 
   /** Subidas abiertas: URL → carpeta, nombre y lo recibido. Para tests. */
@@ -87,7 +133,7 @@ export class MemoryCloud implements CloudPort {
 
   async startUpload(folderId: string, name: string) {
     this.check()
-    const url = `https://subida.ficticia/${++this.n}`
+    const url = `https://subida.ficticia/${crypto.randomUUID()}`
     this.uploads.set(url, { folderId, name, received: 0 })
     return url
   }
@@ -107,7 +153,7 @@ export class MemoryCloud implements CloudPort {
     this.check()
     const u = this.uploads.get(url)
     if (!u) throw new Error('El enlace de subida venció')
-    const id = `file-${++this.n}`
+    const id = this.nextId('file')
     this.files.set(id, { folderId: u.folderId, name: u.name, content: file, modifiedTime: this.tick() })
     u.received = file.size
     u.fileId = id
@@ -124,8 +170,9 @@ export class MemoryCloud implements CloudPort {
   shareWith(other: MemoryCloud) {
     other.folders = this.folders
     other.files = this.files
-    other.appFiles = this.appFiles
-    other.appMeta = this.appMeta
+    other.trash = this.trash
+    other.trashedFolders = this.trashedFolders
+    other.hidden = this.hidden
     other.tick = () => this.tick()
   }
 

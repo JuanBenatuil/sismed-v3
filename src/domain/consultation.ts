@@ -24,6 +24,8 @@ export interface Consultation {
    * no elegidas. Las antiguas no lo tienen y siguen editables.
    */
   finishedAt?: string
+  /** Fotos que el médico no eligió al terminar: los otros PCs también las borran. */
+  droppedPhotoIds?: string[]
   /** Archivos que van con el correo como enlace (#83): video del celular u otro archivo. */
   attachments?: Attachment[]
   /**

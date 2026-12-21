@@ -116,7 +116,8 @@ export function PdfStep({
     makePdf(store, letterhead ?? EMPTY_LETTERHEAD, design, signature, patient, consultation, photos)
       .then((blob) => {
         if (!alive) return
-        if (!readOnlyRef.current) void backup?.queuePdf(consultation.id, blob)
+        if (readOnlyRef.current) void backup?.queueMissingPdf(consultation.id, blob)
+        else void backup?.queuePdf(consultation.id, blob)
         created = URL.createObjectURL(blob)
         setResult({ key, url: created, blob })
       })

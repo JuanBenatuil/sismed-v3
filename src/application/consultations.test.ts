@@ -134,7 +134,8 @@ describe('terminar consulta (#82)', () => {
 
   it('una consulta ya enviada sigue como enviada', async () => {
     const { store, c } = await setup()
-    const done = await finishConsultation(store, { ...c, status: 'enviada' })
+    await store.saveConsultation({ ...c, status: 'enviada' })
+    const done = await finishConsultation(store, c)
     expect(done.status).toBe('enviada')
   })
 })

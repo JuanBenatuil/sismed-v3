@@ -14,6 +14,8 @@ export interface OutboxItem {
   at: string
   attempts: number
   error?: string
+  /** Solo para `trash`: el archivo de la nube, anotado al borrar la foto. */
+  fileId?: string
   /** Para `pdf` y `mail`: el PDF. */
   blob?: Blob
   /** Solo para `mail`: el correo a enviar (bandeja de salida, ADR 0005). */

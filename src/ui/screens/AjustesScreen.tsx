@@ -454,7 +454,7 @@ export function AccountCard({ intro }: { intro?: string }) {
 function describe(s: ReturnType<typeof useBackupState>) {
   const n = s.pending === 1 ? '1 cambio' : `${s.pending} cambios`
   if (!s.online) return s.pending ? `Sin internet: ${n} por subir al volver.` : 'Sin internet.'
-  if (s.phase === 'uploading') return 'Subiendo a Drive…'
+  if (s.phase === 'uploading' && s.pending) return 'Subiendo a Drive…'
   if (s.phase === 'error') return `No se pudo subir todo (${s.error ?? 'error de Drive'}). Se reintenta solo.`
   if (s.pending) return `${n} por subir. Se sube al usar la app o con "Subir ahora".`
   return 'Copia en Drive al día.'
