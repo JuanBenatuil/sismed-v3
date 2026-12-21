@@ -209,12 +209,13 @@ describe('Consulta', () => {
     await user.click(screen.getByRole('button', { name: 'Siguiente: Envío ›' }))
     // (las imágenes de prueba no son fotos reales: aquí no importa el PDF)
     await user.click(await screen.findByRole('button', { name: 'Terminar consulta' }))
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'El informe todavía no se ha enviado. Se borran la foto no elegida',
-    )
-    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
-    expect(screen.queryByRole('button', { name: 'Sí, terminar' })).not.toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('El informe todavía no se ha enviado')
+    await user.click(screen.getByRole('button', { name: 'Todavía no' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Terminar consulta' }))
+    await user.click(screen.getByRole('button', { name: 'Terminar de todos modos' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('solo para leer y no se podrá editar')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Se borran la foto no elegida')
     await user.click(screen.getByRole('button', { name: 'Sí, terminar' }))
 
     expect(await screen.findByText('Solo lectura')).toBeInTheDocument()
@@ -360,10 +361,10 @@ describe('Enviar por correo', () => {
     await screen.findByTitle('Vista previa del PDF')
 
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('¿Necesitas adjuntar un video')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('¿Necesitas adjuntar un video')
     expect(sent).toHaveLength(0)
     await user.click(screen.getByRole('button', { name: 'Adjuntar video' }))
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
     await user.click(screen.getByRole('button', { name: 'Enviar sin adjuntos' }))
     await waitFor(() => expect(sent).toHaveLength(1))

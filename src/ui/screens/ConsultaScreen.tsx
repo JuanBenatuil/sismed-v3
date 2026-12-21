@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import {
   addPhoto,
   applyTemplate,
@@ -198,14 +199,15 @@ function ConsultaEditor({
   }
   const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
 
-  const [finishing, setFinishing] = useState(false)
+  // Terminar pide confirmar: si el informe no se envió, primero un aviso y luego la confirmación final.
+  const [finishing, setFinishing] = useState<'unsent' | 'final' | undefined>()
   const [discarding, setDiscarding] = useState(false)
   const finish = async () => {
     report.flush()
     await saveReason(store, initial, reason)
     const fresh = (await store.getConsultation(initial.id)) ?? current
     await finishConsultation(store, fresh)
-    setFinishing(false)
+    setFinishing(undefined)
     notifyDataChanged()
   }
 
@@ -497,15 +499,47 @@ function ConsultaEditor({
         )}
 
         {step === 4 ? (
-          <FinishNav
-            discard={photos.length - inReport.length}
-            unsent={!current.sentAt}
-            confirming={finishing}
-            onBack={() => goTo(3)}
-            onAsk={() => setFinishing(true)}
-            onCancel={() => setFinishing(false)}
-            onConfirm={() => void finish()}
-          />
+          <>
+            <FinishNav
+              onBack={() => goTo(3)}
+              onAsk={() => setFinishing(current.sentAt ? 'final' : 'unsent')}
+            />
+            {finishing === 'unsent' && (
+              <ConfirmDialog
+                title="El informe todavía no se ha enviado"
+                cancelLabel="Todavía no"
+                confirmLabel="Terminar de todos modos"
+                onCancel={() => setFinishing(undefined)}
+                onConfirm={() => setFinishing('final')}
+              >
+                <p className="muted">
+                  Si terminas ahora, no podrás enviarlo después: la consulta queda solo para leer.
+                </p>
+              </ConfirmDialog>
+            )}
+            {finishing === 'final' && (
+              <ConfirmDialog
+                title="¿Terminar la consulta?"
+                cancelLabel="Cancelar"
+                confirmLabel="Sí, terminar"
+                onCancel={() => setFinishing(undefined)}
+                onConfirm={() => void finish()}
+              >
+                <p>
+                  La consulta quedará <strong>solo para leer</strong> y no se podrá editar.
+                </p>
+                {photos.length - inReport.length > 0 && (
+                  <p className="muted">
+                    Se borran{' '}
+                    {photos.length - inReport.length === 1
+                      ? 'la foto no elegida'
+                      : `las ${photos.length - inReport.length} fotos no elegidas`}
+                    .
+                  </p>
+                )}
+              </ConfirmDialog>
+            )}
+          </>
         ) : (
           <StepNav step={step} steps={steps} onGo={goTo} />
         )}
@@ -567,59 +601,19 @@ function StepNav({
   )
 }
 
-/** Último paso: "Terminar consulta", con confirmación en la misma barra (#82). */
-function FinishNav({
-  discard,
-  unsent,
-  confirming,
-  onBack,
-  onAsk,
-  onCancel,
-  onConfirm,
-}: {
-  discard: number
-  /** El informe aún no se ha enviado al paciente. */
-  unsent: boolean
-  confirming: boolean
-  onBack: () => void
-  onAsk: () => void
-  onCancel: () => void
-  onConfirm: () => void
-}) {
-  const lead = unsent ? 'El informe todavía no se ha enviado. ' : ''
-  const warning =
-    discard === 0
-      ? `${lead}La consulta queda solo para leer. ¿Terminar?`
-      : `${lead}Se borran ${discard === 1 ? 'la foto no elegida' : `las ${discard} fotos no elegidas`} y la consulta queda solo para leer. ¿Terminar?`
+/** Último paso: "Terminar consulta"; la confirmación es una ventana emergente (#82). */
+function FinishNav({ onBack, onAsk }: { onBack: () => void; onAsk: () => void }) {
   return (
     <nav className="step-nav" aria-label="Avanzar en la consulta">
-      <button type="button" className="btn btn--secondary" onClick={onBack} disabled={confirming}>
+      <button type="button" className="btn btn--secondary" onClick={onBack}>
         ‹ Atrás: Informe
       </button>
-      {confirming ? (
-        <>
-          <span className="step-nav__hint step-nav__warn truncate" role="alert" title={warning}>
-            {warning}
-          </span>
-          <span className="actions actions--tight step-nav__next">
-            <button type="button" className="btn btn--secondary" onClick={onCancel}>
-              Cancelar
-            </button>
-            <button type="button" className="btn" onClick={onConfirm}>
-              Sí, terminar
-            </button>
-          </span>
-        </>
-      ) : (
-        <>
-          <span className="muted step-nav__hint truncate">
-            Paso 4 de 4: {STEP_HINT[4]}. Al final, termina la consulta.
-          </span>
-          <button type="button" className="btn step-nav__next" onClick={onAsk}>
-            Terminar consulta
-          </button>
-        </>
-      )}
+      <span className="muted step-nav__hint truncate">
+        Paso 4 de 4: {STEP_HINT[4]}. Al final, termina la consulta.
+      </span>
+      <button type="button" className="btn step-nav__next" onClick={onAsk}>
+        Terminar consulta
+      </button>
     </nav>
   )
 }
