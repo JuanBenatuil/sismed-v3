@@ -321,6 +321,29 @@ describe('Perfiles', () => {
     )
   })
 
+  it('no pierde una plantilla sin guardar al cambiar de sección (#102)', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<App store={new MemoryStorage()} />)
+    await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+    await user.click(screen.getByRole('button', { name: 'Agregar plantilla' }))
+    await user.clear(screen.getByLabelText('Nombre del examen'))
+    await user.type(screen.getByLabelText('Nombre del examen'), 'Otoscopía')
+    await irAPacientes(user)
+    unmount()
+
+    render(<App store={new MemoryStorage()} />)
+    await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+    expect(screen.getByLabelText('Nombre del examen')).toHaveValue('Otoscopía')
+    expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Guardar plantillas' }))
+    expect(screen.queryByText('Cambios sin guardar')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Nombre del examen')).toHaveValue('Otoscopía')
+
+    await user.type(screen.getByLabelText('Nombre del examen'), ' izquierda')
+    await user.click(screen.getByRole('button', { name: 'Descartar cambios' }))
+    expect(screen.getByLabelText('Nombre del examen')).toHaveValue('Otoscopía')
+  })
+
   it('en Ajustes crea un diseño del PDF con rótulos propios (#57)', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
