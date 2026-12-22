@@ -218,25 +218,6 @@ textarea {
   gap: var(--space-2);
 }
 
-@media (max-width: 720px) {
-  .sidebar {
-    max-width: none;
-    flex-basis: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .sidebar__nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  .header,
-  .content {
-    padding-left: var(--space-4);
-    padding-right: var(--space-4);
-  }
-}
-
 /* Pacientes */
 .toolbar {
   display: flex;
@@ -1869,4 +1850,257 @@ button.picker__card:focus-visible {
   margin: 0;
   font-size: var(--fs-title);
   font-weight: 600;
+}
+
+/*
+ * Ventanas chicas y celular (#97, docs/DISENO.md §9). La app es de computador: primero se angosta el menú,
+ * luego las dos columnas se apilan y la pantalla pasa a desplazarse, y al final el menú sube arriba.
+ * Va al final del archivo para ganar a las reglas de cada componente.
+ */
+.btn,
+.camera__shoot,
+.step {
+  white-space: nowrap;
+}
+.steps {
+  flex-wrap: wrap;
+}
+.qr-screen {
+  overflow-y: auto;
+}
+.qr-screen__body {
+  margin: auto;
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --sidebar-width: 188px;
+  }
+  .header,
+  .content {
+    padding-left: var(--space-5);
+    padding-right: var(--space-5);
+  }
+  .banner {
+    margin-left: var(--space-5);
+    margin-right: var(--space-5);
+  }
+  .ptable__row {
+    grid-template-columns: minmax(0, 2fr) 104px 60px minmax(0, 1fr) 96px;
+    gap: var(--space-3);
+  }
+  /* Menú angosto: el nombre del médico usa todo el ancho y "Cambiar" baja. */
+  .sidebar__profile {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .sidebar__profile .truncate {
+    max-width: 100%;
+  }
+  .inline-inputs .input--day,
+  .inline-inputs .input--code {
+    flex-basis: 58px;
+  }
+  .inline-inputs .input--year {
+    flex-basis: 74px;
+  }
+  .backup__link {
+    text-align: left;
+  }
+  .step-nav__hint {
+    white-space: normal;
+  }
+  .home__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+  }
+  .home__row > :not(.home__acts) {
+    grid-column: 1;
+  }
+  .home__acts {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Dos columnas no caben: una debajo de la otra, con desplazamiento de página. */
+  .content--fill {
+    flex: 0 0 auto;
+    min-height: 0;
+  }
+  .split--fill {
+    flex: none;
+    flex-direction: column;
+  }
+  .split--fill > .split__main,
+  .split--fill > .split__side {
+    flex: none;
+    overflow: visible;
+  }
+  /* La imagen deja a la vista el botón Capturar. */
+  .split--fill .camera__screen {
+    flex: none;
+    height: min(42vh, 56vw);
+    aspect-ratio: auto;
+  }
+  .split--fill .editor {
+    min-height: 420px;
+  }
+  .split--fill > .pdf-preview {
+    height: 60vh;
+    min-height: 320px;
+  }
+  .photos-panel .thumbs,
+  .report-side__photos .report-side__thumbs,
+  .report-side__photos .report-photos {
+    flex: none;
+    max-height: 340px;
+  }
+  .pick-panel .pick-grid {
+    flex: none;
+    max-height: 60vh;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+  .quick-today__list,
+  .home__list,
+  .import__scroll {
+    flex: none;
+    max-height: 50vh;
+  }
+  .settings,
+  .design-editor,
+  .import {
+    flex: none;
+  }
+  .settings__col,
+  .design-editor__form,
+  .new-visit {
+    overflow: visible;
+  }
+  .settings__text {
+    min-height: 260px;
+  }
+  /* Atrás y Siguiente siempre a mano; la ayuda va entera en su propia línea. */
+  .step-nav {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .step-nav__hint {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .step-nav__next {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .app {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .sidebar {
+    flex: none;
+    max-width: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+  .sidebar__brand {
+    padding: 0;
+  }
+  .sidebar__profile {
+    flex: 1 1 0;
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-2);
+    justify-content: flex-end;
+    min-width: 0;
+    padding: 0;
+  }
+  .sidebar__nav {
+    flex: 1 0 100%;
+  }
+  .nav-item {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+  }
+  .backup {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: var(--space-1) 0 0;
+    border-top: 0;
+  }
+  .sidebar__update,
+  .sidebar__version {
+    margin: 0;
+    padding-bottom: 0;
+  }
+  .main {
+    flex: 1 0 auto;
+  }
+  .header,
+  .content {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+  .header {
+    flex-wrap: wrap;
+  }
+  .settings,
+  .design-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .header__left {
+    flex-basis: 240px;
+  }
+  .banner {
+    margin-left: var(--space-3);
+    margin-right: var(--space-3);
+  }
+  .card {
+    padding: var(--space-4);
+  }
+  .quick-today {
+    padding: var(--space-4) 0 0;
+  }
+  .camera__bar {
+    flex-wrap: wrap;
+  }
+  .design-row {
+    flex-wrap: wrap;
+  }
+  .design-row .field {
+    flex-basis: 100%;
+  }
+  .ptable__cols {
+    display: none;
+  }
+  .ptable__row:not(.ptable__cols) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+  }
+  .ptable__row > :last-child {
+    display: none;
+  }
+  .step-nav {
+    padding: var(--space-2);
+  }
+  .step-nav .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: 0;
+    padding: 0 var(--space-3);
+  }
+  .step-nav__next:empty {
+    display: none;
+  }
 }

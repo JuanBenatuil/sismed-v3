@@ -65,7 +65,7 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 └──────────┴──────────────────────────────────────────────┘
 ```
 
-- **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto (la activa es una franja de borde a borde, sin esquinas redondeadas), y abajo el **estado del respaldo** y el perfil activo ("Cambiar perfil"). Es una app de computador (ventana de 1280 px o más); no se diseña para celular.
+- **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto (la activa es una franja de borde a borde, sin esquinas redondeadas), y abajo el **estado del respaldo** y el perfil activo ("Cambiar perfil"). Es una app de computador; en ventanas chicas y celular se adapta (§9) sin cambiar su contenido.
 - **Menú**: solo Inicio, Pacientes y Ajustes (#85). No hay ítem "Consulta": las consultas se abren desde Inicio (sin terminar) o desde la ficha, y el menú marca la sección de donde se abrió.
 - **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px **solo si aporta** (ej. paciente y RUN en la consulta; nunca "SisMed" ni repetir la sección) y título en 20 px. A la derecha, acciones secundarias de la pantalla si hacen falta (ej. "Descartar consulta").
 - **Contenido**: tarjetas blancas con borde de 1 px sobre `--bg`. Máximo ~3 tarjetas visibles por fila.
@@ -116,7 +116,7 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 - [ ] Contraste ≥ 4.5:1, objetivos táctiles ≥ 44 px en acciones principales, `<label>` en cada campo, `aria-label` en botones de solo icono.
 - [ ] Estados vacíos con una frase y la acción siguiente ("No hay pacientes que coincidan… · Registrar paciente nuevo").
 - [ ] A prueba de balas (§6): todo texto tiene largo máximo y se trunca con "…" donde podría desbordar.
-- [ ] Se ve bien en computador desde 1280 px (y no se rompe en una ventana más chica, ~1024 px).
+- [ ] Se ve bien en computador desde 1280 px, y no se rompe ni pide desplazamiento lateral en 1024, 800 y 390 px de ancho (§9).
 
 ## 6. A prueba de balas (regla para toda la interfaz)
 
@@ -177,3 +177,13 @@ dejar espacio vacío. Solo hay scroll de página si es estrictamente necesario (
 - Formularios y listas pueden seguir con ancho máximo legible (`--content-max`); las pantallas de trabajo
   (consulta) usan todo el ancho.
 - Probar cada pantalla nueva al menos en 1280×600, 1366×650 y 1920×950.
+
+**Ventanas chicas y celular** (bloque final de `base.css`; la prioridad sigue siendo el computador):
+
+| Ancho | Qué cambia |
+|---|---|
+| hasta 1100 px | Menú angosto (188 px), menos margen, la ayuda de la barra de pasos ocupa las líneas que necesite. |
+| hasta 900 px | Las dos columnas se apilan, la pantalla se desplaza y la barra de pasos queda pegada abajo. |
+| hasta 720 px (celular) | El menú pasa arriba; la tabla de pacientes muestra nombre, RUN, edad y previsión en dos líneas. |
+
+Los botones y los pasos nunca parten su texto en dos líneas (`white-space: nowrap`).
