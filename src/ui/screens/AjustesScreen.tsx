@@ -9,8 +9,11 @@ import {
 } from '../../domain/pdfDesign'
 import { PROFILE_LIMITS, SIGNATURE_MAX_CHARS, type Profile } from '../../domain/profile'
 import { useBackup, useBackupState } from '../backup'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DesignEditor } from '../components/DesignEditor'
+import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { loadDraft, saveDraft } from '../drafts'
 import { imageToDataUrl } from '../images'
 import { useProfiles } from '../profiles'
 import { loadTextSize, loadTheme, saveTextSize, saveTheme, type TextSize, type Theme } from '../appTheme'
@@ -36,24 +39,31 @@ const CONTACT_FIELDS: Field[] = [
 export function AjustesScreen({ onImport }: { onImport?: () => void }) {
   const { active, update } = useProfiles()
   // Diseño del PDF que se está creando o editando (#57); mientras, ocupa toda la pantalla.
-  const [editing, setEditing] = useState<PdfDesign>()
+  // Si se sale a otra sección con el editor abierto, al volver sigue ahí.
+  const designKey = `sismed.designDraft.${active?.id}`
+  const [editing, setEditing] = useState(() => loadDraft<PdfDesign>(designKey))
+  const edit = (design?: PdfDesign) => {
+    saveDraft(designKey, design)
+    setEditing(design)
+  }
 
   if (active && editing) {
     return (
       <>
-        <ScreenHeader title="Diseño del PDF" onBack={() => setEditing(undefined)} />
+        <ScreenHeader title="Diseño del PDF" onBack={() => edit()} />
         <div className="content content--fill">
           <DesignEditor
             initial={editing}
             letterhead={active.letterhead}
             signature={active.signature}
-            onCancel={() => setEditing(undefined)}
+            onChange={(d) => saveDraft(designKey, d)}
+            onCancel={() => edit()}
             onSave={(d) => {
               const others = (active.designs ?? []).filter((x) => x.id !== d.id)
               const at = (active.designs ?? []).findIndex((x) => x.id === d.id)
               const designs = at < 0 ? [...others, d] : [...others.slice(0, at), d, ...others.slice(at)]
               update(active.id, { designs, designId: d.id })
-              setEditing(undefined)
+              edit()
             }}
           />
         </div>
@@ -67,12 +77,12 @@ export function AjustesScreen({ onImport }: { onImport?: () => void }) {
       <div className="content content--fill">
         <div className="settings">
           <div className="settings__col stack">
-            {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
+            {active && <ProfileForm key={active.id} profile={active} />}
           </div>
           <div className="settings__col stack">
             <AppearanceCard />
             <AccountCard />
-            {active && <DesignCard profile={active} onEdit={setEditing} />}
+            {active && <DesignCard profile={active} onEdit={edit} />}
             {active && onImport && (
               <section className="card form-card empty">
                 <h2 className="card__title">Informes antiguos</h2>
@@ -91,10 +101,22 @@ export function AjustesScreen({ onImport }: { onImport?: () => void }) {
   )
 }
 
+type ProfileFields = { name: string; letterhead: Letterhead }
+
 function ProfileForm({ profile }: { profile: Profile }) {
   const { update } = useProfiles()
-  const [name, setName] = useState(profile.name)
-  const [letterhead, setLetterhead] = useState(profile.letterhead)
+  const draftKey = `sismed.profileDraft.${profile.id}`
+  const [draft, setDraft] = useState(() => loadDraft<ProfileFields>(draftKey))
+  const stored: ProfileFields = { name: profile.name, letterhead: profile.letterhead }
+  const { name, letterhead } = draft ?? stored
+  /** `next` undefined, o igual a lo guardado, borra el borrador. */
+  const keep = (next?: ProfileFields) => {
+    const changed = next && JSON.stringify(next) !== JSON.stringify(stored) ? next : undefined
+    saveDraft(draftKey, changed)
+    setDraft(changed)
+    setSaved(false)
+    setError('')
+  }
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
 
@@ -105,6 +127,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
       name,
       letterhead: { ...letterhead, contact: composeContact(letterhead) },
     })
+    keep()
     setSaved(true)
   }
 
@@ -117,10 +140,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
         value={letterhead[f.key]}
         placeholder={f.placeholder}
         maxLength={LETTERHEAD_LIMITS[f.key]}
-        onChange={(e) => {
-          setLetterhead({ ...letterhead, [f.key]: e.target.value })
-          setSaved(false)
-        }}
+        onChange={(e) => keep({ name, letterhead: { ...letterhead, [f.key]: e.target.value } })}
       />
     </div>
   )
@@ -141,11 +161,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
             value={name}
             maxLength={PROFILE_LIMITS.name}
             aria-invalid={error ? true : undefined}
-            onChange={(e) => {
-              setName(e.target.value)
-              setSaved(false)
-              setError('')
-            }}
+            onChange={(e) => keep({ name: e.target.value, letterhead })}
           />
           {error && <span className="field__hint field__hint--error">{error}</span>}
         </div>
@@ -161,6 +177,16 @@ function ProfileForm({ profile }: { profile: Profile }) {
         <button type="submit" className="btn">
           Guardar perfil
         </button>
+        {draft && (
+          <>
+            <button type="button" className="btn btn--secondary" onClick={() => keep()}>
+              Descartar cambios
+            </button>
+            <span className="field__hint" role="status" style={{ alignSelf: 'center' }}>
+              Cambios sin guardar
+            </span>
+          </>
+        )}
         {saved && (
           <span className="field__hint field__hint--ok" role="status" style={{ alignSelf: 'center' }}>
             Guardado
@@ -318,6 +344,7 @@ function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesi
   const designs = [BASIC_DESIGN, ...(profile.designs ?? [])]
   const full = (profile.designs?.length ?? 0) >= DESIGN_LIMITS.perProfile
   const current = designs.find((d) => d.id === profile.designId) ?? BASIC_DESIGN
+  const isBasic = current.id === BASIC_DESIGN.id
 
   const importFile = async (file: File) => {
     try {
@@ -349,7 +376,7 @@ function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesi
             value={current.id}
             onChange={(e) => {
               update(profile.id, { designId: e.target.value })
-              setConfirmRemove(false)
+              setMessage(undefined)
             }}
           >
             {designs.map((d) => (
@@ -359,18 +386,29 @@ function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesi
             ))}
           </select>
         </div>
-      </div>
-      <div className="actions">
-        {current.id === BASIC_DESIGN.id ? (
+        {!isBasic && (
           <button
             type="button"
-            className="btn btn--secondary"
-            disabled={full}
-            onClick={() => onEdit({ ...BASIC_DESIGN, id: crypto.randomUUID(), name: '' })}
+            className="btn-icon design-row__remove"
+            aria-label="Quitar diseño"
+            title="Quitar diseño"
+            onClick={() => setConfirmRemove(true)}
           >
-            Crear diseño
+            <Icon name="trash" />
           </button>
-        ) : (
+        )}
+      </div>
+      <div className="actions">
+        <button
+          type="button"
+          className="btn design-new"
+          disabled={full}
+          onClick={() => onEdit({ ...BASIC_DESIGN, id: crypto.randomUUID(), name: '' })}
+        >
+          <Icon name="plus" />
+          Nuevo diseño
+        </button>
+        {!isBasic && (
           <>
             <button type="button" className="btn btn--secondary" onClick={() => onEdit(current)}>
               Editar
@@ -385,8 +423,10 @@ function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesi
             </button>
           </>
         )}
-        <label className="btn btn--secondary">
-          Importar
+      </div>
+      <div className="design-files">
+        <label className="link">
+          Importar diseño
           <input
             type="file"
             accept=".json,application/json"
@@ -398,29 +438,31 @@ function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesi
             }}
           />
         </label>
-        {current.id !== BASIC_DESIGN.id && (
-          <>
-            <button type="button" className="btn btn--secondary" onClick={() => exportDesign(current)}>
-              Exportar
-            </button>
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => {
-                if (!confirmRemove) return setConfirmRemove(true)
-                update(profile.id, {
-                  designs: (profile.designs ?? []).filter((d) => d.id !== current.id),
-                  designId: BASIC_DESIGN.id,
-                })
-                setConfirmRemove(false)
-                setMessage({ text: `Se quitó "${current.name}".` })
-              }}
-            >
-              {confirmRemove ? 'Confirmar: quitar' : 'Quitar'}
-            </button>
-          </>
+        {!isBasic && (
+          <button type="button" className="link" onClick={() => exportDesign(current)}>
+            Exportar diseño
+          </button>
         )}
       </div>
+      {confirmRemove && (
+        <ConfirmDialog
+          title="¿Quitar este diseño?"
+          cancelLabel="Volver"
+          confirmLabel="Quitar diseño"
+          danger
+          onCancel={() => setConfirmRemove(false)}
+          onConfirm={() => {
+            update(profile.id, {
+              designs: (profile.designs ?? []).filter((d) => d.id !== current.id),
+              designId: BASIC_DESIGN.id,
+            })
+            setConfirmRemove(false)
+            setMessage({ text: `Se quitó "${current.name}".` })
+          }}
+        >
+          <p>Se quita "{current.name}" de este perfil. Los informes usarán el diseño Básico.</p>
+        </ConfirmDialog>
+      )}
       {message && (
         <span
           className={`field__hint ${message.error ? 'field__hint--error' : 'field__hint--ok'}`}

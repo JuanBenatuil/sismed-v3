@@ -62,17 +62,22 @@ export function DesignEditor({
   initial,
   letterhead,
   signature,
+  onChange,
   onSave,
   onCancel,
 }: {
   initial: PdfDesign
   letterhead: Letterhead
   signature?: string
+  onChange: (design: PdfDesign) => void
   onSave: (design: PdfDesign) => void
   onCancel: () => void
 }) {
   const [draft, setDraft] = useState(initial)
   const [error, setError] = useState('')
+  useEffect(() => {
+    if (draft !== initial) onChange(draft)
+  }, [draft, initial, onChange])
   const set = (changes: Partial<PdfDesign>) => setDraft((d) => ({ ...d, ...changes }))
   const setLabel = (key: 'run' | 'reason', value: string) =>
     setDraft((d) => ({ ...d, labels: { ...d.labels, [key]: value } }))

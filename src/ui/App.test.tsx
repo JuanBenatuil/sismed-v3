@@ -344,11 +344,35 @@ describe('Perfiles', () => {
     expect(screen.getByLabelText('Nombre del examen')).toHaveValue('Otoscopía')
   })
 
+  it('no pierde el perfil ni el diseño sin guardar al cambiar de sección (#102)', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    await user.type(screen.getByLabelText('Especialidad'), 'Otorrino')
+    await irAPacientes(user)
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    expect(screen.getByLabelText('Especialidad')).toHaveValue('Otorrino')
+    expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Guardar perfil' }))
+    expect(screen.getByText('Guardado')).toBeInTheDocument()
+    expect(screen.queryByText('Cambios sin guardar')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Nuevo diseño' }))
+    await user.type(screen.getByLabelText('Nombre del diseño'), 'A medias')
+    await irAPacientes(user)
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    expect(screen.getByLabelText('Nombre del diseño')).toHaveValue('A medias')
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await irAPacientes(user)
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeInTheDocument()
+  })
+
   it('en Ajustes crea un diseño del PDF con rótulos propios (#57)', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
     await user.click(screen.getByRole('button', { name: 'Ajustes' }))
-    await user.click(screen.getByRole('button', { name: 'Crear diseño' }))
+    await user.click(screen.getByRole('button', { name: 'Nuevo diseño' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Diseño del PDF' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Guardar diseño' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Ponle un nombre al diseño.')
@@ -360,6 +384,12 @@ describe('Perfiles', () => {
     const saved = JSON.parse(localStorage.getItem('sismed.profiles')!)[0]
     expect(saved.designs[0]).toMatchObject({ name: 'Centro de prueba', labels: { run: 'Historia' } })
     expect(saved.designId).toBe(saved.designs[0].id)
+
+    await user.click(screen.getByRole('button', { name: 'Quitar diseño' }))
+    const dialog = screen.getByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Quitar diseño' }))
+    expect(screen.getByLabelText('Diseño')).toHaveDisplayValue('Básico')
+    expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
   })
 })
 
