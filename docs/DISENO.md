@@ -67,15 +67,15 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 │          │ (banner "Sin conexión" si aplica)             │
 │ Inicio   │                                              │
 │ Pacientes│   Contenido en tarjetas blancas               │
-│ Ajustes  │   ancho máx. 1160 px                         │
-│          │                                              │
+│Plantillas│   ancho máx. 1160 px                         │
+│ Ajustes  │                                              │
 │ respaldo │                                              │
 │ (perfil) │                                              │
 └──────────┴──────────────────────────────────────────────┘
 ```
 
 - **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto (la activa es una franja de borde a borde, sin esquinas redondeadas), y abajo el **estado del respaldo** y el perfil activo ("Cambiar perfil"). Es una app de computador; en ventanas chicas y celular se adapta (§9) sin cambiar su contenido.
-- **Menú**: solo Inicio, Pacientes y Ajustes (#85). No hay ítem "Consulta": las consultas se abren desde Inicio (sin terminar) o desde la ficha, y el menú marca la sección de donde se abrió.
+- **Menú**: Inicio, Pacientes, Plantillas y Ajustes (#85, #100). No hay ítem "Consulta": las consultas se abren desde Inicio (sin terminar) o desde la ficha, y el menú marca la sección de donde se abrió.
 - **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px **solo si aporta** (ej. paciente y RUN en la consulta; nunca "SisMed" ni repetir la sección) y título en 20 px. A la derecha, acciones secundarias de la pantalla si hacen falta (ej. "Descartar consulta").
 - **Contenido**: tarjetas blancas con borde de 1 px sobre `--bg`. Máximo ~3 tarjetas visibles por fila.
 
@@ -110,7 +110,8 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 3. **Paciente nuevo** — formulario en 2 columnas; el RUN se valida mientras se escribe.
 4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal (pasa por Datos del paciente con su RUN puesto), consultas anteriores con miniaturas.
 5. **Consulta** — 4 pasos: Fotos, Elegir fotos, Informe y Envío (ver "Pasos de consulta"). Mientras no esté terminada, "Descartar consulta" en la cabecera.
-6. **Ajustes** — tarjetas: perfil (con "Dirección, teléfono y correo" aparte, que van al pie del PDF), diseño del PDF, apariencia (tema y tamaño de letra), cuenta y respaldo.
+6. **Plantillas** (#100) — textos de informe por examen: elegir, editar, agregar y eliminar. El diseño del PDF no va aquí, sigue en Ajustes.
+7. **Ajustes** — perfil (con "Dirección, teléfono y correo" aparte, que van al pie del PDF) a la izquierda; apariencia (tema y tamaño de letra), cuenta y respaldo, diseño del PDF e informes antiguos a la derecha.
 
 ## 5. Reglas para mantenerlo limpio (checklist de PR con UI)
 

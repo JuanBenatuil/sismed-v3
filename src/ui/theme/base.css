@@ -1163,7 +1163,7 @@ button.picker__card:focus-visible {
   resize: none;
 }
 
-/* Ajustes en dos columnas: perfil y cuenta | plantillas (#35) */
+/* Ajustes en dos columnas: perfil | diseño del PDF, cuenta e informes antiguos */
 .settings {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1191,14 +1191,16 @@ button.picker__card:focus-visible {
   white-space: nowrap;
   flex-shrink: 0;
 }
-.settings__templates {
+/* Plantillas de informe (#35, #100) */
+.templates {
+  flex: 1;
   min-height: 0;
 }
-.settings__text {
+.templates__text {
   flex: 1;
   min-height: 120px;
 }
-.settings__text textarea {
+.templates__text textarea {
   flex: 1;
   min-height: 0;
 }
@@ -2027,7 +2029,7 @@ button.picker__card:focus-visible {
   .new-visit {
     overflow: visible;
   }
-  .settings__text {
+  .templates__text {
     min-height: 260px;
   }
   /* Atrás y Siguiente siempre a mano; la ayuda va entera en su propia línea. */
