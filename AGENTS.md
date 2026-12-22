@@ -10,6 +10,9 @@ capturen fotos del endoscopio/cámara, escriban el informe y lo envíen al pacie
 v3 es una **PWA local-first**: funciona sin internet, guarda todo en el equipo y lo respalda en el
 Google Drive (u OneDrive) de la cuenta conectada. **No hay backend ni login propio.**
 
+**Estado (2026-12-22):** la app está terminada y en mantenimiento. Solo se corrigen errores; no propongas
+funciones nuevas salvo que JuanDi las pida. El "Después del MVP" de `docs/VISION.md` no está en curso.
+
 - Visión completa: [`docs/VISION.md`](docs/VISION.md)
 - Guía de diseño (cómo se ve la app): [`docs/DISENO.md`](docs/DISENO.md)
 - Decisiones de arquitectura (ADRs): [`docs/decisions/`](docs/decisions/README.md)
@@ -32,10 +35,10 @@ tema y el issue de la tarea (con sus comentarios). Si no existe issue, créalo p
 
 ## 3. Flujo de trabajo
 
-**Cambio chico** (bug, texto, ajuste en 1–2 archivos):
+**Cambio chico** (bug, texto, ajuste, aunque toque varios archivos):
 issue → rama `tipo/numero-descripcion` (ej. `fix/12-run-invalido`) → commits → PR que diga `Closes #12`.
 
-**Feature o cambio que toca 3+ archivos:**
+**Función nueva o cambio grande de diseño:**
 1. Brainstorming (skill `superpowers:brainstorming` si la tienes) → spec en `docs/superpowers/specs/AAAA-MM-DD-tema.md`.
 2. Plan de implementación → `docs/superpowers/plans/AAAA-MM-DD-tema.md`.
 3. Implementar con tests (TDD cuando se pueda).
