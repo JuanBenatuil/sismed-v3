@@ -18,39 +18,71 @@ export function PlantillasScreen() {
   )
 }
 
+type Draft = { list: ReportTemplate[]; selected: string }
+
+/** Lo escrito sin guardar queda en este equipo, para no perderlo al salir de la sección (#102). */
+const draftKey = (profileId: string) => `sismed.templatesDraft.${profileId}`
+
+function loadDraft(profileId: string): Draft | undefined {
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(profileId)) ?? 'null') as Draft | null
+    return d?.list?.length ? d : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Plantillas del informe del perfil activo (#35). El nombre es el examen de la consulta. */
 function TemplatesCard({ profile }: { profile: Profile }) {
   const { update } = useProfiles()
-  const [list, setList] = useState<ReportTemplate[]>(profile.templates)
-  const [selected, setSelected] = useState(profile.templates[0]?.id)
+  const [draft, setDraft] = useState(() => loadDraft(profile.id))
+  const list = draft?.list ?? profile.templates
+  const [selected, setSelected] = useState(draft?.selected ?? profile.templates[0]?.id)
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState('')
   const current = list.find((t) => t.id === selected) ?? list[0]
 
-  const edit = (changes: Partial<ReportTemplate>) => {
-    setList(list.map((t) => (t.id === current.id ? { ...t, ...changes } : t)))
+  /** `next` undefined, o igual a lo guardado, borra el borrador. */
+  const keep = (next?: ReportTemplate[], nextSelected = current.id) => {
+    const changed = next && JSON.stringify(next) !== JSON.stringify(profile.templates)
+    const d = changed ? { list: next, selected: nextSelected } : undefined
+    if (d) localStorage.setItem(draftKey(profile.id), JSON.stringify(d))
+    else localStorage.removeItem(draftKey(profile.id))
+    setDraft(d)
     setSaved(false)
     setError('')
   }
-  const save = (next = list) => {
+  const select = (id: string) => {
+    setSelected(id)
+    setConfirmDelete(false)
+    if (draft) keep(list, id)
+  }
+  const edit = (changes: Partial<ReportTemplate>) =>
+    keep(list.map((t) => (t.id === current.id ? { ...t, ...changes } : t)))
+  const save = (next = list, nextSelected = current.id) => {
     if (next.some((t) => !t.name.trim())) return setError('Cada plantilla necesita el nombre del examen.')
     update(profile.id, { templates: next })
+    keep()
+    setSelected(nextSelected)
     setSaved(true)
   }
   const add = () => {
     const t = { id: crypto.randomUUID(), name: 'Examen nuevo', text: '' }
-    setList([...list, t])
+    keep([...list, t], t.id)
     setSelected(t.id)
-    setSaved(false)
   }
   const remove = () => {
     if (!confirmDelete) return setConfirmDelete(true)
     const next = list.filter((t) => t.id !== current.id)
-    setList(next)
-    setSelected(next[0]?.id)
+    keep(next, next[0].id)
+    setSelected(next[0].id)
     setConfirmDelete(false)
-    save(next)
+    save(next, next[0].id)
+  }
+  const discard = () => {
+    keep()
+    setConfirmDelete(false)
   }
 
   return (
@@ -58,14 +90,7 @@ function TemplatesCard({ profile }: { profile: Profile }) {
       <div className="form-grid">
         <div className="field">
           <label htmlFor="tpl-pick">Plantilla</label>
-          <select
-            id="tpl-pick"
-            value={current.id}
-            onChange={(e) => {
-              setSelected(e.target.value)
-              setConfirmDelete(false)
-            }}
-          >
+          <select id="tpl-pick" value={current.id} onChange={(e) => select(e.target.value)}>
             {list.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name || 'Sin nombre'}
@@ -120,6 +145,16 @@ function TemplatesCard({ profile }: { profile: Profile }) {
         <button type="button" className="btn btn--secondary" disabled={list.length <= 1} onClick={remove}>
           {confirmDelete ? 'Confirmar: eliminar' : 'Eliminar plantilla'}
         </button>
+        {draft && (
+          <>
+            <button type="button" className="btn btn--secondary" onClick={discard}>
+              Descartar cambios
+            </button>
+            <span className="field__hint" role="status" style={{ alignSelf: 'center' }}>
+              Cambios sin guardar
+            </span>
+          </>
+        )}
         {saved && (
           <span className="field__hint field__hint--ok" role="status" style={{ alignSelf: 'center' }}>
             Guardado
