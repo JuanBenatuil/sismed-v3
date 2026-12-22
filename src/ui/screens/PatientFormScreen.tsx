@@ -11,6 +11,7 @@ import { splitPhone } from '../../domain/phone'
 import { parseBirthDate } from '../../domain/birthDate'
 import { checkRun, formatRun } from '../../domain/run'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { draftKeys, useDraft } from '../drafts'
 import { useProfiles } from '../profiles'
 import { useStorage } from '../storage'
 
@@ -47,16 +48,21 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
   const { active } = useProfiles()
   const [today] = useState(() => new Date())
   const phone = splitPhone(patient?.phone)
-  const [form, setForm] = useState<PatientInput>({
-    run: patient ? formatRun(patient.runBody) : initialRun,
-    name: patient?.name ?? '',
-    birth: splitBirthDate(patient?.birthDate),
-    insurance: patient?.insurance,
-    insuranceOther: patient?.insuranceOther ?? '',
-    email: patient?.email ?? '',
-    phoneCode: phone.code,
-    phoneNumber: phone.number,
-  })
+  const [form, setForm, discard] = useDraft<PatientInput>(
+    draftKeys.patient(active?.id, patient?.id),
+    () => ({
+      run: patient ? formatRun(patient.runBody) : initialRun,
+      name: patient?.name ?? '',
+      birth: splitBirthDate(patient?.birthDate),
+      insurance: patient?.insurance,
+      insuranceOther: patient?.insuranceOther ?? '',
+      email: patient?.email ?? '',
+      phoneCode: phone.code,
+      phoneNumber: phone.number,
+    }),
+    // Si se viene de buscar otro RUN, manda lo buscado.
+    { accept: (d) => !initialRun || d.run === initialRun },
+  )
   const [errors, setErrors] = useState<FieldErrors>({})
   const [existingId, setExistingId] = useState<string>()
   const [saving, setSaving] = useState(false)
@@ -77,11 +83,19 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
       ? await updatePatient(store, patient.id, form)
       : await registerPatient(store, form, new Date(), active?.id)
     setSaving(false)
-    if (result.ok) return onSaved(result.patient.id)
+    if (result.ok) {
+      discard()
+      return onSaved(result.patient.id)
+    }
     setErrors(result.errors)
     setExistingId(result.existingId)
   }
 
+  // Solo "Cancelar" bota lo escrito; la flecha de volver lo deja ahí.
+  const cancel = () => {
+    discard()
+    onCancel()
+  }
   const runH: Hint = errors.run ? { text: errors.run, tone: 'error' } : runHint(form.run)
   const birthH: Hint = errors.birth ? { text: errors.birth, tone: 'error' } : birthHint(form.birth!, today)
   const hintEl = (id: string, h: Hint) =>
@@ -123,7 +137,10 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
                 <button
                   type="button"
                   className="btn btn--secondary"
-                  onClick={() => onOpenExisting(existingId)}
+                  onClick={() => {
+                    discard()
+                    onOpenExisting(existingId)
+                  }}
                 >
                   Abrir ficha existente
                 </button>
@@ -246,7 +263,7 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
             <button type="submit" className="btn" disabled={saving}>
               {patient ? 'Guardar cambios' : 'Guardar paciente'}
             </button>
-            <button type="button" className="btn btn--secondary" onClick={onCancel}>
+            <button type="button" className="btn btn--secondary" onClick={cancel}>
               Cancelar
             </button>
           </div>

@@ -7,6 +7,7 @@ import { INSURANCES, LIMITS, type Insurance, type Patient } from '../../domain/p
 import { splitPhone } from '../../domain/phone'
 import { formatRun } from '../../domain/run'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { draftKeys, useDraft } from '../drafts'
 import { formatDate } from '../format'
 import { useProfiles } from '../profiles'
 import { useLoad, useStorage } from '../storage'
@@ -62,11 +63,21 @@ export function NuevaConsultaScreen({
   const { active } = useProfiles()
   const profileId = active?.id
   const [today] = useState(() => new Date())
-  const [form, setForm] = useState<PatientInput>(() => emptyForm(initialRun))
+  type Draft = { form: PatientInput; filledId?: string }
+  const [{ form, filledId }, setDraft, discard] = useDraft<Draft>(
+    draftKeys.consultation(profileId, initialRun),
+    () => ({ form: emptyForm(initialRun) }),
+    {
+      // Si solo se rellenó solo con la ficha, se guarda el RUN: al volver se rellena al día.
+      normalize: (d): Draft =>
+        existing && JSON.stringify(d.form) === JSON.stringify(formFrom(existing.patient, d.form.run))
+          ? { form: emptyForm(d.form.run) }
+          : d,
+    },
+  )
+  const setForm = (next: (f: PatientInput) => PatientInput) => setDraft((d) => ({ ...d, form: next(d.form) }))
   const [errors, setErrors] = useState<FieldErrors>({})
   const [saving, setSaving] = useState(false)
-  /** Paciente cuyos datos se rellenaron en el formulario. */
-  const [filledId, setFilledId] = useState<string>()
   const nameRef = useRef<HTMLInputElement>(null)
 
   const found = useLoad((s) => lookupRun(s, form.run, profileId), `${profileId}|${form.run}`)
@@ -75,14 +86,12 @@ export function NuevaConsultaScreen({
   // Al reconocer el RUN se rellenan los datos; si el RUN cambia a uno nuevo, se limpian.
   useEffect(() => {
     if (existing && existing.patient.id !== filledId) {
-      setForm((f) => formFrom(existing.patient, f.run))
-      setFilledId(existing.patient.id)
+      setDraft((d) => ({ form: formFrom(existing.patient, d.form.run), filledId: existing.patient.id }))
       setErrors({})
     } else if (!existing && filledId && found) {
-      setForm((f) => emptyForm(f.run))
-      setFilledId(undefined)
+      setDraft((d) => ({ form: emptyForm(d.form.run) }))
     }
-  }, [existing, filledId, found])
+  }, [existing, filledId, found, setDraft])
 
   const set =
     (key: keyof PatientInput, transform: (v: string) => string = (v) => v) =>
@@ -106,8 +115,14 @@ export function NuevaConsultaScreen({
       active?.templates[0],
     )
     setSaving(false)
-    if (r.ok) onStarted(r.consultation.id, r.patient.id)
-    else setErrors(r.errors)
+    if (!r.ok) return setErrors(r.errors)
+    discard()
+    onStarted(r.consultation.id, r.patient.id)
+  }
+  // Solo "Cancelar" bota lo escrito; la flecha de volver lo deja ahí.
+  const cancel = () => {
+    discard()
+    onCancel()
   }
 
   function onRunKey(e: KeyboardEvent<HTMLInputElement>) {
@@ -168,7 +183,10 @@ export function NuevaConsultaScreen({
                 <button
                   type="button"
                   className="btn btn--sm"
-                  onClick={() => onContinue(existing.open!.id, existing.patient.id)}
+                  onClick={() => {
+                    discard()
+                    onContinue(existing.open!.id, existing.patient.id)
+                  }}
                 >
                   Seguir esa consulta
                 </button>
@@ -306,7 +324,7 @@ export function NuevaConsultaScreen({
         </section>
 
         <nav className="step-nav" aria-label="Avanzar en la consulta">
-          <button type="button" className="btn btn--secondary" onClick={onCancel}>
+          <button type="button" className="btn btn--secondary" onClick={cancel}>
             Cancelar
           </button>
           <span className="muted step-nav__hint truncate">Datos del paciente; después vienen las fotos</span>

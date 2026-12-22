@@ -368,6 +368,46 @@ describe('Perfiles', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeInTheDocument()
   })
 
+  it('el formulario de nueva consulta queda hasta que se cancela, solo para su perfil (#102)', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await user.click(await screen.findByRole('button', { name: /Nueva consulta/ }))
+    await user.type(screen.getByLabelText('RUN'), '123456785')
+    await user.type(screen.getByLabelText('Nombre completo'), 'A Medias')
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    await user.click(screen.getByRole('button', { name: 'Inicio' }))
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('A Medias')
+
+    await user.click(screen.getByRole('button', { name: 'Cambiar' }))
+    await user.click(screen.getByRole('button', { name: /Agregar perfil/ }))
+    await user.type(screen.getByLabelText('Agregar perfil'), 'Dr. Dos')
+    await user.click(screen.getByRole('button', { name: 'Agregar' }))
+    await user.click(await screen.findByRole('button', { name: /Nueva consulta/ }))
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('')
+
+    await user.click(screen.getByRole('button', { name: 'Cambiar' }))
+    await user.click(screen.getAllByRole('button', { name: /Dr/ })[0])
+    await user.click(await screen.findByRole('button', { name: /Nueva consulta/ }))
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('A Medias')
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await user.click(screen.getByRole('button', { name: 'Inicio' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Inicio' })).toBeInTheDocument()
+  })
+
+  it('el formulario de paciente nuevo también queda hasta que se cancela (#102)', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await irAPacientes(user)
+    await user.click(screen.getByRole('button', { name: 'Paciente nuevo' }))
+    await user.type(screen.getByLabelText('Nombre completo'), 'A Medias')
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+    expect(screen.getByLabelText('Nombre completo')).toHaveValue('A Medias')
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    await irAPacientes(user)
+  })
+
   it('en Ajustes crea un diseño del PDF con rótulos propios (#57)', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
