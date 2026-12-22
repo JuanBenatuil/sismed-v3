@@ -357,7 +357,7 @@ describe('Perfiles', () => {
     expect(screen.getByText('Guardado')).toBeInTheDocument()
     expect(screen.queryByText('Cambios sin guardar')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Crear diseño' }))
+    await user.click(screen.getByRole('button', { name: 'Nuevo diseño' }))
     await user.type(screen.getByLabelText('Nombre del diseño'), 'A medias')
     await irAPacientes(user)
     await user.click(screen.getByRole('button', { name: 'Ajustes' }))
