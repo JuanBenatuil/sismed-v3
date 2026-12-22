@@ -10,6 +10,7 @@ import { isValidEmail } from '../../domain/patient'
 import { useBackup, useBackupState } from '../backup'
 import { Attachments } from './Attachments'
 import { ConfirmDialog } from './ConfirmDialog'
+import { PdfView } from './PdfView'
 import { formatDate } from '../format'
 import { isPending, useUploads } from '../uploads'
 import { useProfiles } from '../profiles'
@@ -163,7 +164,7 @@ export function PdfStep({
     <div className="split split--fill">
       <section className="card split__main pdf-preview">
         {url ? (
-          <iframe className="pdf-preview__frame" src={url} title="Vista previa del PDF" />
+          <PdfView url={url} title="Vista previa del PDF" />
         ) : (
           <p className="muted" role="status" style={{ margin: 'auto' }}>
             {error || 'Generando el PDF…'}
