@@ -5,6 +5,7 @@ import type { StoragePort } from '../ports/StoragePort'
 import { BackupProvider, type BackupController } from './backup'
 import { BackupStatus } from './components/BackupStatus'
 import { Icon, type IconName } from './components/Icon'
+import { draftKeys, loadDraft } from './drafts'
 import { AjustesScreen } from './screens/AjustesScreen'
 import { ConsultaScreen } from './screens/ConsultaScreen'
 import { ImportarScreen } from './screens/ImportarScreen'
@@ -89,6 +90,13 @@ function Shell() {
   const goHome = useCallback(() => setView({ s: 'inicio' }), [])
   const newConsultation = useCallback(() => setView({ s: 'nueva' }), [])
 
+  // Un formulario de paciente a medias queda ahí: el menú vuelve a él hasta "Cancelar".
+  const go = (s: Section) => {
+    if (s === 'inicio' && loadDraft(draftKeys.consultation(active?.id))) return setView({ s: 'nueva' })
+    if (s === 'pacientes' && loadDraft(draftKeys.patient(active?.id))) return setView({ s: 'nuevo', run: '' })
+    setView({ s } as View)
+  }
+
   return (
     <div className="app">
       <nav className="sidebar" aria-label="Navegación principal">
@@ -111,7 +119,7 @@ function Shell() {
               type="button"
               className="nav-item"
               aria-current={s.id === section ? 'page' : undefined}
-              onClick={() => setView({ s: s.id } as View)}
+              onClick={() => go(s.id)}
             >
               <Icon name={s.icon} />
               {s.label}
