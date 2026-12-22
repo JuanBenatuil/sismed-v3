@@ -384,14 +384,14 @@ describe('Enviar por correo', () => {
 })
 
 describe('Plantillas', () => {
-  it('se editan en Ajustes y se eligen en el informe sin pisar lo ya escrito', async () => {
+  it('se editan en su sección y se eligen en el informe sin pisar lo ya escrito', async () => {
     const store = new MemoryStorage()
     const user = userEvent.setup()
     const p = makePatient({ name: 'Paciente De Prueba' })
     await store.savePatient(p)
     render(<App store={store} />)
 
-    await user.click(await screen.findByRole('button', { name: 'Ajustes' }))
+    await user.click(await screen.findByRole('button', { name: 'Plantillas' }))
     await user.click(screen.getByRole('button', { name: 'Agregar plantilla' }))
     const name = screen.getByLabelText('Nombre del examen')
     await user.clear(name)
