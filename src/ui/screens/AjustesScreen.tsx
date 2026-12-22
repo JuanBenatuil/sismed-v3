@@ -9,7 +9,9 @@ import {
 } from '../../domain/pdfDesign'
 import { PROFILE_LIMITS, SIGNATURE_MAX_CHARS, type Profile } from '../../domain/profile'
 import { useBackup, useBackupState } from '../backup'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DesignEditor } from '../components/DesignEditor'
+import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { imageToDataUrl } from '../images'
 import { useProfiles } from '../profiles'
@@ -318,6 +320,7 @@ function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesi
   const designs = [BASIC_DESIGN, ...(profile.designs ?? [])]
   const full = (profile.designs?.length ?? 0) >= DESIGN_LIMITS.perProfile
   const current = designs.find((d) => d.id === profile.designId) ?? BASIC_DESIGN
+  const isBasic = current.id === BASIC_DESIGN.id
 
   const importFile = async (file: File) => {
     try {
@@ -349,7 +352,7 @@ function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesi
             value={current.id}
             onChange={(e) => {
               update(profile.id, { designId: e.target.value })
-              setConfirmRemove(false)
+              setMessage(undefined)
             }}
           >
             {designs.map((d) => (
@@ -359,18 +362,29 @@ function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesi
             ))}
           </select>
         </div>
-      </div>
-      <div className="actions">
-        {current.id === BASIC_DESIGN.id ? (
+        {!isBasic && (
           <button
             type="button"
-            className="btn btn--secondary"
-            disabled={full}
-            onClick={() => onEdit({ ...BASIC_DESIGN, id: crypto.randomUUID(), name: '' })}
+            className="btn-icon design-row__remove"
+            aria-label="Quitar diseño"
+            title="Quitar diseño"
+            onClick={() => setConfirmRemove(true)}
           >
-            Crear diseño
+            <Icon name="trash" />
           </button>
-        ) : (
+        )}
+      </div>
+      <div className="actions">
+        <button
+          type="button"
+          className="btn design-new"
+          disabled={full}
+          onClick={() => onEdit({ ...BASIC_DESIGN, id: crypto.randomUUID(), name: '' })}
+        >
+          <Icon name="plus" />
+          Nuevo diseño
+        </button>
+        {!isBasic && (
           <>
             <button type="button" className="btn btn--secondary" onClick={() => onEdit(current)}>
               Editar
@@ -385,8 +399,10 @@ function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesi
             </button>
           </>
         )}
-        <label className="btn btn--secondary">
-          Importar
+      </div>
+      <div className="design-files">
+        <label className="link">
+          Importar diseño
           <input
             type="file"
             accept=".json,application/json"
@@ -398,29 +414,31 @@ function DesignCard({ profile, onEdit }: { profile: Profile; onEdit: (d: PdfDesi
             }}
           />
         </label>
-        {current.id !== BASIC_DESIGN.id && (
-          <>
-            <button type="button" className="btn btn--secondary" onClick={() => exportDesign(current)}>
-              Exportar
-            </button>
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => {
-                if (!confirmRemove) return setConfirmRemove(true)
-                update(profile.id, {
-                  designs: (profile.designs ?? []).filter((d) => d.id !== current.id),
-                  designId: BASIC_DESIGN.id,
-                })
-                setConfirmRemove(false)
-                setMessage({ text: `Se quitó "${current.name}".` })
-              }}
-            >
-              {confirmRemove ? 'Confirmar: quitar' : 'Quitar'}
-            </button>
-          </>
+        {!isBasic && (
+          <button type="button" className="link" onClick={() => exportDesign(current)}>
+            Exportar diseño
+          </button>
         )}
       </div>
+      {confirmRemove && (
+        <ConfirmDialog
+          title="¿Quitar este diseño?"
+          cancelLabel="Volver"
+          confirmLabel="Quitar diseño"
+          danger
+          onCancel={() => setConfirmRemove(false)}
+          onConfirm={() => {
+            update(profile.id, {
+              designs: (profile.designs ?? []).filter((d) => d.id !== current.id),
+              designId: BASIC_DESIGN.id,
+            })
+            setConfirmRemove(false)
+            setMessage({ text: `Se quitó "${current.name}".` })
+          }}
+        >
+          <p>Se quita "{current.name}" de este perfil. Los informes usarán el diseño Básico.</p>
+        </ConfirmDialog>
+      )}
       {message && (
         <span
           className={`field__hint ${message.error ? 'field__hint--error' : 'field__hint--ok'}`}

@@ -348,7 +348,7 @@ describe('Perfiles', () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
     await user.click(screen.getByRole('button', { name: 'Ajustes' }))
-    await user.click(screen.getByRole('button', { name: 'Crear diseño' }))
+    await user.click(screen.getByRole('button', { name: 'Nuevo diseño' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Diseño del PDF' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Guardar diseño' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Ponle un nombre al diseño.')
@@ -360,6 +360,12 @@ describe('Perfiles', () => {
     const saved = JSON.parse(localStorage.getItem('sismed.profiles')!)[0]
     expect(saved.designs[0]).toMatchObject({ name: 'Centro de prueba', labels: { run: 'Historia' } })
     expect(saved.designId).toBe(saved.designs[0].id)
+
+    await user.click(screen.getByRole('button', { name: 'Quitar diseño' }))
+    const dialog = screen.getByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Quitar diseño' }))
+    expect(screen.getByLabelText('Diseño')).toHaveDisplayValue('Básico')
+    expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument()
   })
 })
 

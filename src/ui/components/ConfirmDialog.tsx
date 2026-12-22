@@ -9,6 +9,7 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
   busy,
+  danger,
 }: {
   title: string
   children: ReactNode
@@ -17,6 +18,8 @@ export function ConfirmDialog({
   onCancel: () => void
   onConfirm: () => void
   busy?: boolean
+  /** El botón de confirmar borra algo: va en rojo. */
+  danger?: boolean
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -34,7 +37,13 @@ export function ConfirmDialog({
           <button ref={cancelRef} type="button" className="btn btn--secondary" onClick={onCancel}>
             {cancelLabel}
           </button>
-          <button type="button" className="btn" data-no-renew onClick={onConfirm} disabled={busy}>
+          <button
+            type="button"
+            className={danger ? 'btn btn--danger' : 'btn'}
+            data-no-renew
+            onClick={onConfirm}
+            disabled={busy}
+          >
             {confirmLabel}
           </button>
         </div>
