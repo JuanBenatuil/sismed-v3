@@ -4,6 +4,7 @@ import { doneFile } from '../application/cloudRecords'
 import { addAttachment, removeAttachment } from '../application/consultations'
 import { runPull } from '../application/pull'
 import { notifyDataChanged } from './storage'
+import { Uploads } from './uploads'
 import type { Profile } from '../domain/profile'
 import type { AuthPort } from '../ports/AuthPort'
 import { NeedsReconnect, type CloudPort, type UploadedFile } from '../ports/CloudPort'
@@ -51,6 +52,8 @@ const FULL_EVERY_MS = 5 * 60_000
 const BACKUP_LOCK = 'sismed-respaldo'
 
 export class BackupController {
+  /** Videos del celular y archivos que se están subiendo (#112). */
+  readonly uploads = new Uploads(this)
   private deps: Deps
   private state: BackupState
   private listeners = new Set<() => void>()
@@ -82,6 +85,7 @@ export class BackupController {
     document.addEventListener('visibilitychange', onVisible)
     document.addEventListener('click', onClick, true)
     const offAuth = this.deps.auth.onChange(() => this.set({ email: this.deps.auth.email() }))
+    this.uploads.resume()
     let ticks = 0
     const tick = setInterval(() => {
       ticks++
@@ -97,6 +101,7 @@ export class BackupController {
       document.removeEventListener('visibilitychange', onVisible)
       document.removeEventListener('click', onClick, true)
       offAuth()
+      this.uploads.stop()
       clearInterval(tick)
       clearTimeout(this.timer)
     }
@@ -166,6 +171,8 @@ export class BackupController {
       ]
       if (notices.length) this.set({ notice: notices.join(' ') })
       const r = await runBackup({ ...this.deps, profileName: this.profileName })
+      // La pantalla abierta debe saber que el informe ya se envió.
+      if (r.mailed) notifyDataChanged()
       const left = await sync.list()
       this.set({
         pending: left.length,
@@ -249,6 +256,8 @@ export class BackupController {
 
   /** El archivo ya subido queda con enlace para el paciente y se suma a la consulta. */
   async attach(consultationId: string, file: UploadedFile, source: 'celular' | 'archivo') {
+    // Se descartó la consulta mientras el video llegaba: no queda dónde ponerlo.
+    if (!(await this.deps.store.getConsultation(consultationId))) return this.deps.cloud.trashFile(file.id)
     const link = await this.deps.cloud.shareLink(file.id)
     await addAttachment(this.deps.store, consultationId, {
       fileId: file.id,
@@ -277,6 +286,7 @@ export class BackupController {
 
   disconnect() {
     this.deps.auth.disconnect()
+    this.uploads.clear()
     this.set({ email: null, phase: 'idle', error: undefined })
   }
 

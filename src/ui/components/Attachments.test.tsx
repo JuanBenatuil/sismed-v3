@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UploadStatus } from '../../ports/CloudPort'
-import { Attachments, phoneLink, type AttachmentsApi } from './Attachments'
+import { Uploads, type UploadsApi } from '../uploads'
+import { Attachments, phoneLink } from './Attachments'
 
 vi.mock('qrcode', () => ({ toDataURL: async () => 'data:image/png;base64,AAAA' }))
 
@@ -15,12 +16,55 @@ function fakeApi(statuses: UploadStatus[]) {
       return { id: 'f2', name: 'examen.pdf', size: f.size }
     }),
     attach: vi.fn(async () => {}),
-    detach: vi.fn(async () => {}),
-  } satisfies AttachmentsApi
+  } satisfies UploadsApi
   return api
 }
 
+const video = { id: 'f1', name: 'Video del celular 10.42', size: 38 * 1024 * 1024 }
+
+beforeEach(() => localStorage.clear())
+
 describe('Adjuntos (#83)', () => {
+  it('si se cierra el QR antes de tiempo, el video igual se adjunta (#112)', async () => {
+    const user = userEvent.setup()
+    const api = fakeApi([
+      { state: 'receiving', received: 5 * 1024 * 1024 },
+      { state: 'done', file: video },
+    ])
+    render(
+      <Attachments
+        consultationId="c1"
+        list={[]}
+        pdfName="Informe.pdf"
+        uploads={new Uploads(api)}
+        onDetach={() => {}}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Subir video desde el celular' }))
+    await user.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('Esperando el celular…')).toBeInTheDocument()
+    expect(await screen.findByText(/^Recibiendo 5,0 MB/, {}, { timeout: 3000 })).toBeInTheDocument()
+    await waitFor(() => expect(api.attach).toHaveBeenCalledWith('c1', video, 'celular'), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByText(/^Recibiendo/)).not.toBeInTheDocument())
+  }, 10_000)
+
+  it('al volver a abrir la app sigue esperando el video; cancelado, no', async () => {
+    const before = new Uploads(fakeApi([]))
+    before.startPhone('c1')
+    const cancelled = before.startPhone('c2')
+    await waitFor(() => expect(before.list().every((u) => u.url)).toBe(true))
+    before.remove(cancelled)
+    before.stop()
+
+    const api = fakeApi([{ state: 'done', file: video }])
+    const after = new Uploads(api)
+    after.resume()
+    await waitFor(() => expect(api.attach).toHaveBeenCalledWith('c1', video, 'celular'))
+    expect(api.attach).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(localStorage.getItem('sismed.phoneUploads')).toBeNull())
+  })
+
   it('el enlace del QR abre la página del celular con la sesión después del #', () => {
     expect(phoneLink('https://www.googleapis.com/upload/x?a=1', 'https://app.ejemplo/sismed-v3/')).toBe(
       'https://app.ejemplo/sismed-v3/subir.html#https%3A%2F%2Fwww.googleapis.com%2Fupload%2Fx%3Fa%3D1',
@@ -34,7 +78,15 @@ describe('Adjuntos (#83)', () => {
       { state: 'receiving', received: 12 * 1024 * 1024 },
       { state: 'done', file: { id: 'f1', name: 'Video del celular 10.42', size: 38 * 1024 * 1024 } },
     ])
-    render(<Attachments consultationId="c1" list={[]} pdfName="Informe.pdf" api={api} />)
+    render(
+      <Attachments
+        consultationId="c1"
+        list={[]}
+        pdfName="Informe.pdf"
+        uploads={new Uploads(api)}
+        onDetach={() => {}}
+      />,
+    )
     await user.click(screen.getByRole('button', { name: 'Subir video desde el celular' }))
     const dialog = await screen.findByRole('dialog', { name: 'Escanea con la cámara del celular' })
     expect(dialog).toBeInTheDocument()
@@ -52,7 +104,15 @@ describe('Adjuntos (#83)', () => {
   it('sube otro archivo desde el PC y lo suma como adjunto', async () => {
     const user = userEvent.setup()
     const api = fakeApi([])
-    render(<Attachments consultationId="c1" list={[]} pdfName="Informe.pdf" api={api} />)
+    render(
+      <Attachments
+        consultationId="c1"
+        list={[]}
+        pdfName="Informe.pdf"
+        uploads={new Uploads(api)}
+        onDetach={() => {}}
+      />,
+    )
     await user.upload(screen.getByLabelText('u otro archivo'), new File(['x'], 'examen.pdf'))
     await waitFor(() =>
       expect(api.attach).toHaveBeenCalledWith('c1', expect.objectContaining({ id: 'f2' }), 'archivo'),
@@ -62,7 +122,7 @@ describe('Adjuntos (#83)', () => {
 
   it('lista los adjuntos con su enlace y permite quitarlos; sin internet no deja subir', async () => {
     const user = userEvent.setup()
-    const api = fakeApi([])
+    const onDetach = vi.fn()
     const list = [
       {
         fileId: 'f1',
@@ -78,7 +138,8 @@ describe('Adjuntos (#83)', () => {
         consultationId="c1"
         list={list}
         pdfName="Informe.pdf"
-        api={api}
+        uploads={new Uploads(fakeApi([]))}
+        onDetach={onDetach}
         disabled="Para adjuntar archivos hace falta internet."
       />,
     )
@@ -89,6 +150,6 @@ describe('Adjuntos (#83)', () => {
     expect(screen.getByText('38 MB')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Subir video desde el celular' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Quitar Video del celular 10.42' }))
-    expect(api.detach).toHaveBeenCalledWith('c1', 'f1')
+    expect(onDetach).toHaveBeenCalledWith('f1')
   })
 })

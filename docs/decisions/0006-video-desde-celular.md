@@ -27,8 +27,8 @@ La app es de computador: el celular solo sirve para subir el video, sin instalar
   sigue funcionando. El correo igual espera en la bandeja de salida.
 - Quien tenga el enlace de un adjunto puede verlo: es el enlace que se manda al paciente. "Quitar" lo saca de la
   consulta y manda el archivo a la papelera de Drive.
-- Si se cierra el QR antes de que termine la subida, el archivo puede quedar en la carpeta de Drive sin sumarse a
-  la consulta.
+- Cerrar el QR, cambiar de paso o recargar la app no pierde el video: el PC sigue preguntando a Drive y lo adjunta
+  cuando llega (#112, `src/ui/uploads.ts`). Un QR sin usar se olvida a las 24 horas. Enviar el correo antes avisa.
 - Pendiente de verificar en la cuenta real: que Drive deje leer el avance (`Range`) desde el navegador. Si no deja,
   el PC muestra "Esperando el celular…" hasta que llega el video completo.
 

@@ -26,7 +26,9 @@ import { activeDesign, fichaLabels } from '../../domain/pdfDesign'
 import { DEFAULT_TEMPLATES, type ReportTemplate } from '../../domain/reportTemplate'
 import type { Patient } from '../../domain/patient'
 import { formatRun } from '../../domain/run'
+import { useBackup } from '../backup'
 import { useProfiles } from '../profiles'
+import { isPending, useUploads } from '../uploads'
 import { CameraPanel } from '../components/CameraPanel'
 import { DiscardDialog } from '../components/DiscardDialog'
 import { Icon } from '../components/Icon'
@@ -190,7 +192,7 @@ function ConsultaEditor({
   }, [current, adopt])
 
   const chooseTemplate = async (t: ReportTemplate) => {
-    report.flush()
+    void report.flush()
     // Si el texto sigue igual a una plantilla (o vacío), se cambia; si el médico ya escribió, se respeta.
     const untouched = !report.text.trim() || templates.some((x) => x.text === report.text)
     const next = await applyTemplate(store, initial, t, untouched)
@@ -201,17 +203,31 @@ function ConsultaEditor({
 
   const onCapture = useCallback(
     async (image: Blob) => {
-      const r = await addPhoto(store, initial.id, image)
-      setError(r.ok ? '' : r.error)
-      if (r.ok) setLastId(r.photo.id)
-      setVersion((v) => v + 1)
+      try {
+        const r = await addPhoto(store, initial.id, image)
+        setError(r.ok ? '' : r.error)
+        if (r.ok) setLastId(r.photo.id)
+        setVersion((v) => v + 1)
+        return r.ok
+      } catch (e) {
+        setError(`La foto no se guardó. ${saveProblem(e)}`)
+        return false
+      }
     },
     [store, initial.id],
   )
 
+  const keepReason = async () => {
+    try {
+      await saveReason(store, initial, reason)
+    } catch (e) {
+      setError(`El motivo no se guardó. ${saveProblem(e)}`)
+    }
+  }
+
   const inReport = reportPhotos(photos)
   const goTo = (n: Step) => {
-    report.flush()
+    void report.flush()
     if (n === 4 && !reason.trim()) {
       setReasonMissing(true)
       setStep(3)
@@ -229,14 +245,29 @@ function ConsultaEditor({
   const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
 
   // Terminar pide confirmar: si el informe no se envió, primero un aviso y luego la confirmación final.
+  const backup = useBackup()
+  const uploading = useUploads(backup?.uploads, initial.id).some(isPending)
   const [finishing, setFinishing] = useState<'unsent' | 'final' | undefined>()
+  /** El correo está en la bandeja de salida: sale solo aunque la consulta se termine. */
+  const [mailQueued, setMailQueued] = useState(false)
+  const askFinish = async () => {
+    const queued = Boolean(await backup?.pendingMail(initial.id))
+    const sent = (await store.getConsultation(initial.id))?.sentAt
+    setMailQueued(queued)
+    setFinishing(sent || queued ? 'final' : 'unsent')
+  }
   const [discarding, setDiscarding] = useState(false)
   const finish = async () => {
-    report.flush()
-    await saveReason(store, initial, reason)
-    const fresh = (await store.getConsultation(initial.id)) ?? current
-    await finishConsultation(store, fresh)
     setFinishing(undefined)
+    try {
+      // Terminada ya no se edita: lo escrito tiene que haber quedado guardado antes.
+      if (!(await report.flush())) return
+      await saveReason(store, initial, reason)
+      const fresh = (await store.getConsultation(initial.id)) ?? current
+      await finishConsultation(store, fresh)
+    } catch (e) {
+      return setError(`La consulta no se terminó. ${saveProblem(e)}`)
+    }
     notifyDataChanged()
   }
 
@@ -290,10 +321,16 @@ function ConsultaEditor({
               </li>
             ))}
           </ol>
-          <span className="muted saved" role="status">
-            <Icon name="check" size={14} />
-            {report.saving ? 'Guardando…' : 'Guardado en este equipo'}
-          </span>
+          {report.problem ? (
+            <span className="field__hint field__hint--error" role="alert">
+              El informe no se está guardando. {report.problem}
+            </span>
+          ) : (
+            <span className="muted saved" role="status">
+              <Icon name="check" size={14} />
+              {report.saving ? 'Guardando…' : 'Guardado en este equipo'}
+            </span>
+          )}
         </div>
 
         {error && (
@@ -465,7 +502,7 @@ function ConsultaEditor({
                   aria-invalid={reasonMissing && !reason.trim() ? true : undefined}
                   aria-describedby={reasonMissing && !reason.trim() ? 'motivo-falta' : undefined}
                   onChange={(e) => setReason(e.target.value)}
-                  onBlur={() => void saveReason(store, initial, reason)}
+                  onBlur={() => void keepReason()}
                 />
                 {reasonMissing && !reason.trim() && (
                   <span id="motivo-falta" className="field__hint field__hint--error editor__note">
@@ -494,7 +531,7 @@ function ConsultaEditor({
                 value={report.text}
                 maxChars={CONSULTATION_LIMITS.reportChars}
                 onChange={report.change}
-                onBlur={report.flush}
+                onBlur={() => void report.flush()}
               />
             </section>
             <aside className="split__side stack report-side">
@@ -529,10 +566,7 @@ function ConsultaEditor({
 
         {step === 4 ? (
           <>
-            <FinishNav
-              onBack={() => goTo(3)}
-              onAsk={() => setFinishing(current.sentAt ? 'final' : 'unsent')}
-            />
+            <FinishNav onBack={() => goTo(3)} onAsk={() => void askFinish()} />
             {finishing === 'unsent' && (
               <ConfirmDialog
                 title="El informe todavía no se ha enviado"
@@ -542,7 +576,8 @@ function ConsultaEditor({
                 onConfirm={() => setFinishing('final')}
               >
                 <p className="muted">
-                  Si terminas ahora, no podrás enviarlo después: la consulta queda solo para leer.
+                  Si terminas ahora, el informe ya no se podrá editar. Podrás enviarlo después desde la
+                  consulta terminada.
                 </p>
               </ConfirmDialog>
             )}
@@ -557,6 +592,15 @@ function ConsultaEditor({
                 <p>
                   La consulta quedará <strong>solo para leer</strong> y no se podrá editar.
                 </p>
+                {mailQueued && (
+                  <p className="muted">El correo está en la bandeja de salida y se envía solo.</p>
+                )}
+                {uploading && (
+                  <p className="muted">
+                    Todavía se está subiendo un adjunto. Va a quedar en la consulta, pero no en un correo ya
+                    enviado.
+                  </p>
+                )}
                 {photos.length - inReport.length > 0 && (
                   <p className="muted">
                     Se borran{' '}
@@ -723,11 +767,20 @@ function FinishedConsultation({
   )
 }
 
+/** Por qué no se pudo guardar en el equipo, y qué hacer. */
+function saveProblem(e: unknown) {
+  const name = e instanceof Error || e instanceof DOMException ? e.name : ''
+  return /Quota/.test(`${name} ${e}`)
+    ? 'No queda espacio en este computador: libera espacio e inténtalo de nuevo.'
+    : 'Inténtalo de nuevo. Si sigue, cierra y abre la app.'
+}
+
 /** Texto del informe con autoguardado local (medio segundo después de dejar de escribir). */
 function useAutosavedReport(initial: Consultation) {
   const store = useStorage()
   const [text, setText] = useState(initial.report ?? '')
   const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState('')
   const latest = useRef(initial)
   const pending = useRef<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -735,12 +788,22 @@ function useAutosavedReport(initial: Consultation) {
   const flush = useCallback(() => {
     clearTimeout(timer.current)
     const value = pending.current
-    if (value === null) return
+    if (value === null) return Promise.resolve(true)
     pending.current = null
-    void saveReport(store, latest.current, value).then((c) => {
-      latest.current = c
-      if (pending.current === null) setSaving(false)
-    })
+    return saveReport(store, latest.current, value).then(
+      (c) => {
+        latest.current = c
+        setProblem('')
+        if (pending.current === null) setSaving(false)
+        return true
+      },
+      (e) => {
+        // Lo escrito sigue pendiente: se reintenta al seguir escribiendo, al cambiar de paso o al terminar.
+        pending.current ??= value
+        setProblem(saveProblem(e))
+        return false
+      },
+    )
   }, [store])
 
   const change = (value: string) => {
@@ -748,11 +811,11 @@ function useAutosavedReport(initial: Consultation) {
     setSaving(true)
     pending.current = value
     clearTimeout(timer.current)
-    timer.current = setTimeout(flush, 500)
+    timer.current = setTimeout(() => void flush(), 500)
   }
 
   // Al salir de la pantalla, guardar lo pendiente.
-  useEffect(() => flush, [flush])
+  useEffect(() => () => void flush(), [flush])
 
   /** Toma un texto ya guardado (por ejemplo, al aplicar una plantilla). */
   const load = useCallback((c: Consultation) => {
@@ -772,7 +835,7 @@ function useAutosavedReport(initial: Consultation) {
     [saving, load],
   )
 
-  return { text, saving, change, flush, load, adopt }
+  return { text, saving, problem, change, flush, load, adopt }
 }
 
 /** Miniatura que solo se mira (paso Fotos e Informe). */
