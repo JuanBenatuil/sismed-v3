@@ -11,7 +11,12 @@ const PIXEL = Uint8Array.from(
 )
 
 const base: ReportPdfInput = {
-  letterhead: { name: 'Dra. Prueba Ficticia', specialty: 'Otorrinolaringología', contact: 'Consulta 123' },
+  letterhead: {
+    ...EMPTY_LETTERHEAD,
+    name: 'Dra. Prueba Ficticia',
+    specialty: 'Otorrinolaringología',
+    contact: 'Consulta 123',
+  },
   patient: { name: 'Paciente de Prueba Ñúñez', runBody: 11111111 },
   consultation: { date: '2026-12-19', kind: 'Nasofibroscopía', report: 'Fosas nasales permeables.' },
   photos: [],

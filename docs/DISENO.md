@@ -35,6 +35,15 @@ usan tokens. Nada de colores, radios ni tamaños sueltos en un componente.
 | `--camera-text` / `--camera-muted` | `#CFE3EE` / `#9DB6C6` | Texto sobre la zona de cámara |
 | `--rec` | `#E2483A` | Punto "en vivo" y del botón Capturar |
 
+**Modo oscuro** (Ajustes → Apariencia: Claro, Oscuro o Automático, que sigue a Windows; se guarda por computador y
+por defecto es claro): el bloque
+`:root[data-theme='dark']` de `tokens.css` redefine superficies, textos y avisos. El botón primario no
+cambia. El PDF, el QR a pantalla completa y el fondo de firmas y logos quedan siempre en claro.
+**Tamaño de letra** (mismo lugar): Normal, Grande (×1,15) o Muy grande (×1,3) sobre los `--fs-*`.
+Todo tamaño de texto usa esos tokens.
+
+Para texto usa `--primary-soft-text` o `--heading`, no `--primary` ni `--navy` (no contrastan en oscuro).
+
 El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con texto blanco: no cumple contraste.
 
 ### Tipografía
@@ -58,15 +67,15 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 │          │ (banner "Sin conexión" si aplica)             │
 │ Inicio   │                                              │
 │ Pacientes│   Contenido en tarjetas blancas               │
-│ Ajustes  │   ancho máx. 1160 px                         │
-│          │                                              │
+│Plantillas│   ancho máx. 1160 px                         │
+│ Ajustes  │                                              │
 │ respaldo │                                              │
 │ (perfil) │                                              │
 └──────────┴──────────────────────────────────────────────┘
 ```
 
-- **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto (la activa es una franja de borde a borde, sin esquinas redondeadas), y abajo el **estado del respaldo** y el perfil activo ("Cambiar perfil"). Es una app de computador (ventana de 1280 px o más); no se diseña para celular.
-- **Menú**: solo Inicio, Pacientes y Ajustes (#85). No hay ítem "Consulta": las consultas se abren desde Inicio (sin terminar) o desde la ficha, y el menú marca la sección de donde se abrió.
+- **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto (la activa es una franja de borde a borde, sin esquinas redondeadas), y abajo el **estado del respaldo** y el perfil activo ("Cambiar perfil"). Es una app de computador; en ventanas chicas y celular se adapta (§9) sin cambiar su contenido.
+- **Menú**: Inicio, Pacientes, Plantillas y Ajustes (#85, #100). No hay ítem "Consulta": las consultas se abren desde Inicio (sin terminar) o desde la ficha, y el menú marca la sección de donde se abrió.
 - **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px **solo si aporta** (ej. paciente y RUN en la consulta; nunca "SisMed" ni repetir la sección) y título en 20 px. A la derecha, acciones secundarias de la pantalla si hacen falta (ej. "Descartar consulta").
 - **Contenido**: tarjetas blancas con borde de 1 px sobre `--bg`. Máximo ~3 tarjetas visibles por fila.
 
@@ -101,7 +110,8 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 3. **Paciente nuevo** — formulario en 2 columnas; el RUN se valida mientras se escribe.
 4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal (pasa por Datos del paciente con su RUN puesto), consultas anteriores con miniaturas.
 5. **Consulta** — 4 pasos: Fotos, Elegir fotos, Informe y Envío (ver "Pasos de consulta"). Mientras no esté terminada, "Descartar consulta" en la cabecera.
-6. **Ajustes** — tarjetas: cuenta y respaldo, perfil y membrete, plantillas, cámara.
+6. **Plantillas** (#100) — textos de informe por examen: elegir, editar, agregar y eliminar. El diseño del PDF no va aquí, sigue en Ajustes.
+7. **Ajustes** — perfil (con "Dirección, teléfono y correo" aparte, que van al pie del PDF) a la izquierda; apariencia (tema y tamaño de letra), cuenta y respaldo, diseño del PDF e informes antiguos a la derecha.
 
 ## 5. Reglas para mantenerlo limpio (checklist de PR con UI)
 
@@ -116,7 +126,7 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 - [ ] Contraste ≥ 4.5:1, objetivos táctiles ≥ 44 px en acciones principales, `<label>` en cada campo, `aria-label` en botones de solo icono.
 - [ ] Estados vacíos con una frase y la acción siguiente ("No hay pacientes que coincidan… · Registrar paciente nuevo").
 - [ ] A prueba de balas (§6): todo texto tiene largo máximo y se trunca con "…" donde podría desbordar.
-- [ ] Se ve bien en computador desde 1280 px (y no se rompe en una ventana más chica, ~1024 px).
+- [ ] Se ve bien en computador desde 1280 px, y no se rompe ni pide desplazamiento lateral en 1024, 800 y 390 px de ancho (§9).
 
 ## 6. A prueba de balas (regla para toda la interfaz)
 
@@ -177,3 +187,13 @@ dejar espacio vacío. Solo hay scroll de página si es estrictamente necesario (
 - Formularios y listas pueden seguir con ancho máximo legible (`--content-max`); las pantallas de trabajo
   (consulta) usan todo el ancho.
 - Probar cada pantalla nueva al menos en 1280×600, 1366×650 y 1920×950.
+
+**Ventanas chicas y celular** (bloque final de `base.css`; la prioridad sigue siendo el computador):
+
+| Ancho | Qué cambia |
+|---|---|
+| hasta 1100 px | Menú angosto (188 px), menos margen, la ayuda de la barra de pasos ocupa las líneas que necesite. |
+| hasta 900 px | Las dos columnas se apilan, la pantalla se desplaza y la barra de pasos queda pegada abajo. |
+| hasta 720 px (celular) | El menú pasa arriba; la tabla de pacientes muestra nombre, RUN, edad y previsión en dos líneas. |
+
+Los botones y los pasos nunca parten su texto en dos líneas (`white-space: nowrap`).

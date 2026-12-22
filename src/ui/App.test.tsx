@@ -287,6 +287,25 @@ describe('Perfiles', () => {
     expect(screen.getByText('Dra. Antigua')).toBeInTheDocument()
   })
 
+  it('en Ajustes cambia tema y tamaño de letra y los recuerda', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    await user.click(screen.getByRole('radio', { name: 'Oscuro' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('sismed.theme')).toBe('dark')
+    await user.click(screen.getByRole('radio', { name: 'Claro' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {} }))
+    await user.click(screen.getByRole('radio', { name: 'Automático' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('sismed.theme')).toBe('auto')
+    vi.unstubAllGlobals()
+    await user.click(screen.getByRole('radio', { name: 'Muy grande' }))
+    expect(document.documentElement.dataset.text).toBe('xlarge')
+    expect(localStorage.getItem('sismed.textSize')).toBe('xlarge')
+  })
+
   it('en Ajustes edita el nombre y el membrete del perfil activo', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)

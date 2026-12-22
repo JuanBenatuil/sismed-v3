@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { LETTERHEAD_LIMITS, type Letterhead } from '../../domain/letterhead'
+import { composeContact, LETTERHEAD_LIMITS, type Letterhead } from '../../domain/letterhead'
 import {
   addDesigns,
   BASIC_DESIGN,
@@ -8,22 +8,29 @@ import {
   type PdfDesign,
 } from '../../domain/pdfDesign'
 import { PROFILE_LIMITS, SIGNATURE_MAX_CHARS, type Profile } from '../../domain/profile'
-import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { useBackup, useBackupState } from '../backup'
 import { DesignEditor } from '../components/DesignEditor'
-import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { imageToDataUrl } from '../images'
 import { useProfiles } from '../profiles'
+import { loadTextSize, loadTheme, saveTextSize, saveTheme, type TextSize, type Theme } from '../appTheme'
 
-const FIELDS: { key: keyof Letterhead; label: string; placeholder: string }[] = [
+type Field = {
+  key: Exclude<keyof Letterhead, 'contact'>
+  label: string
+  placeholder: string
+  type?: string
+}
+
+const DOCTOR_FIELDS: Field[] = [
   { key: 'name', label: 'Nombre en el informe', placeholder: 'Dra. Ana Pérez' },
   { key: 'specialty', label: 'Especialidad', placeholder: 'Otorrinolaringología' },
-  {
-    key: 'contact',
-    label: 'Contacto (dirección, teléfono o correo)',
-    placeholder: 'Av. Ejemplo 123, Santiago',
-  },
+]
+
+const CONTACT_FIELDS: Field[] = [
+  { key: 'address', label: 'Dirección', placeholder: 'Av. Ejemplo 123, Santiago' },
+  { key: 'phone', label: 'Teléfono', placeholder: '+56 9 1234 5678', type: 'tel' },
+  { key: 'email', label: 'Correo', placeholder: 'consulta@ejemplo.cl', type: 'email' },
 ]
 
 export function AjustesScreen({ onImport }: { onImport?: () => void }) {
@@ -61,8 +68,11 @@ export function AjustesScreen({ onImport }: { onImport?: () => void }) {
         <div className="settings">
           <div className="settings__col stack">
             {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
-            {active && <DesignCard profile={active} onEdit={setEditing} />}
+          </div>
+          <div className="settings__col stack">
+            <AppearanceCard />
             <AccountCard />
+            {active && <DesignCard profile={active} onEdit={setEditing} />}
             {active && onImport && (
               <section className="card form-card empty">
                 <h2 className="card__title">Informes antiguos</h2>
@@ -75,7 +85,6 @@ export function AjustesScreen({ onImport }: { onImport?: () => void }) {
               </section>
             )}
           </div>
-          {active && <TemplatesCard key={active.id} profile={active} />}
         </div>
       </div>
     </>
@@ -92,9 +101,29 @@ function ProfileForm({ profile }: { profile: Profile }) {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return setError('Escribe el nombre del perfil.')
-    update(profile.id, { name, letterhead })
+    update(profile.id, {
+      name,
+      letterhead: { ...letterhead, contact: composeContact(letterhead) },
+    })
     setSaved(true)
   }
+
+  const field = (f: Field) => (
+    <div className="field" key={f.key}>
+      <label htmlFor={`lh-${f.key}`}>{f.label}</label>
+      <input
+        id={`lh-${f.key}`}
+        type={f.type}
+        value={letterhead[f.key]}
+        placeholder={f.placeholder}
+        maxLength={LETTERHEAD_LIMITS[f.key]}
+        onChange={(e) => {
+          setLetterhead({ ...letterhead, [f.key]: e.target.value })
+          setSaved(false)
+        }}
+      />
+    </div>
+  )
 
   return (
     <form className="card form-card" onSubmit={submit} noValidate>
@@ -102,7 +131,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
         Perfil de {profile.name}
       </h2>
       <p className="muted small" style={{ margin: 0 }}>
-        Tu nombre va en la ficha y la firma del PDF; el contacto, al pie.
+        Tu nombre va en la ficha y en la firma del PDF.
       </p>
       <div className="form-grid">
         <div className="field">
@@ -120,22 +149,13 @@ function ProfileForm({ profile }: { profile: Profile }) {
           />
           {error && <span className="field__hint field__hint--error">{error}</span>}
         </div>
-        {FIELDS.map((f) => (
-          <div className="field" key={f.key}>
-            <label htmlFor={`lh-${f.key}`}>{f.label}</label>
-            <input
-              id={`lh-${f.key}`}
-              value={letterhead[f.key]}
-              placeholder={f.placeholder}
-              maxLength={LETTERHEAD_LIMITS[f.key]}
-              onChange={(e) => {
-                setLetterhead({ ...letterhead, [f.key]: e.target.value })
-                setSaved(false)
-              }}
-            />
-          </div>
-        ))}
+        {DOCTOR_FIELDS.map(field)}
       </div>
+      <fieldset className="contact-fields">
+        <legend>Dirección, teléfono y correo</legend>
+        <p className="muted small">Se ven en el documento: van al pie de cada página del PDF.</p>
+        <div className="form-grid">{CONTACT_FIELDS.map(field)}</div>
+      </fieldset>
       <SignatureField profile={profile} />
       <div className="actions">
         <button type="submit" className="btn">
@@ -148,6 +168,79 @@ function ProfileForm({ profile }: { profile: Profile }) {
         )}
       </div>
     </form>
+  )
+}
+
+const THEMES: [Theme, string][] = [
+  ['light', 'Claro'],
+  ['dark', 'Oscuro'],
+  ['auto', 'Automático'],
+]
+const TEXT_SIZES: [TextSize, string][] = [
+  ['normal', 'Normal'],
+  ['large', 'Grande'],
+  ['xlarge', 'Muy grande'],
+]
+
+/** Tema y tamaño de letra, guardados en este computador. El PDF no cambia. */
+function AppearanceCard() {
+  const [theme, setTheme] = useState(loadTheme)
+  const [size, setSize] = useState(loadTextSize)
+  return (
+    <section className="card form-card">
+      <h2 className="card__title">Apariencia</h2>
+      <Options
+        legend="Tema"
+        name="theme"
+        options={THEMES}
+        value={theme}
+        onChange={(v) => {
+          saveTheme(v)
+          setTheme(v)
+        }}
+      />
+      <Options
+        legend="Tamaño de letra"
+        name="text-size"
+        options={TEXT_SIZES}
+        value={size}
+        onChange={(v) => {
+          saveTextSize(v)
+          setSize(v)
+        }}
+      />
+      <p className="muted small" style={{ margin: 0 }}>
+        Solo cambia la app en este computador. El PDF se ve siempre igual.
+      </p>
+    </section>
+  )
+}
+
+function Options<T extends string>({
+  legend,
+  name,
+  options,
+  value,
+  onChange,
+}: {
+  legend: string
+  name: string
+  options: [T, string][]
+  value: T
+  onChange: (v: T) => void
+}) {
+  return (
+    <fieldset className="options">
+      <legend>{legend}</legend>
+      <div className="options__row">
+        {options.map(([v, label]) => (
+          <label key={v}>
+            <input type="radio" name={name} checked={value === v} onChange={() => onChange(v)} />
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }
 
@@ -458,117 +551,4 @@ function describe(s: ReturnType<typeof useBackupState>) {
   if (s.phase === 'error') return `No se pudo subir todo (${s.error ?? 'error de Drive'}). Se reintenta solo.`
   if (s.pending) return `${n} por subir. Se sube al usar la app o con "Subir ahora".`
   return 'Copia en Drive al día.'
-}
-
-/** Plantillas del informe del perfil activo (#35). El nombre es el examen de la consulta. */
-function TemplatesCard({ profile }: { profile: Profile }) {
-  const { update } = useProfiles()
-  const [list, setList] = useState<ReportTemplate[]>(profile.templates)
-  const [selected, setSelected] = useState(profile.templates[0]?.id)
-  const [saved, setSaved] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [error, setError] = useState('')
-  const current = list.find((t) => t.id === selected) ?? list[0]
-
-  const edit = (changes: Partial<ReportTemplate>) => {
-    setList(list.map((t) => (t.id === current.id ? { ...t, ...changes } : t)))
-    setSaved(false)
-    setError('')
-  }
-  const save = (next = list) => {
-    if (next.some((t) => !t.name.trim())) return setError('Cada plantilla necesita el nombre del examen.')
-    update(profile.id, { templates: next })
-    setSaved(true)
-  }
-  const add = () => {
-    const t = { id: crypto.randomUUID(), name: 'Examen nuevo', text: '' }
-    setList([...list, t])
-    setSelected(t.id)
-    setSaved(false)
-  }
-  const remove = () => {
-    if (!confirmDelete) return setConfirmDelete(true)
-    const next = list.filter((t) => t.id !== current.id)
-    setList(next)
-    setSelected(next[0]?.id)
-    setConfirmDelete(false)
-    save(next)
-  }
-
-  return (
-    <section className="card stack settings__templates">
-      <h2 className="card__title">Plantillas de informe</h2>
-      <div className="form-grid">
-        <div className="field">
-          <label htmlFor="tpl-pick">Plantilla</label>
-          <select
-            id="tpl-pick"
-            value={current.id}
-            onChange={(e) => {
-              setSelected(e.target.value)
-              setConfirmDelete(false)
-            }}
-          >
-            {list.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name || 'Sin nombre'}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="tpl-name">Nombre del examen</label>
-          <input
-            id="tpl-name"
-            value={current.name}
-            maxLength={TEMPLATE_LIMITS.name}
-            aria-invalid={error && !current.name.trim() ? true : undefined}
-            onChange={(e) => edit({ name: e.target.value })}
-          />
-        </div>
-      </div>
-      <div className="field settings__text">
-        <span className="field__label" id="tpl-text-label">
-          Texto de la plantilla
-        </span>
-        <div className="rich-box">
-          <ReportEditor
-            key={current.id}
-            id="tpl-text"
-            label="Texto de la plantilla"
-            value={current.text}
-            maxChars={TEMPLATE_LIMITS.chars}
-            onChange={(text) => edit({ text })}
-            minimal
-          />
-        </div>
-      </div>
-      {error && (
-        <p className="field__hint field__hint--error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="actions">
-        <button type="button" className="btn" onClick={() => save()}>
-          Guardar plantillas
-        </button>
-        <button
-          type="button"
-          className="btn btn--secondary"
-          disabled={list.length >= TEMPLATE_LIMITS.count}
-          onClick={add}
-        >
-          Agregar plantilla
-        </button>
-        <button type="button" className="btn btn--secondary" disabled={list.length <= 1} onClick={remove}>
-          {confirmDelete ? 'Confirmar: eliminar' : 'Eliminar plantilla'}
-        </button>
-        {saved && (
-          <span className="field__hint field__hint--ok" role="status" style={{ alignSelf: 'center' }}>
-            Guardado
-          </span>
-        )}
-      </div>
-    </section>
-  )
 }

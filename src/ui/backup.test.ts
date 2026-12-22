@@ -1,3 +1,4 @@
+import { EMPTY_LETTERHEAD } from '../domain/letterhead'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryCloud } from '../adapters/memory/MemoryCloud'
 import { MemoryStorage } from '../adapters/memory/MemoryStorage'
@@ -15,7 +16,7 @@ function setup() {
   const store = new SyncingStorage(local, sync)
   const cloud = new MemoryCloud()
   const auth = fakeAuth()
-  let profiles: Profile[] = [newProfile('Dra. Ficticia', { name: '', specialty: '', contact: '' })]
+  let profiles: Profile[] = [newProfile('Dra. Ficticia', EMPTY_LETTERHEAD)]
   const backup = new BackupController({
     store,
     local,

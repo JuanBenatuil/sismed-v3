@@ -1,5 +1,8 @@
 /* Tokens de diseño "Navy". Fuente: docs/DISENO.md (ADR 0009). Los componentes usan SOLO estas variables. */
-:root {
+/* .qr-screen queda siempre en claro: el celular lee mejor el QR sobre blanco. */
+:root,
+.qr-screen {
+  color-scheme: light;
   --navy: #12436b;
   --navy-active: #1f5a88;
   --nav-text: #c7dcea;
@@ -24,19 +27,18 @@
   --camera-muted: #9db6c6;
   --rec: #e2483a;
   --on-dark: #ffffff;
+  --primary-hover: #0a5e66;
+  --heading: #12436b;
+  --danger-fill: #b42318;
+  --on-nav-warn: #fff1dc;
+  /* Fondo de firmas y logos, que suelen ser tinta oscura sobre transparente. */
+  --paper: #ffffff;
+  --scrim: rgba(13, 27, 38, 0.45);
   --warn-border: #f3d19c;
   --picker-card-border: rgba(199, 220, 234, 0.22);
   --picker-card-hover: #276596;
 
   --font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-  --fs-xs: 12px;
-  --fs-sm: 13px;
-  --fs-base: 14px;
-  --fs-md: 15px;
-  --fs-title: 20px;
-  --fs-figure: 24px;
-  --fs-hero: 30px;
-
   --radius: 6px;
   --radius-control: 4px;
   --radius-pill: 999px;
@@ -50,4 +52,47 @@
   --sidebar-width: 220px;
   --content-max: 1160px;
   --shadow-float: 0 12px 32px rgba(18, 67, 107, 0.14);
+}
+
+/* Tamaños de letra. Ajustes → Tamaño de letra cambia --fs-scale (docs/DISENO.md §1). */
+:root {
+  --fs-scale: 1;
+  --fs-xs: calc(12px * var(--fs-scale));
+  --fs-sm: calc(13px * var(--fs-scale));
+  --fs-base: calc(14px * var(--fs-scale));
+  --fs-md: calc(15px * var(--fs-scale));
+  --fs-title: calc(20px * var(--fs-scale));
+  --fs-figure: calc(24px * var(--fs-scale));
+  --fs-hero: calc(30px * var(--fs-scale));
+}
+:root[data-text='large'] {
+  --fs-scale: 1.15;
+}
+:root[data-text='xlarge'] {
+  --fs-scale: 1.3;
+}
+
+/* Modo oscuro (docs/DISENO.md §1): cambia superficies y textos; el botón primario no cambia. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --navy: #0c2438;
+  --navy-active: #1b4a6e;
+  --bg: #0f1720;
+  --surface: #18232f;
+  --border: #2e3f50;
+  --text: #e4ecf3;
+  --muted: #9fb0c3;
+  --primary-soft: #12353c;
+  --primary-soft-text: #7fd3db;
+  --warn-bg: #3a2a10;
+  --warn-text: #ffcf87;
+  --warn-border: #6b4d1c;
+  --info-bg: #23264a;
+  --info-text: #c6c8ff;
+  --danger: #ff8f85;
+  --success-text: #6fd3ac;
+  --heading: #93c5ec;
+  --picker-card-hover: #215a85;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5);
 }

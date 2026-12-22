@@ -13,11 +13,12 @@ import { NuevaConsultaScreen } from './screens/NuevaConsultaScreen'
 import { PacientesScreen } from './screens/PacientesScreen'
 import { PatientFormScreen } from './screens/PatientFormScreen'
 import { PatientScreen } from './screens/PatientScreen'
+import { PlantillasScreen } from './screens/PlantillasScreen'
 import { ProfilePicker } from './screens/ProfilePicker'
 import { ProfilesProvider, useProfiles } from './profiles'
 import { notifyDataChanged, StorageContext, useLoad } from './storage'
 
-type Section = 'inicio' | 'pacientes' | 'ajustes'
+type Section = 'inicio' | 'pacientes' | 'plantillas' | 'ajustes'
 
 type View =
   | { s: 'inicio' }
@@ -29,12 +30,14 @@ type View =
   | { s: 'nueva'; run?: string; from?: View }
   /** `from`: pantalla a la que vuelve la flecha (Inicio o la ficha). */
   | { s: 'consulta'; id: string; patientId: string; from: 'inicio' | 'paciente' }
+  | { s: 'plantillas' }
   | { s: 'ajustes' }
   | { s: 'importar' }
 
 const sections: { id: Section; label: string; icon: IconName }[] = [
   { id: 'inicio', label: 'Inicio', icon: 'home' },
   { id: 'pacientes', label: 'Pacientes', icon: 'users' },
+  { id: 'plantillas', label: 'Plantillas', icon: 'file' },
   { id: 'ajustes', label: 'Ajustes', icon: 'settings' },
 ]
 
@@ -42,6 +45,7 @@ const sections: { id: Section; label: string; icon: IconName }[] = [
 function sectionOf(v: View): Section {
   if (v.s === 'inicio' || v.s === 'nueva') return 'inicio'
   if (v.s === 'consulta') return v.from === 'inicio' ? 'inicio' : 'pacientes'
+  if (v.s === 'plantillas') return 'plantillas'
   return v.s === 'ajustes' || v.s === 'importar' ? 'ajustes' : 'pacientes'
 }
 
@@ -180,6 +184,7 @@ function Shell() {
             }
           />
         )}
+        {view.s === 'plantillas' && <PlantillasScreen />}
         {view.s === 'ajustes' && <AjustesScreen onImport={() => setView({ s: 'importar' })} />}
         {view.s === 'importar' && (
           <ImportarScreen
