@@ -175,6 +175,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
 const THEMES: [Theme, string][] = [
   ['light', 'Claro'],
   ['dark', 'Oscuro'],
+  ['auto', 'Automático'],
 ]
 const TEXT_SIZES: [TextSize, string][] = [
   ['normal', 'Normal'],

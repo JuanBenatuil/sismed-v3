@@ -35,7 +35,8 @@ usan tokens. Nada de colores, radios ni tamaños sueltos en un componente.
 | `--camera-text` / `--camera-muted` | `#CFE3EE` / `#9DB6C6` | Texto sobre la zona de cámara |
 | `--rec` | `#E2483A` | Punto "en vivo" y del botón Capturar |
 
-**Modo oscuro** (Ajustes → Apariencia, se guarda por computador; por defecto claro): el bloque
+**Modo oscuro** (Ajustes → Apariencia: Claro, Oscuro o Automático, que sigue a Windows; se guarda por computador y
+por defecto es claro): el bloque
 `:root[data-theme='dark']` de `tokens.css` redefine superficies, textos y avisos. El botón primario no
 cambia. El PDF, el QR a pantalla completa y el fondo de firmas y logos quedan siempre en claro.
 **Tamaño de letra** (mismo lugar): Normal, Grande (×1,15) o Muy grande (×1,3) sobre los `--fs-*`.
