@@ -993,6 +993,26 @@ textarea {
   min-height: 0;
   border: 0;
 }
+/* En el celular, las páginas se dibujan una bajo otra (#114). */
+.pdf-pages {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  background: var(--border);
+}
+.pdf-pages canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pdf-pages canvas + canvas {
+  margin-top: var(--space-2);
+}
+.pdf-pages > p {
+  margin: 0;
+  padding: var(--space-4);
+}
 a.btn {
   justify-content: center;
   text-decoration: none;

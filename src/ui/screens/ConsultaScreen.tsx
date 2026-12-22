@@ -33,6 +33,7 @@ import { CameraPanel } from '../components/CameraPanel'
 import { DiscardDialog } from '../components/DiscardDialog'
 import { Icon } from '../components/Icon'
 import { PdfStep } from '../components/PdfStep'
+import { PdfView } from '../components/PdfView'
 import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { formatDate } from '../format'
@@ -133,7 +134,7 @@ function ImportedReport({ consultation: c, onBack }: { consultation: Consultatio
         </div>
         {url ? (
           <section className="card pdf-preview split--fill">
-            <iframe className="pdf-preview__frame" src={url} title={`Informe ${name}`} />
+            <PdfView url={url} title={`Informe ${name}`} />
           </section>
         ) : (
           <section className="card empty">

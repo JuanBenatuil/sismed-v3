@@ -11,6 +11,7 @@ import {
   type PdfDesign,
 } from '../../domain/pdfDesign'
 import { imageToDataUrl } from '../images'
+import { PdfView } from './PdfView'
 
 const HEADER_LABEL: Record<HeaderStyle, string> = {
   claro: 'Claro (logo a la izquierda)',
@@ -288,11 +289,7 @@ function DesignPreview({
   return (
     <section className="card pdf-preview design-editor__preview" aria-label="Vista previa del PDF">
       {url ? (
-        <iframe
-          className="pdf-preview__frame"
-          src={`${url}#toolbar=0&view=FitH`}
-          title="Vista previa del PDF"
-        />
+        <PdfView url={url} params="#toolbar=0&view=FitH" title="Vista previa del PDF" />
       ) : (
         <p className="muted" style={{ margin: 'auto' }}>
           Preparando la vista previa…

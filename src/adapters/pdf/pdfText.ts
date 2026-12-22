@@ -1,3 +1,5 @@
+import { loadPdfJs } from './loadPdfJs'
+
 /**
  * Texto de un PDF con pdf.js (#62). Solo se leen las primeras páginas: el RUN, el nombre y la
  * fecha van arriba, y así una carpeta con cientos de informes se lee rápido.
@@ -30,21 +32,6 @@ export async function textOfPdf(pdfjs: PdfJs, data: ArrayBuffer, pages = PAGES_T
   } finally {
     await task.destroy()
   }
-}
-
-let loaded: Promise<PdfJs> | undefined
-
-/** Carga pdf.js en el navegador recién cuando se usa (pesa ~1 MB), con su worker. */
-function loadPdfJs(): Promise<PdfJs> {
-  loaded ??= (async () => {
-    const [pdfjs, worker] = await Promise.all([
-      import('pdfjs-dist'),
-      import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
-    ])
-    pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-    return pdfjs
-  })()
-  return loaded
 }
 
 export async function pdfTextInBrowser(data: ArrayBuffer): Promise<string> {
