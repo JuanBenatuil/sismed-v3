@@ -12,9 +12,10 @@ import { BackupController } from './ui/backup'
 import { loadProfiles, PROFILES_EVENT, saveProfiles } from './ui/profiles'
 import { mergeProfiles } from './domain/profile'
 import { fillScreen } from './ui/fillScreen'
-import { applyTheme } from './ui/appTheme'
+import { applyTextSize, applyTheme } from './ui/appTheme'
 
 applyTheme()
+applyTextSize()
 
 // Pide al navegador no borrar los datos locales por falta de espacio (AGENTS.md §5.4).
 void navigator.storage?.persist?.()

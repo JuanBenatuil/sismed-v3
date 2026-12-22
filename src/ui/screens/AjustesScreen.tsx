@@ -15,7 +15,7 @@ import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { imageToDataUrl } from '../images'
 import { useProfiles } from '../profiles'
-import { loadTheme, saveTheme } from '../appTheme'
+import { loadTextSize, loadTheme, saveTextSize, saveTheme, type TextSize, type Theme } from '../appTheme'
 
 type Field = {
   key: Exclude<keyof Letterhead, 'contact'>
@@ -70,9 +70,9 @@ export function AjustesScreen({ onImport }: { onImport?: () => void }) {
         <div className="settings">
           <div className="settings__col stack">
             {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
-            {active && <DesignCard profile={active} onEdit={setEditing} />}
+            <AppearanceCard />
             <AccountCard />
-            <ThemeCard />
+            {active && <DesignCard profile={active} onEdit={setEditing} />}
             {active && onImport && (
               <section className="card form-card empty">
                 <h2 className="card__title">Informes antiguos</h2>
@@ -172,34 +172,74 @@ function ProfileForm({ profile }: { profile: Profile }) {
   )
 }
 
-/** Claro u oscuro, guardado en este computador. El PDF no cambia. */
-function ThemeCard() {
+const THEMES: [Theme, string][] = [
+  ['light', 'Claro'],
+  ['dark', 'Oscuro'],
+]
+const TEXT_SIZES: [TextSize, string][] = [
+  ['normal', 'Normal'],
+  ['large', 'Grande'],
+  ['xlarge', 'Muy grande'],
+]
+
+/** Tema y tamaño de letra, guardados en este computador. El PDF no cambia. */
+function AppearanceCard() {
   const [theme, setTheme] = useState(loadTheme)
+  const [size, setSize] = useState(loadTextSize)
   return (
-    <fieldset className="card form-card">
-      <legend className="sr-only">Apariencia</legend>
-      <h2 className="card__title" aria-hidden="true">
-        Apariencia
-      </h2>
-      <div className="theme-options">
-        {(['light', 'dark'] as const).map((t) => (
-          <label key={t}>
-            <input
-              type="radio"
-              name="theme"
-              checked={theme === t}
-              onChange={() => {
-                saveTheme(t)
-                setTheme(t)
-              }}
-            />
-            {t === 'light' ? 'Claro' : 'Oscuro'}
+    <section className="card form-card">
+      <h2 className="card__title">Apariencia</h2>
+      <Options
+        legend="Tema"
+        name="theme"
+        options={THEMES}
+        value={theme}
+        onChange={(v) => {
+          saveTheme(v)
+          setTheme(v)
+        }}
+      />
+      <Options
+        legend="Tamaño de letra"
+        name="text-size"
+        options={TEXT_SIZES}
+        value={size}
+        onChange={(v) => {
+          saveTextSize(v)
+          setSize(v)
+        }}
+      />
+      <p className="muted small" style={{ margin: 0 }}>
+        Solo cambia la app en este computador. El PDF se ve siempre igual.
+      </p>
+    </section>
+  )
+}
+
+function Options<T extends string>({
+  legend,
+  name,
+  options,
+  value,
+  onChange,
+}: {
+  legend: string
+  name: string
+  options: [T, string][]
+  value: T
+  onChange: (v: T) => void
+}) {
+  return (
+    <fieldset className="options">
+      <legend>{legend}</legend>
+      <div className="options__row">
+        {options.map(([v, label]) => (
+          <label key={v}>
+            <input type="radio" name={name} checked={value === v} onChange={() => onChange(v)} />
+            {label}
           </label>
         ))}
       </div>
-      <p className="muted small" style={{ margin: 0 }}>
-        Solo en este computador. El PDF se ve igual en los dos.
-      </p>
     </fieldset>
   )
 }
