@@ -30,6 +30,8 @@ export interface ReportPdfInput {
   patient: Pick<Patient, 'name' | 'runBody' | 'birthDate'>
   consultation: Pick<Consultation, 'date' | 'kind' | 'report' | 'reason'>
   photos: PdfPhoto[]
+  /** Avisa qué caracteres no se pudieron dibujar (emojis, etc.), para que el médico los cambie. */
+  onMissing?: (chars: string[]) => void
 }
 
 // Tamaño carta (el que usan los informes de la consulta) en puntos, y márgenes.
@@ -57,11 +59,27 @@ function longDate(iso: string): string {
   return y && m && d ? `${d} de ${MONTHS[m - 1]} de ${y}` : iso
 }
 
-/** Quita caracteres que la fuente estándar no puede dibujar (emojis, etc.). */
-function drawable(font: PDFFont, text: string): string {
-  const ok = new Set(font.getCharacterSet())
-  return Array.from(text.replace(/\r\n?/g, '\n').replace(/\t/g, '    '))
-    .map((ch) => (ch === '\n' || ok.has(ch.codePointAt(0)!) ? ch : ''))
+/** Mismo signo escrito con otro código: se cambia por el que las fuentes sí tienen. */
+const SAME_SIGN: Record<string, string> = {
+  '\u2007': ' ',
+  '\u2009': ' ',
+  '\u200a': ' ',
+  '\u202f': ' ',
+  '\u2010': '-',
+  '\u2011': '-',
+  '\u2212': '-',
+  '\u0394': '\u2206', // Δ
+  '\u03a9': '\u2126', // Ω
+  '\u03bc': '\u00b5', // μ
+}
+/** No se ven: se quitan sin avisar. */
+const INVISIBLE = /[\u00ad\u200b-\u200f\u2060\ufe00-\ufe0f\ufeff]/g
+
+function plain(text: string) {
+  return Array.from(
+    text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/\t/g, '    ').replace(INVISIBLE, ''),
+  )
+    .map((ch) => (ch >= '₀' && ch <= '₉' ? String(ch.charCodeAt(0) - 0x2080) : (SAME_SIGN[ch] ?? ch)))
     .join('')
 }
 
@@ -151,6 +169,36 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
   const sansBoldItalic = await doc.embedFont(StandardFonts.HelveticaBoldOblique)
   /** Fuente del cuerpo del informe según el formato del trozo. */
   const bodyFont = (r: Run) => (r.b ? (r.i ? sansBoldItalic : bold) : r.i ? sansItalic : regular)
+  // ≥, ≤, →, letras griegas y ✓ no están en Helvetica ni Times: salen de estas dos fuentes estándar.
+  const symbol = await doc.embedFont(StandardFonts.Symbol)
+  const dingbats = await doc.embedFont(StandardFonts.ZapfDingbats)
+  const charsets = new Map<PDFFont, Set<number>>()
+  const has = (font: PDFFont, ch: string) => {
+    if (!charsets.has(font)) charsets.set(font, new Set(font.getCharacterSet()))
+    return charsets.get(font)!.has(ch.codePointAt(0)!)
+  }
+  const fontFor = (font: PDFFont, ch: string) => [font, symbol, dingbats].find((f) => has(f, ch))
+  const missing = new Set<string>()
+  /** Deja solo lo que alguna fuente puede dibujar y anota lo que no. */
+  const drawable = (font: PDFFont, text: string) =>
+    Array.from(plain(text))
+      .filter((ch) => {
+        if (ch === '\n' || fontFor(font, ch)) return true
+        missing.add(ch)
+        return false
+      })
+      .join('')
+  /** Parte el texto en tramos según la fuente que tiene cada carácter. */
+  const byFont = (s: string, font: PDFFont) => {
+    const out: { s: string; font: PDFFont }[] = []
+    for (const ch of s) {
+      const f = fontFor(font, ch) ?? font
+      const last = out[out.length - 1]
+      if (last?.font === f) last.s += ch
+      else out.push({ s: ch, font: f })
+    }
+    return out
+  }
   const { letterhead: lh, patient, consultation } = input
   doc.setTitle(drawable(regular, `Informe ${consultation.kind} - ${patient.name}`))
   doc.setCreator('SisMed')
@@ -176,7 +224,8 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
   let y = 0
 
   const width = (s: string, size: number, font = regular, tracking = 0) =>
-    font.widthOfTextAtSize(s, size) + tracking * Math.max(0, s.length - 1)
+    byFont(s, font).reduce((n, p) => n + p.font.widthOfTextAtSize(p.s, size), 0) +
+    tracking * Math.max(0, s.length - 1)
 
   /** Una línea que no puede desbordar: se trunca con "…". */
   const fit = (s: string, size: number, font: PDFFont, max = CONTENT_W, tracking = 0) => {
@@ -196,7 +245,11 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     tracking = 0,
   ) => {
     if (tracking) page.pushOperators(setCharacterSpacing(tracking))
-    page.drawText(s, { x, y: yy, size, font, color })
+    let at = x
+    for (const p of byFont(s, font)) {
+      page.drawText(p.s, { x: at, y: yy, size, font: p.font, color })
+      at += width(p.s, size, p.font, tracking) + tracking
+    }
     if (tracking) page.pushOperators(setCharacterSpacing(0))
   }
 
@@ -493,5 +546,6 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     }
   })
 
+  if (missing.size) input.onMissing?.([...missing])
   return doc.save()
 }

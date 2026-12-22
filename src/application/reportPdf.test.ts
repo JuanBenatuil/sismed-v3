@@ -76,6 +76,15 @@ describe('buildReportPdf', () => {
     }
   })
 
+  it('dibuja ≥, ≤, →, griegas y ✓, y avisa solo de lo que no puede (#112)', async () => {
+    const missing: string[] = []
+    const onMissing = (c: string[]) => void missing.push(...c)
+    const report = 'Pólipo **≥ 3 mm** y ≤ 5\u202fmm → control. α β γ Δ μ Ω ✓ SpO₂'
+    await buildReportPdf({ ...base, consultation: { ...base.consultation, report }, onMissing })
+    expect(missing).toEqual([])
+    await buildReportPdf({ ...base, consultation: { ...base.consultation, report: 'Bien 😀' }, onMissing })
+    expect(missing).toEqual(['😀'])
+  })
   it('usa tamaño carta', async () => {
     const doc = await PDFDocument.load(await buildReportPdf(base))
     expect(doc.getPage(0).getSize()).toEqual({ width: 612, height: 792 })

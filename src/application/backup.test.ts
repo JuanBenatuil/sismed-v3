@@ -36,7 +36,13 @@ describe('respaldo en la nube', () => {
     await store.savePatient(p)
     await store.saveConsultation(c)
     await store.addPhoto(photo, fakeImage())
-    expect(await runBackup(ctx)).toEqual({ uploaded: 3, failed: 0, needsReconnect: false, retry: false })
+    expect(await runBackup(ctx)).toEqual({
+      uploaded: 3,
+      mailed: 0,
+      failed: 0,
+      needsReconnect: false,
+      retry: false,
+    })
     expect(await sync.list()).toEqual([])
     expect(cloud.paths()).toEqual([])
     expect([...cloud.appFiles.keys()].sort()).toEqual([
@@ -142,7 +148,13 @@ describe('respaldo en la nube', () => {
     const { sync, store, cloud, ctx } = setup()
     await store.savePatient(makePatient())
     cloud.fail = () => new NeedsReconnect()
-    expect(await runBackup(ctx)).toEqual({ uploaded: 0, failed: 0, needsReconnect: true, retry: false })
+    expect(await runBackup(ctx)).toEqual({
+      uploaded: 0,
+      mailed: 0,
+      failed: 0,
+      needsReconnect: true,
+      retry: false,
+    })
     expect(await sync.list()).toHaveLength(1)
     cloud.fail = undefined
     expect((await runBackup(ctx)).uploaded).toBe(1)
@@ -154,7 +166,7 @@ describe('respaldo en la nube', () => {
     await store.saveConsultation(makeConsultation('no-existe'))
     await store.savePatient(makePatient())
     const r = await runBackup(ctx)
-    expect(r).toEqual({ uploaded: 1, failed: 1, needsReconnect: false, retry: false })
+    expect(r).toEqual({ uploaded: 1, mailed: 0, failed: 1, needsReconnect: false, retry: false })
     const [left] = await sync.list()
     expect(left).toMatchObject({ kind: 'consultation', attempts: 1 })
   })

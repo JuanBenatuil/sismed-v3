@@ -49,7 +49,7 @@ if (!url) {
       })
       bar.value = 100
       lead.textContent = 'Listo.'
-      show('El video llegó al computador. Ya puedes cerrar esta página.', 'ok')
+      show('El video se subió completo. Ya puedes cerrar esta página.', 'ok')
     } catch (e) {
       bar.hidden = true
       const expired = e instanceof Error && e.message.includes('venció')

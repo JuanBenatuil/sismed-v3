@@ -344,6 +344,64 @@ describe('Enviar por correo', () => {
     expect(await screen.findByText(/^Enviado a paciente@ejemplo\.cl/)).toBeInTheDocument()
     const [c] = await store.listConsultations(p.id)
     expect(c).toMatchObject({ status: 'enviada', sentTo: 'paciente@ejemplo.cl' })
+    // Ya se envió: al terminar no dice lo contrario (#112).
+    await user.click(screen.getByRole('button', { name: 'Terminar consulta' }))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('¿Terminar la consulta?')
+  })
+
+  it('si el correo falla y se termina, se puede corregir y enviar desde la terminada (#112)', async () => {
+    const sync = new MemorySyncState()
+    const local = new MemoryStorage()
+    const store = new SyncingStorage(local, sync)
+    const auth = fakeAuth()
+    await auth.connect()
+    const sent: OutgoingMail[] = []
+    const send = async (m: OutgoingMail) => {
+      if (m.to === 'malo@ejemplo.cl') throw new Error('Gmail respondió 400')
+      sent.push(m)
+    }
+    const backup = new BackupController({
+      store,
+      local,
+      sync,
+      cloud: new MemoryCloud(),
+      mail: { send },
+      auth,
+      profiles: { list: () => [], merge: () => {} },
+    })
+    const user = userEvent.setup()
+    await local.savePatient(makePatient({ name: 'Paciente De Prueba', email: 'malo@ejemplo.cl' }))
+    render(<App store={store} backup={backup} />)
+    await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
+    await user.click(await screen.findByText('Paciente De Prueba'))
+    await empezarDesdeFicha(user)
+    await irAlEnvio(user)
+    await screen.findByTitle('Vista previa del PDF')
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar sin adjuntos' }))
+    expect(await screen.findByText(/^No se pudo enviar \(Gmail respondió 400\)/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Terminar consulta' }))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('está en la bandeja de salida')
+    await user.click(screen.getByRole('button', { name: 'Sí, terminar' }))
+    expect(await screen.findByText('Solo lectura')).toBeInTheDocument()
+    await screen.findByTitle('Vista previa del PDF')
+    const correo = screen.getByLabelText('Correo del paciente')
+    await user.clear(correo)
+    await user.type(correo, 'bueno@ejemplo.cl')
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await waitFor(() => expect(sent.map((m) => m.to)).toEqual(['bueno@ejemplo.cl']))
+    expect(await screen.findByText(/^Terminada · enviada el .* a bueno@ejemplo\.cl/)).toBeInTheDocument()
+  })
+
+  it('avisa si la foto no se pudo guardar (#112)', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    store.addPhoto = async () => {
+      throw new DOMException('lleno', 'QuotaExceededError')
+    }
+    await user.upload(screen.getByLabelText('Agregar desde archivo'), img('a'))
+    expect(await screen.findByText(/^La foto no se guardó\. No queda espacio/)).toBeInTheDocument()
   })
 
   it('sin fotos ni adjuntos avisa antes de enviar por si falta un video', async () => {

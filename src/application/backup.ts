@@ -208,6 +208,8 @@ export function reportFileName(c: Consultation) {
 
 export type BackupResult = {
   uploaded: number
+  /** Correos que salieron: la consulta cambió a "Enviada". */
+  mailed: number
   failed: number
   /** El token venció: la subida espera un clic del médico. */
   needsReconnect: boolean
@@ -461,7 +463,7 @@ const PHOTOS_AT_ONCE = 4
  * Un error en un elemento no frena a los demás; si el token venció, se detiene y espera un clic.
  */
 export async function runBackup(ctx: Ctx): Promise<BackupResult> {
-  const result: BackupResult = { uploaded: 0, failed: 0, needsReconnect: false, retry: false }
+  const result: BackupResult = { uploaded: 0, mailed: 0, failed: 0, needsReconnect: false, retry: false }
   const items = await ctx.sync.list()
   const settled = new Set<string>()
   for (const i of items) {
@@ -485,6 +487,7 @@ export async function runBackup(ctx: Ctx): Promise<BackupResult> {
       await upload(ctx, item)
       await ctx.sync.done(item.key, item.at)
       result.uploaded++
+      if (item.kind === 'mail') result.mailed++
     } catch (e) {
       if (e instanceof NeedsReconnect) {
         result.needsReconnect = true

@@ -11,6 +11,7 @@ import { useBackup, useBackupState } from '../backup'
 import { Attachments } from './Attachments'
 import { ConfirmDialog } from './ConfirmDialog'
 import { formatDate } from '../format'
+import { isPending, useUploads } from '../uploads'
 import { useProfiles } from '../profiles'
 import { useLoad, useStorage } from '../storage'
 
@@ -42,6 +43,7 @@ async function makePdf(
   patient: Patient,
   consultation: Consultation,
   photos: Photo[],
+  onMissing: (chars: string[]) => void,
 ) {
   const pdfPhotos: PdfPhoto[] = []
   for (const p of photos) {
@@ -57,6 +59,7 @@ async function makePdf(
     patient,
     consultation,
     photos: pdfPhotos,
+    onMissing,
   })
   return new Blob([bytes as BlobPart], { type: 'application/pdf' })
 }
@@ -80,7 +83,7 @@ export function PdfStep({
   patient: Patient
   consultation: Consultation
   photos: Photo[]
-  /** Consulta terminada (#82): en vez del correo, esto (fotos, adjuntos) y la descarga. */
+  /** Consulta terminada (#82): esto (fotos, adjuntos) y, si hace falta, enviar el correo otra vez (#112). */
   readOnly?: ReactNode
 }) {
   const store = useStorage()
@@ -107,19 +110,35 @@ export function PdfStep({
     inputs.current = { patient, consultation, photos, letterhead, design, signature, backup }
   })
   const readOnlyRef = useRef(Boolean(readOnly))
-  const [result, setResult] = useState<{ key: string; url?: string; blob?: Blob; error?: string }>()
+  const [result, setResult] = useState<{
+    key: string
+    url?: string
+    blob?: Blob
+    missing?: string[]
+    error?: string
+  }>()
 
   useEffect(() => {
     let alive = true
     let created: string | undefined
     const { patient, consultation, photos, letterhead, design, signature, backup } = inputs.current
-    makePdf(store, letterhead ?? EMPTY_LETTERHEAD, design, signature, patient, consultation, photos)
+    let missing: string[] | undefined
+    makePdf(
+      store,
+      letterhead ?? EMPTY_LETTERHEAD,
+      design,
+      signature,
+      patient,
+      consultation,
+      photos,
+      (chars) => (missing = chars),
+    )
       .then((blob) => {
         if (!alive) return
         if (readOnlyRef.current) void backup?.queueMissingPdf(consultation.id, blob)
         else void backup?.queuePdf(consultation.id, blob)
         created = URL.createObjectURL(blob)
-        setResult({ key, url: created, blob })
+        setResult({ key, url: created, blob, missing })
       })
       .catch(
         () =>
@@ -151,11 +170,25 @@ export function PdfStep({
           </p>
         )}
       </section>
-      <aside className="split__side stack">
-        {readOnly ? (
-          <section className="card stack finished-side">
-            {readOnly}
-            {url ? (
+      <aside className="split__side send-side">
+        <SendCard
+          patient={patient}
+          consultation={consultation}
+          photoCount={photos.length}
+          pdf={current?.blob}
+          fileName={fileName(patient, consultation)}
+          doctor={doctor}
+          notes={[
+            ...(noLetterhead && !readOnly ? ['El PDF va sin membrete. Complétalo en Ajustes.'] : []),
+            ...(current?.missing
+              ? [
+                  `El PDF no puede mostrar estos signos y los omite: ${current.missing.slice(0, 10).join(' ')}`,
+                ]
+              : []),
+          ]}
+          readOnly={readOnly}
+          download={
+            url ? (
               <a className="btn btn--secondary" href={url} download={fileName(patient, consultation)}>
                 Descargar PDF
               </a>
@@ -163,36 +196,9 @@ export function PdfStep({
               <button type="button" className="btn btn--secondary" disabled>
                 Descargar PDF
               </button>
-            )}
-          </section>
-        ) : (
-          <SendCard
-            patient={patient}
-            consultation={consultation}
-            photoCount={photos.length}
-            pdf={current?.blob}
-            fileName={fileName(patient, consultation)}
-            doctor={doctor}
-            note={noLetterhead ? 'El PDF va sin membrete. Complétalo en Ajustes.' : ''}
-            pdfActions={
-              <div className="actions actions--tight">
-                {url ? (
-                  <a
-                    className="btn btn--secondary btn--sm"
-                    href={url}
-                    download={fileName(patient, consultation)}
-                  >
-                    Descargar PDF
-                  </a>
-                ) : (
-                  <button type="button" className="btn btn--secondary btn--sm" disabled>
-                    Descargar PDF
-                  </button>
-                )}
-              </div>
-            }
-          />
-        )}
+            )
+          }
+        />
       </aside>
     </div>
   )
@@ -205,8 +211,9 @@ function SendCard({
   pdf,
   fileName,
   doctor,
-  note,
-  pdfActions,
+  notes,
+  readOnly,
+  download,
 }: {
   patient: Patient
   consultation: Consultation
@@ -214,13 +221,14 @@ function SendCard({
   pdf?: Blob
   fileName: string
   doctor: string
-  note: string
-  pdfActions: ReactNode
+  notes: string[]
+  readOnly?: ReactNode
+  download: ReactNode
 }) {
   const backup = useBackup()
   const state = useBackupState()
   const dateLabel = formatDate(consultation.date)
-  const [to, setTo] = useState(patient.email ?? '')
+  const [to, setTo] = useState(consultation.sentTo ?? patient.email ?? '')
   const [text, setText] = useState(() => reportMessage(patient.name, consultation.kind, dateLabel, doctor))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -229,28 +237,30 @@ function SendCard({
     (s) => s.getConsultation(consultation.id),
     `${consultation.id}:${state.pending}:${state.phase}`,
   )
-  const [queued, setQueued] = useState(false)
+  const [queued, setQueued] = useState<{ error?: string }>()
   useEffect(() => {
     let alive = true
-    backup?.pendingMail(consultation.id).then((m) => alive && setQueued(Boolean(m)))
+    backup?.pendingMail(consultation.id).then((m) => alive && setQueued(m))
     return () => {
       alive = false
     }
   }, [backup, consultation.id, state.pending, state.phase])
 
-  const [askNoMedia, setAskNoMedia] = useState(false)
+  const [ask, setAsk] = useState<'uploading' | 'noMedia'>()
+  const uploading = useUploads(backup?.uploads, consultation.id).some(isPending)
   const attachmentsRef = useRef<HTMLDivElement>(null)
   // Sin fotos en el informe ni adjuntos: antes de enviar, avisar por si falta un video.
   const noMedia = photoCount === 0 && (saved?.attachments?.length ?? 0) === 0
 
   const trySend = () => {
-    if (noMedia && !askNoMedia) return setAskNoMedia(true)
+    if (uploading) return setAsk('uploading')
+    if (noMedia && !readOnly) return setAsk('noMedia')
     send()
   }
 
   const send = () => {
     if (!pdf || !backup) return
-    setAskNoMedia(false)
+    setAsk(undefined)
     const clean = to.trim()
     if (!isValidEmail(clean)) return setError('Revisa el correo del paciente.')
     setError('')
@@ -264,100 +274,133 @@ function SendCard({
         fileName,
       })
       .then(() => backup.pendingMail(consultation.id))
-      .then((m) => setQueued(Boolean(m)))
+      .then(setQueued)
       .finally(() => setBusy(false))
   }
 
   const status = queued
     ? !state.online
       ? 'En la bandeja de salida: se envía al volver internet.'
-      : state.phase === 'error'
-        ? `No se pudo enviar (${state.error ?? 'error de Gmail'}). Se reintenta solo.`
+      : queued.error
+        ? `No se pudo enviar (${queued.error}). Se reintenta solo. Si el correo está mal escrito, corrígelo y envíalo de nuevo.`
         : 'En la bandeja de salida: se envía en un momento.'
     : saved?.sentAt
       ? `Enviado a ${saved.sentTo} el ${formatDate(saved.sentAt)}.`
       : ''
 
+  const connected = Boolean(backup && state.email)
   return (
-    <section className="card stack">
-      <h2 className="card__title">Enviar al paciente</h2>
-      {note && (
-        <p className="muted small" style={{ margin: 0 }}>
-          {note}
-        </p>
-      )}
-      {!backup || !state.email ? (
-        <p className="muted small" style={{ margin: 0 }}>
-          Para enviar por correo, conecta la cuenta Google en Ajustes.
-        </p>
-      ) : (
-        <>
-          <div className="field">
-            <label htmlFor="mail-to">Correo del paciente</label>
-            <input
-              id="mail-to"
-              type="email"
-              value={to}
-              maxLength={MAIL_LIMITS.to}
-              aria-invalid={error ? true : undefined}
-              onChange={(e) => {
-                setTo(e.target.value)
-                setError('')
-              }}
-            />
-            {error && <span className="field__hint field__hint--error">{error}</span>}
-          </div>
-          <div className="field">
-            <label htmlFor="mail-text">Mensaje</label>
-            <textarea
-              id="mail-text"
-              className="mail-text"
-              rows={6}
-              value={text}
-              maxLength={MAIL_LIMITS.text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </div>
-          <div ref={attachmentsRef}>
-            <Attachments
-              consultationId={consultation.id}
-              list={saved?.attachments ?? []}
-              pdfName={fileName}
-              api={backup}
-              disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
-            />
-          </div>
-          {status && (
-            <p
-              className={state.phase === 'error' && queued ? 'status status--warn' : 'muted small'}
-              role="status"
-              style={{ margin: 0 }}
+    <section className="card send-card">
+      <div className="send-card__body stack">
+        {readOnly}
+        <h2 className="card__title">Enviar al paciente</h2>
+        {notes.map((n) => (
+          <p key={n} className="muted small" style={{ margin: 0 }}>
+            {n}
+          </p>
+        ))}
+        {!connected || !backup ? (
+          <p className="muted small" style={{ margin: 0 }}>
+            Para enviar por correo, conecta la cuenta Google en Ajustes.
+          </p>
+        ) : (
+          <>
+            <div className="field">
+              <label htmlFor="mail-to">Correo del paciente</label>
+              <input
+                id="mail-to"
+                type="email"
+                value={to}
+                maxLength={MAIL_LIMITS.to}
+                aria-invalid={error ? true : undefined}
+                onChange={(e) => {
+                  setTo(e.target.value)
+                  setError('')
+                }}
+              />
+              {error && <span className="field__hint field__hint--error">{error}</span>}
+            </div>
+            {!readOnly && (
+              <>
+                <div className="field">
+                  <label htmlFor="mail-text">Mensaje</label>
+                  <textarea
+                    id="mail-text"
+                    className="mail-text"
+                    rows={6}
+                    value={text}
+                    maxLength={MAIL_LIMITS.text}
+                    onChange={(e) => setText(e.target.value)}
+                  />
+                </div>
+                <div ref={attachmentsRef}>
+                  <Attachments
+                    consultationId={consultation.id}
+                    list={saved?.attachments ?? []}
+                    pdfName={fileName}
+                    uploads={backup.uploads}
+                    onDetach={(fileId) => void backup.detach(consultation.id, fileId)}
+                    disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
+                  />
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+      {/* Siempre a la vista, aunque lo de arriba se desplace (#112). */}
+      <div className="send-card__foot">
+        {connected && status && (
+          <p
+            className={queued?.error ? 'status status--warn' : 'muted small'}
+            role="status"
+            style={{ margin: 0 }}
+          >
+            {status}
+          </p>
+        )}
+        <div className="send-card__buttons">
+          {connected && (
+            <button
+              type="button"
+              className={readOnly && saved?.sentAt ? 'btn btn--secondary' : 'btn'}
+              data-no-renew
+              disabled={!pdf || busy}
+              onClick={trySend}
             >
-              {status}
-            </p>
+              {saved?.sentAt && !queued ? 'Enviar de nuevo' : 'Enviar por correo'}
+            </button>
           )}
-          {askNoMedia && noMedia && (
-            <ConfirmDialog
-              title="¿Falta adjuntar un video?"
-              cancelLabel="Adjuntar video"
-              confirmLabel="Enviar sin adjuntos"
-              onCancel={() => {
-                setAskNoMedia(false)
-                attachmentsRef.current?.scrollIntoView?.({ block: 'center' })
-              }}
-              onConfirm={send}
-            >
-              <p className="muted">
-                Este informe no lleva fotos ni adjuntos. ¿Necesitas adjuntar un video antes de enviarlo?
-              </p>
-            </ConfirmDialog>
-          )}
-          <button type="button" className="btn" data-no-renew disabled={!pdf || busy} onClick={trySend}>
-            {saved?.sentAt && !queued ? 'Enviar de nuevo' : 'Enviar por correo'}
-          </button>
-        </>
+          {download}
+        </div>
+      </div>
+      {ask === 'uploading' && (
+        <ConfirmDialog
+          title="Todavía se está subiendo un adjunto"
+          cancelLabel="Esperar"
+          confirmLabel="Enviar sin ese adjunto"
+          onCancel={() => setAsk(undefined)}
+          onConfirm={send}
+        >
+          <p className="muted">Si envías ahora, el correo sale sin ese archivo.</p>
+        </ConfirmDialog>
       )}
-      {pdfActions}
+      {ask === 'noMedia' && noMedia && (
+        <ConfirmDialog
+          title="¿Falta adjuntar un video?"
+          cancelLabel="Adjuntar video"
+          confirmLabel="Enviar sin adjuntos"
+          onCancel={() => {
+            setAsk(undefined)
+            attachmentsRef.current?.scrollIntoView?.({ block: 'center' })
+          }}
+          onConfirm={send}
+        >
+          <p className="muted">
+            Este informe no lleva fotos ni adjuntos. ¿Necesitas adjuntar un video antes de enviarlo?
+          </p>
+        </ConfirmDialog>
+      )}
     </section>
   )
 }

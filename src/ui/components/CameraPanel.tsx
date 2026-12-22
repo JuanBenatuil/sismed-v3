@@ -17,16 +17,26 @@ export const CAPTURE_GAP_MS = 800
 
 type State = { s: 'starting' } | { s: 'live' } | { s: 'error'; message: string }
 
-/** Teclas que no deben capturar foto (el médico está escribiendo). */
+const LOST = 'La cámara se desconectó.'
+
+/** El médico está escribiendo: la tecla no es para la cámara. */
 function isTyping(el: EventTarget | null) {
-  return el instanceof HTMLElement && el.closest('input, textarea, select, [contenteditable]') !== null
+  return (
+    el instanceof HTMLElement &&
+    el.closest('input:not([type=file]), textarea, select, [contenteditable]') !== null
+  )
 }
 
 /**
  * Vista en vivo de la cámara/endoscopio con captura por botón, barra espaciadora o pedal
  * (los pedales USB suelen enviar una tecla: espacio o Enter).
  */
-export function CameraPanel({ onCapture }: { onCapture: (image: Blob) => void }) {
+export function CameraPanel({
+  onCapture,
+}: {
+  /** Guarda la foto; false si no se pudo (la pantalla muestra por qué). */
+  onCapture: (image: Blob) => Promise<boolean>
+}) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const [state, setState] = useState<State>(() =>
@@ -40,6 +50,15 @@ export function CameraPanel({ onCapture }: { onCapture: (image: Blob) => void })
   const [flash, setFlash] = useState(false)
   const [activeId, setActiveId] = useState<string>()
   const lastShot = useRef(0)
+  const shootRef = useRef<HTMLButtonElement>(null)
+  /**
+   * Se llegó con Tab al botón que tiene el foco: espacio y Enter lo aprietan. Si el foco quedó ahí por
+   * un clic del mouse, la tecla es del pedal y saca la foto. (`:focus-visible` no los distingue: Chrome
+   * lo activa con cualquier tecla.)
+   */
+  const tabbed = useRef(false)
+  const pickRef = useRef<HTMLDivElement>(null)
+  const [picking, setPicking] = useState(false)
 
   useEffect(() => {
     if (!cameraSupported()) return
@@ -54,7 +73,12 @@ export function CameraPanel({ onCapture }: { onCapture: (image: Blob) => void })
         if (!alive) return stopStream(stream)
         streamRef.current = stream
         if (videoRef.current) videoRef.current.srcObject = stream
-        setActiveId(stream.getVideoTracks()[0]?.getSettings().deviceId)
+        const track = stream.getVideoTracks()[0]
+        // Se soltó el cable: sin esto quedaba "En vivo" sacando fotos negras.
+        track?.addEventListener('ended', () => {
+          if (alive) setState({ s: 'error', message: LOST })
+        })
+        setActiveId(track?.getSettings().deviceId)
         setState({ s: 'live' })
         setCameras(await listCameras())
       })
@@ -71,8 +95,11 @@ export function CameraPanel({ onCapture }: { onCapture: (image: Blob) => void })
     const now = Date.now()
     if (now - lastShot.current < CAPTURE_GAP_MS) return
     lastShot.current = now
+    const track = streamRef.current?.getVideoTracks()[0]
+    if (track?.readyState === 'ended') return setState({ s: 'error', message: LOST })
     try {
-      onCapture(await grabFrame(videoRef.current))
+      // El destello confirma que la foto quedó guardada, no solo tomada.
+      if (!(await onCapture(await grabFrame(videoRef.current)))) return
       setFlash(true)
       setTimeout(() => setFlash(false), 180)
     } catch (e) {
@@ -82,15 +109,42 @@ export function CameraPanel({ onCapture }: { onCapture: (image: Blob) => void })
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') tabbed.current = true
       if (e.repeat || isTyping(e.target)) return
+      if (tabbed.current && e.target !== document.body && e.target !== shootRef.current) return
+      // Con una ventana abierta (ej. descartar), las teclas son de la ventana.
+      if (document.querySelector('[aria-modal="true"]')) return
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
         e.preventDefault()
+        setPicking(false)
         void capture()
       }
     }
+    const onPointer = () => {
+      tabbed.current = false
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer, true)
+    }
   }, [capture])
+
+  // La lista de cámaras se cierra con Escape o con un clic afuera.
+  useEffect(() => {
+    if (!picking) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPicking(false)
+    const onDown = (e: PointerEvent) => {
+      if (!pickRef.current?.contains(e.target as Node)) setPicking(false)
+    }
+    window.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onDown)
+    }
+  }, [picking])
 
   const active = cameras.find((c) => c.id === activeId)
 
@@ -102,23 +156,42 @@ export function CameraPanel({ onCapture }: { onCapture: (image: Blob) => void })
           {state.s === 'live' ? `En vivo${active ? ` · ${active.label}` : ''}` : 'Cámara apagada'}
         </span>
         {cameras.length > 1 && (
-          <label className="camera__select">
-            <span className="sr-only">Cámara</span>
-            <select
-              value={active?.id ?? cameraId ?? ''}
-              onChange={(e) => {
-                rememberCamera(e.target.value)
-                setState({ s: 'starting' })
-                setCameraId(e.target.value)
-              }}
+          // Lista propia y no un <select>: con el del navegador abierto, el pedal no llegaba a la cámara.
+          <div className="camera__pick" ref={pickRef}>
+            <button
+              type="button"
+              className="camera__pick-btn"
+              aria-expanded={picking}
+              onClick={() => setPicking((v) => !v)}
             >
-              {cameras.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              Cambiar cámara
+              <Icon name="chevronDown" size={14} />
+            </button>
+            {picking && (
+              <ul className="camera__pick-list" aria-label="Cámaras">
+                {cameras.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      className="truncate"
+                      title={c.label}
+                      aria-current={c.id === activeId ? 'true' : undefined}
+                      onClick={() => {
+                        setPicking(false)
+                        if (c.id === activeId && state.s === 'live') return
+                        rememberCamera(c.id)
+                        setState({ s: 'starting' })
+                        setCameraId(c.id)
+                        setAttempt((n) => n + 1)
+                      }}
+                    >
+                      {c.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
         <button
           type="button"
@@ -144,7 +217,13 @@ export function CameraPanel({ onCapture }: { onCapture: (image: Blob) => void })
         )}
       </div>
       <div className="camera__actions">
-        <button type="button" className="camera__shoot" onClick={capture} disabled={state.s !== 'live'}>
+        <button
+          type="button"
+          className="camera__shoot"
+          ref={shootRef}
+          onClick={capture}
+          disabled={state.s !== 'live'}
+        >
           <span className="camera__rec" />
           Capturar foto
         </button>
