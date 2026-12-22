@@ -1,3 +1,4 @@
+import { EMPTY_LETTERHEAD } from '../domain/letterhead'
 import { describe, expect, it } from 'vitest'
 import { MemoryCloud } from '../adapters/memory/MemoryCloud'
 import { MemoryStorage } from '../adapters/memory/MemoryStorage'
@@ -11,7 +12,7 @@ import { queueReportMail, queueReportPdf, runBackup, syncProfiles, SyncingStorag
 
 storageContract('SyncingStorage', () => new SyncingStorage(new MemoryStorage(), new MemorySyncState()))
 
-const lh = { name: '', specialty: '', contact: '' }
+const lh = EMPTY_LETTERHEAD
 
 function setup() {
   const sync = new MemorySyncState()

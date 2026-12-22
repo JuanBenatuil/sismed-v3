@@ -35,6 +35,11 @@ usan tokens. Nada de colores, radios ni tamaños sueltos en un componente.
 | `--camera-text` / `--camera-muted` | `#CFE3EE` / `#9DB6C6` | Texto sobre la zona de cámara |
 | `--rec` | `#E2483A` | Punto "en vivo" y del botón Capturar |
 
+**Modo oscuro** (Ajustes → Apariencia, se guarda por computador; por defecto claro): el bloque
+`:root[data-theme='dark']` de `tokens.css` redefine superficies, textos y avisos. El botón primario no
+cambia. El PDF, el QR a pantalla completa y el fondo de firmas y logos quedan siempre en claro.
+Para texto usa `--primary-soft-text` o `--heading`, no `--primary` ni `--navy` (no contrastan en oscuro).
+
 El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con texto blanco: no cumple contraste.
 
 ### Tipografía
@@ -101,7 +106,7 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 3. **Paciente nuevo** — formulario en 2 columnas; el RUN se valida mientras se escribe.
 4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal (pasa por Datos del paciente con su RUN puesto), consultas anteriores con miniaturas.
 5. **Consulta** — 4 pasos: Fotos, Elegir fotos, Informe y Envío (ver "Pasos de consulta"). Mientras no esté terminada, "Descartar consulta" en la cabecera.
-6. **Ajustes** — tarjetas: cuenta y respaldo, perfil y membrete, plantillas, cámara.
+6. **Ajustes** — tarjetas: perfil (con "Dirección, teléfono y correo" aparte, que van al pie del PDF), diseño del PDF, cuenta y respaldo, apariencia, plantillas.
 
 ## 5. Reglas para mantenerlo limpio (checklist de PR con UI)
 

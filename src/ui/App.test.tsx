@@ -287,6 +287,17 @@ describe('Perfiles', () => {
     expect(screen.getByText('Dra. Antigua')).toBeInTheDocument()
   })
 
+  it('en Ajustes cambia entre modo claro y oscuro y lo recuerda', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    await user.click(screen.getByRole('radio', { name: 'Oscuro' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('sismed.theme')).toBe('dark')
+    await user.click(screen.getByRole('radio', { name: 'Claro' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+  })
+
   it('en Ajustes edita el nombre y el membrete del perfil activo', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)

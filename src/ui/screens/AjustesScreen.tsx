@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { LETTERHEAD_LIMITS, type Letterhead } from '../../domain/letterhead'
+import { composeContact, LETTERHEAD_LIMITS, type Letterhead } from '../../domain/letterhead'
 import {
   addDesigns,
   BASIC_DESIGN,
@@ -15,15 +15,24 @@ import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { imageToDataUrl } from '../images'
 import { useProfiles } from '../profiles'
+import { loadTheme, saveTheme } from '../appTheme'
 
-const FIELDS: { key: keyof Letterhead; label: string; placeholder: string }[] = [
+type Field = {
+  key: Exclude<keyof Letterhead, 'contact'>
+  label: string
+  placeholder: string
+  type?: string
+}
+
+const DOCTOR_FIELDS: Field[] = [
   { key: 'name', label: 'Nombre en el informe', placeholder: 'Dra. Ana Pérez' },
   { key: 'specialty', label: 'Especialidad', placeholder: 'Otorrinolaringología' },
-  {
-    key: 'contact',
-    label: 'Contacto (dirección, teléfono o correo)',
-    placeholder: 'Av. Ejemplo 123, Santiago',
-  },
+]
+
+const CONTACT_FIELDS: Field[] = [
+  { key: 'address', label: 'Dirección', placeholder: 'Av. Ejemplo 123, Santiago' },
+  { key: 'phone', label: 'Teléfono', placeholder: '+56 9 1234 5678', type: 'tel' },
+  { key: 'email', label: 'Correo', placeholder: 'consulta@ejemplo.cl', type: 'email' },
 ]
 
 export function AjustesScreen({ onImport }: { onImport?: () => void }) {
@@ -63,6 +72,7 @@ export function AjustesScreen({ onImport }: { onImport?: () => void }) {
             {active && <ProfileForm key={active.id + active.updatedAt} profile={active} />}
             {active && <DesignCard profile={active} onEdit={setEditing} />}
             <AccountCard />
+            <ThemeCard />
             {active && onImport && (
               <section className="card form-card empty">
                 <h2 className="card__title">Informes antiguos</h2>
@@ -92,9 +102,29 @@ function ProfileForm({ profile }: { profile: Profile }) {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return setError('Escribe el nombre del perfil.')
-    update(profile.id, { name, letterhead })
+    update(profile.id, {
+      name,
+      letterhead: { ...letterhead, contact: composeContact(letterhead) },
+    })
     setSaved(true)
   }
+
+  const field = (f: Field) => (
+    <div className="field" key={f.key}>
+      <label htmlFor={`lh-${f.key}`}>{f.label}</label>
+      <input
+        id={`lh-${f.key}`}
+        type={f.type}
+        value={letterhead[f.key]}
+        placeholder={f.placeholder}
+        maxLength={LETTERHEAD_LIMITS[f.key]}
+        onChange={(e) => {
+          setLetterhead({ ...letterhead, [f.key]: e.target.value })
+          setSaved(false)
+        }}
+      />
+    </div>
+  )
 
   return (
     <form className="card form-card" onSubmit={submit} noValidate>
@@ -102,7 +132,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
         Perfil de {profile.name}
       </h2>
       <p className="muted small" style={{ margin: 0 }}>
-        Tu nombre va en la ficha y la firma del PDF; el contacto, al pie.
+        Tu nombre va en la ficha y en la firma del PDF.
       </p>
       <div className="form-grid">
         <div className="field">
@@ -120,22 +150,13 @@ function ProfileForm({ profile }: { profile: Profile }) {
           />
           {error && <span className="field__hint field__hint--error">{error}</span>}
         </div>
-        {FIELDS.map((f) => (
-          <div className="field" key={f.key}>
-            <label htmlFor={`lh-${f.key}`}>{f.label}</label>
-            <input
-              id={`lh-${f.key}`}
-              value={letterhead[f.key]}
-              placeholder={f.placeholder}
-              maxLength={LETTERHEAD_LIMITS[f.key]}
-              onChange={(e) => {
-                setLetterhead({ ...letterhead, [f.key]: e.target.value })
-                setSaved(false)
-              }}
-            />
-          </div>
-        ))}
+        {DOCTOR_FIELDS.map(field)}
       </div>
+      <fieldset className="contact-fields">
+        <legend>Dirección, teléfono y correo</legend>
+        <p className="muted small">Se ven en el documento: van al pie de cada página del PDF.</p>
+        <div className="form-grid">{CONTACT_FIELDS.map(field)}</div>
+      </fieldset>
       <SignatureField profile={profile} />
       <div className="actions">
         <button type="submit" className="btn">
@@ -148,6 +169,38 @@ function ProfileForm({ profile }: { profile: Profile }) {
         )}
       </div>
     </form>
+  )
+}
+
+/** Claro u oscuro, guardado en este computador. El PDF no cambia. */
+function ThemeCard() {
+  const [theme, setTheme] = useState(loadTheme)
+  return (
+    <fieldset className="card form-card">
+      <legend className="sr-only">Apariencia</legend>
+      <h2 className="card__title" aria-hidden="true">
+        Apariencia
+      </h2>
+      <div className="theme-options">
+        {(['light', 'dark'] as const).map((t) => (
+          <label key={t}>
+            <input
+              type="radio"
+              name="theme"
+              checked={theme === t}
+              onChange={() => {
+                saveTheme(t)
+                setTheme(t)
+              }}
+            />
+            {t === 'light' ? 'Claro' : 'Oscuro'}
+          </label>
+        ))}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        Solo en este computador. El PDF se ve igual en los dos.
+      </p>
+    </fieldset>
   )
 }
 
