@@ -3,6 +3,7 @@ import type { Profile } from '../../domain/profile'
 import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { loadDraft, saveDraft } from '../drafts'
 import { useProfiles } from '../profiles'
 
 /** Sección propia del menú para las plantillas de informe (#100); antes vivían en Ajustes. */
@@ -20,22 +21,12 @@ export function PlantillasScreen() {
 
 type Draft = { list: ReportTemplate[]; selected: string }
 
-/** Lo escrito sin guardar queda en este equipo, para no perderlo al salir de la sección (#102). */
 const draftKey = (profileId: string) => `sismed.templatesDraft.${profileId}`
-
-function loadDraft(profileId: string): Draft | undefined {
-  try {
-    const d = JSON.parse(localStorage.getItem(draftKey(profileId)) ?? 'null') as Draft | null
-    return d?.list?.length ? d : undefined
-  } catch {
-    return undefined
-  }
-}
 
 /** Plantillas del informe del perfil activo (#35). El nombre es el examen de la consulta. */
 function TemplatesCard({ profile }: { profile: Profile }) {
   const { update } = useProfiles()
-  const [draft, setDraft] = useState(() => loadDraft(profile.id))
+  const [draft, setDraft] = useState(() => loadDraft<Draft>(draftKey(profile.id)))
   const list = draft?.list ?? profile.templates
   const [selected, setSelected] = useState(draft?.selected ?? profile.templates[0]?.id)
   const [saved, setSaved] = useState(false)
@@ -47,8 +38,7 @@ function TemplatesCard({ profile }: { profile: Profile }) {
   const keep = (next?: ReportTemplate[], nextSelected = current.id) => {
     const changed = next && JSON.stringify(next) !== JSON.stringify(profile.templates)
     const d = changed ? { list: next, selected: nextSelected } : undefined
-    if (d) localStorage.setItem(draftKey(profile.id), JSON.stringify(d))
-    else localStorage.removeItem(draftKey(profile.id))
+    saveDraft(draftKey(profile.id), d)
     setDraft(d)
     setSaved(false)
     setError('')
