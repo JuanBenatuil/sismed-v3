@@ -12,7 +12,7 @@ export function SettingsColumn({ children }: { children: ReactNode }) {
     const watch = new IntersectionObserver(([e]) => setMore(!e.isIntersecting), {
       root: column.current,
       // El borde de la última tarjeta no cuenta como contenido.
-      rootMargin: '0px 0px 16px 0px',
+      rootMargin: '0px 0px 8px 0px',
     })
     watch.observe(end.current)
     return () => watch.disconnect()
