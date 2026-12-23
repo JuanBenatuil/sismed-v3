@@ -78,15 +78,20 @@ export const CONSULTATION_LIMITS = {
   attachmentBytes: 1024 * 1024 * 1024,
 } as const
 
-export const STATUS_LABEL: Record<ConsultationStatus, string> = {
+const STATUS_LABEL: Record<ConsultationStatus, string> = {
   borrador: 'En curso',
-  terminada: 'Terminada',
+  terminada: 'Terminada sin enviar',
   enviada: 'Enviada',
 }
 
 /** Terminada con el botón "Terminar consulta" (#82): solo lectura. */
 export function isFinished(c: Consultation) {
   return Boolean(c.finishedAt)
+}
+
+/** Se terminó y el informe no ha salido por correo: se advierte donde se vea la consulta. */
+export function isUnsent(c: Consultation) {
+  return isFinished(c) && c.status !== 'enviada'
 }
 
 /** Paso en el que se retoma una consulta. Sin dato (antigua), se deduce de lo que ya tiene. */

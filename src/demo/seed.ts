@@ -168,7 +168,16 @@ export async function seed(store: StoragePort, now = new Date()) {
   ]
   for (const [p, minutes, length] of today) {
     const start = ago(minutes)
-    await add(`t${p}`, p, start, { total: 3, selected: 3 }, { ...sent(start, length), reason: 'Control' })
+    // Una terminada sin enviar, para ver la advertencia.
+    const unsent: Partial<Consultation> =
+      p === 5 ? { status: 'terminada', sentAt: undefined, sentTo: undefined } : {}
+    await add(
+      `t${p}`,
+      p,
+      start,
+      { total: 3, selected: 3 },
+      { ...sent(start, length), ...unsent, reason: 'Control' },
+    )
   }
   await add(
     'e0',

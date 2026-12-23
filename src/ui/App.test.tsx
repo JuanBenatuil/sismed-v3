@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryStorage } from '../adapters/memory/MemoryStorage'
+import { localDate } from '../application/consultations'
 import { seedProfile } from '../test/profiles'
 import { fakeImage, makeConsultation, makePatient, makePhoto } from '../test/storageContract'
 import { App } from './App'
@@ -217,6 +218,24 @@ describe('Inicio con Nueva consulta (#85)', () => {
     expect(
       screen.getByText('Todavía no tiene consultas. Usa “Nueva consulta” para empezar la primera.'),
     ).toBeInTheDocument()
+  })
+
+  it('en Terminadas hoy se distingue la que no se envió', async () => {
+    const store = new MemoryStorage()
+    const now = new Date().toISOString()
+    for (const [name, status] of [
+      ['Ana Enviada', 'enviada'],
+      ['Beto Pendiente', 'terminada'],
+    ] as const) {
+      const p = makePatient({ name })
+      await store.savePatient(p)
+      await store.saveConsultation(
+        makeConsultation(p.id, { date: localDate(new Date()), status, finishedAt: now }),
+      )
+    }
+    render(<App store={store} />)
+    expect(await screen.findByRole('button', { name: /Beto Pendiente.*Terminada sin enviar/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /Ana Enviada.*Enviada$/ })).toBeVisible()
   })
 
   it('descartar desde Inicio deja la lista vacía', async () => {
@@ -560,7 +579,13 @@ describe('Ficha del paciente', () => {
       date: '2020-01-10',
       imported: { fileName: 'informe.pdf', hash: 'x' },
     })
-    for (const c of [conFotos, sinElegir, importada]) await store.saveConsultation(c)
+    const sinEnviar = makeConsultation(p.id, {
+      date: '2026-12-17',
+      reason: 'Tinnitus',
+      status: 'terminada',
+      finishedAt: '2026-12-17T15:00:00.000Z',
+    })
+    for (const c of [conFotos, sinElegir, importada, sinEnviar]) await store.saveConsultation(c)
     for (let i = 0; i < 8; i++) await store.addPhoto(makePhoto(conFotos.id, { selected: i < 6 }), fakeImage())
     for (let i = 0; i < 2; i++)
       await store.addPhoto(makePhoto(sinElegir.id, { selected: false }), fakeImage())
@@ -572,6 +597,7 @@ describe('Ficha del paciente', () => {
     // Seis elegidas: se ven cuatro y se cuentan las otras dos.
     expect(await within(fila).findByText('+2')).toBeInTheDocument()
     await waitFor(() => expect(fila.querySelectorAll('img')).toHaveLength(4))
+    expect(await screen.findByRole('button', { name: /Tinnitus.*Terminada sin enviar/ })).toBeInTheDocument()
     const abierta = screen.getByRole('button', { name: /Control.*Quedó en Informe/ })
     await waitFor(() => expect(abierta.querySelectorAll('img')).toHaveLength(2))
     expect(screen.getByRole('button', { name: /Importada/ }).querySelectorAll('img')).toHaveLength(0)

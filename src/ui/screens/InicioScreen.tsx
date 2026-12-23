@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { finishedToday, unfinishedConsultations, type ConsultationItem } from '../../application/inicio'
-import { STATUS_LABEL, stageLabel } from '../../domain/consultation'
+import { stageLabel } from '../../domain/consultation'
 import { DiscardDialog } from '../components/DiscardDialog'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { StageLabel } from '../components/StageLabel'
 import { formatMoment, formatTime } from '../format'
 import { useProfiles } from '../profiles'
 import { useLoad } from '../storage'
@@ -133,7 +134,7 @@ export function InicioScreen({
                   <span className="truncate" title={p.name}>
                     {p.name}
                   </span>
-                  <span className="status">{STATUS_LABEL[c.status]}</span>
+                  <StageLabel consultation={c} step={4} />
                 </button>
               ))}
             </div>

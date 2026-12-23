@@ -16,6 +16,7 @@ import {
   CONSULTATION_LIMITS,
   formatSize,
   isFinished,
+  isUnsent,
   reportPhotos,
   type Consultation,
   type Photo,
@@ -37,6 +38,7 @@ import { PdfView } from '../components/PdfView'
 import { PhotoViewer } from '../components/PhotoViewer'
 import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { StageLabel } from '../components/StageLabel'
 import { formatDate } from '../format'
 import { animateList, reducedMotion } from '../motion'
 import { notifyDataChanged, useLoad, useStorage } from '../storage'
@@ -773,9 +775,11 @@ function FinishedConsultation({
         actions={
           <>
             {/* A quién y cuándo se envió va una sola vez, sobre los botones de envío. */}
-            <span className={c.sentAt ? 'muted small' : 'status status--warn'}>
-              {c.sentAt ? 'Terminada · solo lectura' : 'Terminada sin enviar · solo lectura'}
-            </span>
+            {isUnsent(c) ? (
+              <StageLabel consultation={c} step={4} note=" · solo lectura" />
+            ) : (
+              <span className="muted small">Terminada · solo lectura</span>
+            )}
             {onNew && (
               <button type="button" className="btn" onClick={onNew}>
                 <Icon name="plus" />

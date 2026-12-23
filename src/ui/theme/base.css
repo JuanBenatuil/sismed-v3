@@ -192,6 +192,17 @@ textarea {
 .status--warn {
   color: var(--warn-text);
 }
+.status--unsent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.status--unsent > svg {
+  flex: none;
+}
+.notice .status--unsent {
+  vertical-align: bottom;
+}
 .num {
   font-variant-numeric: tabular-nums;
 }
@@ -365,7 +376,9 @@ textarea {
 .visit {
   --visit-photo: 68px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) calc(4 * var(--visit-photo) + 60px) 124px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) calc(4 * var(--visit-photo) + 60px) calc(
+      172px * var(--fs-scale)
+    );
   gap: 0 var(--space-4);
   /* Mismo alto con o sin fotos: la lista no salta mientras cargan. */
   min-height: 76px;
@@ -390,6 +403,7 @@ textarea {
   display: block;
 }
 .visit__status {
+  justify-content: flex-end;
   text-align: right;
 }
 .form-grid {
@@ -1916,6 +1930,11 @@ button.picker__card:focus-visible {
   cursor: pointer;
   transition: background-color 0.12s;
 }
+/* Bajo el nombre, para que ninguno de los dos se corte. */
+.quick-today__row > .status--unsent {
+  grid-column: 2 / -1;
+  margin-top: calc(-1 * var(--space-2));
+}
 .quick-today__row:hover {
   background: var(--primary-soft);
 }
@@ -2513,7 +2532,8 @@ button.picker__card:focus-visible {
   }
   /* El motivo baja a la línea siguiente, bajo el examen y la fecha. */
   .visit {
-    grid-template-columns: minmax(0, 1fr) calc(4 * var(--visit-photo) + 60px) 124px;
+    --visit-photo: 56px;
+    grid-template-columns: minmax(0, 1fr) calc(4 * var(--visit-photo) + 60px) calc(172px * var(--fs-scale));
   }
   .visit__photos,
   .visit__status {

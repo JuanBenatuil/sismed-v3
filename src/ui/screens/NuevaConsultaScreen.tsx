@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { lookupRun, saveAndStartConsultation } from '../../application/newConsultation'
 import type { FieldErrors, PatientInput } from '../../application/patients'
 import { MONTHS, splitBirthDate, type BirthParts } from '../../domain/birthDate'
-import { STATUS_LABEL } from '../../domain/consultation'
+import { isUnsent } from '../../domain/consultation'
 import { INSURANCES, LIMITS, type Insurance, type Patient } from '../../domain/patient'
 import { splitPhone } from '../../domain/phone'
 import { checkRun, cleanRun, formatRun } from '../../domain/run'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { StageLabel } from '../components/StageLabel'
 import { draftKeys, useDraft } from '../drafts'
 import { focusInvalid } from '../focusInvalid'
 import { formatDate, formatTime } from '../format'
@@ -213,9 +214,18 @@ export function NuevaConsultaScreen({
           {existing && !existing.open && (
             <p className="notice" role="status">
               <strong>Este paciente ya vino antes.</strong>{' '}
-              {existing.last
-                ? `Última consulta: ${existing.last.kind}, ${formatDate(existing.last.date)} (${STATUS_LABEL[existing.last.status].toLowerCase()}). `
-                : ''}
+              {existing.last && (
+                <>
+                  Última consulta: {existing.last.kind}, {formatDate(existing.last.date)}
+                  {isUnsent(existing.last) ? (
+                    <>
+                      . <StageLabel consultation={existing.last} step={4} />.{' '}
+                    </>
+                  ) : (
+                    ` (${existing.last.imported ? 'importada' : 'enviada'}). `
+                  )}
+                </>
+              )}
               Sus datos ya están puestos: revisa que el correo siga siendo el mismo.
             </p>
           )}

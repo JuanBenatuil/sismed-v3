@@ -1,16 +1,10 @@
 import { useState } from 'react'
-import {
-  isFinished,
-  reportPhotos,
-  resumeStep,
-  stageLabel,
-  type Consultation,
-  type Photo,
-} from '../../domain/consultation'
+import { reportPhotos, resumeStep, type Consultation, type Photo } from '../../domain/consultation'
 import { ageOn, insuranceLabel } from '../../domain/patient'
 import { formatRun } from '../../domain/run'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { StageLabel } from '../components/StageLabel'
 import { formatDate } from '../format'
 import { useLoad } from '../storage'
 import { usePhotoUrl } from '../usePhotoUrl'
@@ -115,9 +109,13 @@ function VisitRow({ consultation: c, onOpen }: { consultation: Consultation; onO
         ))}
         {more > 0 && <span className="muted small num">+{more}</span>}
       </span>
-      <span className={`visit__status ${isFinished(c) || c.imported ? 'status' : 'status status--warn'}`}>
-        {c.imported ? 'Importada' : loaded && stageLabel(c, resumeStep(c, photos.length > 0))}
-      </span>
+      {c.imported ? (
+        <span className="visit__status status">Importada</span>
+      ) : (
+        loaded && (
+          <StageLabel className="visit__status" consultation={c} step={resumeStep(c, photos.length > 0)} />
+        )
+      )}
     </button>
   )
 }
