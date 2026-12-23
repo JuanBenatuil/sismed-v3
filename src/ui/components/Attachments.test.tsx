@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UploadStatus } from '../../ports/CloudPort'
 import { Uploads, type UploadsApi } from '../uploads'
 import { Attachments, phoneLink } from './Attachments'
@@ -23,6 +23,7 @@ function fakeApi(statuses: UploadStatus[]) {
 const video = { id: 'f1', name: 'Video del celular 10.42', size: 38 * 1024 * 1024 }
 
 beforeEach(() => localStorage.clear())
+afterEach(() => vi.restoreAllMocks())
 
 describe('Adjuntos (#83)', () => {
   it('si se cierra el QR antes de tiempo, el video igual se adjunta (#112)', async () => {
@@ -48,6 +49,22 @@ describe('Adjuntos (#83)', () => {
     await waitFor(() => expect(api.attach).toHaveBeenCalledWith('c1', video, 'celular'), { timeout: 3000 })
     await waitFor(() => expect(screen.queryByText(/^Recibiendo/)).not.toBeInTheDocument())
   }, 10_000)
+
+  it('sin internet lo dice en vez de quedarse esperando al celular', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const user = userEvent.setup()
+    render(
+      <Attachments
+        consultationId="c1"
+        list={[]}
+        pdfName="Informe.pdf"
+        uploads={new Uploads(fakeApi([]))}
+        onDetach={() => {}}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Subir video desde el celular' }))
+    expect(within(screen.getByRole('dialog')).getByText(/^Falta internet/)).toBeInTheDocument()
+  })
 
   it('al volver a abrir la app sigue esperando el video; cancelado, no', async () => {
     const before = new Uploads(fakeApi([]))

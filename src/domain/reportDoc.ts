@@ -249,25 +249,32 @@ export function listNumbers(blocks: Block[]): (number | undefined)[] {
 }
 
 /**
- * Partes de la plantilla que quedaron sin escribir: puntos vacíos ("1.") o con solo su rótulo ("Laringe:").
- * Devuelve cómo nombrarlas: el rótulo o, si no hay, el subtítulo donde están. Un rótulo que sigue en
- * puntos más adentro sí está completo.
+ * Partes de la plantilla que quedaron sin escribir: puntos vacíos ("1.") o rótulos sin nada después
+ * ("Laringe:"). Las nombra por su rótulo o, si no tienen, por el subtítulo donde están.
  */
 export function unfilledParts(text: string): string[] {
-  const parts: string[] = []
+  const parts = new Set<string>()
   let heading = ''
   const blocks = parseReport(text)
-  blocks.forEach((b, i) => {
-    const own = b.runs
+  const textOf = (b?: Block) =>
+    b?.runs
       .map((r) => r.text)
       .join('')
-      .trim()
-    if (b.type === 'h') heading = own
-    if (b.type !== 'ul' && b.type !== 'ol') return
-    const next = blocks[i + 1]
-    const continues = next && 'level' in next && next.level > b.level
-    if ((!own || own.endsWith(':')) && !continues)
-      parts.push(own.replace(/\s*:$/, '') || heading || 'un punto sin texto')
+      .trim() ?? ''
+  blocks.forEach((b, i) => {
+    const own = textOf(b)
+    if (b.type === 'h') {
+      heading = own
+      return
+    }
+    if (own ? !own.endsWith(':') : b.type === 'p') return
+    // Un rótulo puede seguir más abajo: en puntos más adentro o, si es un párrafo, en lo que viene.
+    const next = blocks.slice(i + 1).find((n) => n.type !== 'p' || textOf(n))
+    const continues =
+      b.type === 'p'
+        ? next && next.type !== 'h' && !(next.type === 'p' && textOf(next).endsWith(':'))
+        : next && 'level' in next && next.level > b.level
+    if (!continues) parts.add(own.replace(/\s*:$/, '') || heading || 'un punto de la lista')
   })
-  return [...new Set(parts)]
+  return [...parts]
 }

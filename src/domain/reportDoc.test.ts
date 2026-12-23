@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { listNumbers, parseInline, parseReport, plainText, serializeReport, type Block } from './reportDoc'
+import { DEFAULT_REPORT_TEMPLATE } from './reportTemplate'
+import {
+  listNumbers,
+  parseInline,
+  parseReport,
+  plainText,
+  serializeReport,
+  unfilledParts,
+  type Block,
+} from './reportDoc'
 
 const roundTrip = (blocks: Block[]) => parseReport(serializeReport(blocks))
 
@@ -76,5 +85,25 @@ describe('reportDoc', () => {
   it('nunca deja HTML: las etiquetas son texto', () => {
     expect(parseInline('<img src=x onerror=alert(1)>')).toEqual([{ text: '<img src=x onerror=alert(1)>' }])
     expect(plainText(parseReport('## Hola\n**x**'))).toBe('Hola\nx')
+  })
+})
+
+describe('unfilledParts', () => {
+  it('nombra lo que quedó sin escribir en la plantilla', () => {
+    expect(unfilledParts(DEFAULT_REPORT_TEMPLATE)).toEqual([
+      'Fosas nasales',
+      'Rinofaringe',
+      'Laringe',
+      'Conclusión',
+      'Indicaciones',
+    ])
+    expect(unfilledParts('Cuerdas vocales:\n\nEpiglotis: normal')).toEqual([])
+    expect(unfilledParts('Cuerdas vocales:\n\n## Conclusión\n1. Normal')).toEqual(['Cuerdas vocales'])
+  })
+  it('un informe completo no avisa', () => {
+    expect(unfilledParts('')).toEqual([])
+    expect(
+      unfilledParts('## Hallazgos\n- **Laringe:**\n\t- móvil\n- **Fosas:** libres\n\nSe indica:\n1. Control'),
+    ).toEqual([])
   })
 })
