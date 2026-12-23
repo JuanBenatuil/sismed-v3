@@ -1,9 +1,10 @@
 import { profileInitials as initials } from '../domain/profile'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryStorage } from '../adapters/memory/MemoryStorage'
 import { seedProfile } from '../test/profiles'
+import { fakeImage, makeConsultation, makePatient, makePhoto } from '../test/storageContract'
 import { App } from './App'
 
 afterEach(() => vi.restoreAllMocks())
@@ -144,7 +145,7 @@ describe('Inicio con Nueva consulta (#85)', () => {
     await user.click(screen.getByRole('button', { name: 'Inicio' }))
     const lista = await screen.findByRole('list', { name: 'Consultas sin terminar' })
     expect(within(lista).getByText('José Muñoz')).toBeInTheDocument()
-    expect(within(lista).getByText(/En curso/)).toBeInTheDocument()
+    expect(within(lista).getByText('Quedó en Fotos')).toBeInTheDocument()
   })
 
   it('un paciente que ya vino: rellena sus datos y ofrece seguir la consulta sin terminar', async () => {
@@ -439,5 +440,39 @@ describe('initials del perfil', () => {
     expect(initials('Dra. Ana María Rojas')).toBe('AR')
     expect(initials('Dra. Uno')).toBe('U')
     expect(initials('Dr.')).toBe('?')
+  })
+})
+
+describe('Ficha del paciente', () => {
+  it('cada consulta muestra su motivo y las fotos del informe', async () => {
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: () => 'blob:foto', revokeObjectURL: () => {} }),
+    )
+    const user = userEvent.setup()
+    const store = new MemoryStorage()
+    const p = makePatient({ name: 'José Muñoz' })
+    await store.savePatient(p)
+    const conFotos = makeConsultation(p.id, { reason: 'Disfonía de 1 año', status: 'enviada' })
+    const sinElegir = makeConsultation(p.id, { date: '2026-12-18', reason: 'Control' })
+    const importada = makeConsultation(p.id, {
+      date: '2020-01-10',
+      imported: { fileName: 'informe.pdf', hash: 'x' },
+    })
+    for (const c of [conFotos, sinElegir, importada]) await store.saveConsultation(c)
+    for (let i = 0; i < 8; i++) await store.addPhoto(makePhoto(conFotos.id, { selected: i < 6 }), fakeImage())
+    for (let i = 0; i < 2; i++)
+      await store.addPhoto(makePhoto(sinElegir.id, { selected: false }), fakeImage())
+    render(<App store={store} />)
+    await irAPacientes(user)
+    await user.click(await screen.findByRole('button', { name: /José Muñoz/ }))
+
+    const fila = await screen.findByRole('button', { name: /Disfonía de 1 año.*Enviada/ })
+    // Seis elegidas: se ven cuatro y se cuentan las otras dos.
+    expect(await within(fila).findByText('+2')).toBeInTheDocument()
+    await waitFor(() => expect(fila.querySelectorAll('img')).toHaveLength(4))
+    const abierta = screen.getByRole('button', { name: /Control.*En curso/ })
+    await waitFor(() => expect(abierta.querySelectorAll('img')).toHaveLength(2))
+    expect(screen.getByRole('button', { name: /Importada/ }).querySelectorAll('img')).toHaveLength(0)
   })
 })

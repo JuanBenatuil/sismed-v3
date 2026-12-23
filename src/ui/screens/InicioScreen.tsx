@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { localDate } from '../../application/consultations'
 import { todaysConsultations, unfinishedConsultations, type ConsultationItem } from '../../application/inicio'
-import { isFinished, STATUS_LABEL, type Consultation } from '../../domain/consultation'
+import { isFinished, STATUS_LABEL, type Consultation, type ConsultationStep } from '../../domain/consultation'
 import { DiscardDialog } from '../components/DiscardDialog'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
@@ -22,7 +22,15 @@ function when(iso: string, today: Date) {
   return `${formatDate(day)}, ${time(iso)}`
 }
 
-const openLabel = (c: Consultation) => (c.status === 'enviada' ? 'Enviada, falta terminar' : 'En curso')
+const STEP_NAME: Record<ConsultationStep, string> = {
+  1: 'Fotos',
+  2: 'Elegir fotos',
+  3: 'Informe',
+  4: 'Envío',
+}
+
+const openLabel = (c: Consultation, step: ConsultationStep) =>
+  c.status === 'enviada' ? 'Enviada, falta terminar' : `Quedó en ${STEP_NAME[step]}`
 
 /** Escribiendo en un campo, la tecla N no abre una consulta. */
 function typing(t: EventTarget | null) {
@@ -95,46 +103,40 @@ export function InicioScreen({
               <p className="muted small home__empty">No hay consultas sin terminar.</p>
             )}
             {open && open.length > 0 && (
-              <>
-                <p className="muted small home__help">
-                  Sigue donde quedaste o descarta las que no van. Las de días anteriores también aparecen aquí
-                  hasta que las termines.
-                </p>
-                <ul className="home__list" aria-label="Consultas sin terminar">
-                  {open.map((item) => {
-                    const { consultation: c, patient: p } = item
-                    return (
-                      <li key={c.id} className="home__row">
-                        <span className="num muted small">{when(c.createdAt, today)}</span>
-                        <span className="home__name truncate" title={p.name}>
-                          {p.name}
-                        </span>
-                        <span className="muted small truncate" title={c.kind}>
-                          {openLabel(c)}
-                        </span>
-                        <span className="home__acts">
-                          <button
-                            type="button"
-                            className="btn btn--secondary btn--sm"
-                            onClick={() => onOpenConsultation(c.id, p.id)}
-                            aria-label={`Seguir la consulta de ${p.name}`}
-                          >
-                            Seguir
-                          </button>
-                          <button
-                            type="button"
-                            className="link link--danger small"
-                            onClick={() => setDiscard(item)}
-                            aria-label={`Descartar la consulta de ${p.name}`}
-                          >
-                            Descartar
-                          </button>
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </>
+              <ul className="home__list" aria-label="Consultas sin terminar">
+                {open.map((item) => {
+                  const { consultation: c, patient: p, step } = item
+                  return (
+                    <li key={c.id} className="home__row">
+                      <span className="num muted small">{when(c.createdAt, today)}</span>
+                      <span className="home__name truncate" title={p.name}>
+                        {p.name}
+                      </span>
+                      <span className="muted small truncate" title={c.kind}>
+                        {openLabel(c, step)}
+                      </span>
+                      <span className="home__acts">
+                        <button
+                          type="button"
+                          className="btn btn--secondary btn--sm"
+                          onClick={() => onOpenConsultation(c.id, p.id)}
+                          aria-label={`Seguir la consulta de ${p.name}`}
+                        >
+                          Seguir
+                        </button>
+                        <button
+                          type="button"
+                          className="link home__discard small"
+                          onClick={() => setDiscard(item)}
+                          aria-label={`Descartar la consulta de ${p.name}`}
+                        >
+                          Descartar
+                        </button>
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
             )}
           </section>
 

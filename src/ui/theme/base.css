@@ -118,6 +118,10 @@ textarea {
   flex-direction: column;
   gap: var(--space-5);
 }
+/* Pacientes y ficha: ocupan todo el ancho, igual que Inicio y la consulta. */
+.content--wide {
+  max-width: none;
+}
 
 /* Componentes */
 .card {
@@ -325,6 +329,37 @@ textarea {
 .row__name {
   font-size: var(--fs-md);
   font-weight: 600;
+}
+/* Consulta en la ficha: examen y fecha, motivo, fotos y estado, en columnas parejas entre filas. */
+.visit {
+  --visit-photo: 68px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) calc(4 * var(--visit-photo) + 60px) 88px;
+  gap: 0 var(--space-4);
+  /* Mismo alto con o sin fotos: la lista no salta mientras cargan. */
+  min-height: 76px;
+}
+.visit__photos {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.visit__photo {
+  flex: none;
+  width: var(--visit-photo);
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-control);
+  background: var(--camera-screen);
+  overflow: hidden;
+}
+.visit__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.visit__status {
+  text-align: right;
 }
 .form-grid {
   display: grid;
@@ -1508,7 +1543,6 @@ button.picker__card:focus-visible {
   align-items: baseline;
   margin-top: var(--space-6);
 }
-.home__help,
 .home__empty {
   margin: var(--space-1) 0 var(--space-2);
 }
@@ -1516,17 +1550,33 @@ button.picker__card:focus-visible {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  margin: 0;
+  /* El fondo de la fila bajo el mouse sobresale un poco del texto. */
+  margin: var(--space-3) calc(-1 * var(--space-3)) 0;
   padding: 0;
   list-style: none;
+  /* Las filas se acomodan al ancho de la lista medido en letras: también con letra grande. */
+  container-type: inline-size;
+  font-size: var(--fs-base);
 }
 .home__row {
   display: grid;
-  grid-template-columns: 128px minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  grid-template-columns: 9em minmax(0, 1.4fr) minmax(10em, 1fr) auto;
   gap: var(--space-3);
   align-items: center;
-  padding: var(--space-3) 0;
+  padding: var(--space-3);
   border-top: 1px solid var(--border);
+  transition: background-color 0.12s;
+}
+.home__row:hover {
+  background: var(--primary-soft);
+}
+/* "Descartar" no compite con "Seguir": se pone rojo solo al apuntar su fila. */
+.home__discard {
+  color: var(--muted);
+}
+.home__row:hover .home__discard,
+.home__discard:focus-visible {
+  color: var(--danger);
 }
 .home__name {
   font-weight: 600;
@@ -1535,6 +1585,35 @@ button.picker__card:focus-visible {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+}
+/* Angosta: el nombre arriba y, debajo, cuándo fue y dónde quedó. */
+@container (max-width: 46em) {
+  .home__row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0 var(--space-3);
+  }
+  .home__name {
+    grid-column: 1 / span 2;
+    grid-row: 1;
+  }
+  .home__acts {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+/* Muy angosta (celular o letra muy grande en ventana chica): una línea para cada dato. */
+@container (max-width: 30em) {
+  .home__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .home__row > :not(.home__acts) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .home__acts {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
 }
 .home__foot {
   margin: 0;
@@ -2071,16 +2150,23 @@ button.picker__card:focus-visible {
   .step-nav__hint {
     white-space: normal;
   }
-  .home__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-1) var(--space-3);
+  /* El motivo baja a la línea siguiente, bajo el examen y la fecha. */
+  .visit {
+    grid-template-columns: minmax(0, 1fr) calc(4 * var(--visit-photo) + 60px) 88px;
   }
-  .home__row > :not(.home__acts) {
-    grid-column: 1;
+  .visit__photos,
+  .visit__status {
+    grid-row: 1 / span 2;
   }
-  .home__acts {
+  .visit__photos {
     grid-column: 2;
-    grid-row: 1 / span 3;
+  }
+  .visit__status {
+    grid-column: 3;
+  }
+  .visit__reason {
+    grid-column: 1;
+    grid-row: 2;
   }
 }
 
@@ -2122,6 +2208,9 @@ button.picker__card:focus-visible {
     flex: none;
     max-height: 60vh;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+  .visit {
+    --visit-photo: 44px;
   }
   .quick-today__list,
   .home__list,
@@ -2240,6 +2329,25 @@ button.picker__card:focus-visible {
   }
   .design-row .field {
     flex-basis: 100%;
+  }
+  .visit {
+    --visit-photo: 56px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+    min-height: 0;
+  }
+  .visit__status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .visit__reason,
+  .visit__photos {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .visit__reason:empty,
+  .visit__photos:empty {
+    display: none;
   }
   .ptable__cols {
     display: none;
