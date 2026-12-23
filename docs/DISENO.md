@@ -69,7 +69,7 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 │          │ (banner "Sin conexión" si aplica)             │
 │ Inicio   │                                              │
 │ Pacientes│   Contenido en tarjetas blancas               │
-│Plantillas│   ancho máx. 1160 px                         │
+│Plantillas│   ancho según la pantalla (§9)               │
 │ Ajustes  │                                              │
 │ respaldo │                                              │
 │ (perfil) │                                              │
@@ -108,11 +108,11 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 
 1. **¿Quién atiende hoy?** — perfiles tipo Netflix sobre fondo navy, "Agregar perfil", cuenta conectada abajo.
-1. **Inicio** (#85) — la app abre aquí tras elegir perfil. Casi siempre el paciente es nuevo: arriba un botón grande "Nueva consulta" (atajo N). Debajo, "Sin terminar": consultas abiertas de cualquier día con "Seguir" y "Descartar". A la derecha, "Terminadas hoy". No se buscan pacientes aquí (eso es Pacientes).
+1. **Inicio** (#85) — la app abre aquí tras elegir perfil. Casi siempre el paciente es nuevo: arriba un botón grande "Nueva consulta" (atajo N). Debajo, "Sin terminar": consultas abiertas de cualquier día; cada una dice dónde quedó ("Quedó en Informe", o "Enviada, falta terminar") y lleva "Seguir" y "Descartar", que está en gris y se pone rojo solo al apuntar la fila, para no competir con "Seguir". Si la lista queda angosta (ventana chica o letra grande), la fila pasa a dos líneas. A la derecha, "Terminadas hoy". No se buscan pacientes aquí (eso es Pacientes).
 1. **Datos del paciente** (#85) — paso previo a Fotos, con "Paciente › Fotos › …" arriba y la barra Cancelar / "Siguiente: Fotos ›". El RUN va primero: si es nuevo se completan nombre, correo, fecha y previsión; si ya vino, se rellenan sus datos y se avisa su última consulta; si tiene una sin terminar, se ofrece "Seguir esa consulta" o empezar otra.
 2. **Pacientes** — buscador grande "Buscar por RUN o nombre", botón "Paciente nuevo" y tabla de pacientes recientes.
 3. **Paciente nuevo** — formulario en 2 columnas; el RUN se valida mientras se escribe.
-4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal (pasa por Datos del paciente con su RUN puesto), consultas anteriores con miniaturas.
+4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal (pasa por Datos del paciente con su RUN puesto), consultas anteriores en filas: examen y fecha, motivo, hasta 4 miniaturas de las fotos del informe ("+3" si hay más) y estado. Las importadas y las sin fotos no llevan miniaturas.
 5. **Consulta** — 4 pasos: Fotos, Elegir fotos, Informe y Envío (ver "Pasos de consulta"). Mientras no esté terminada, "Descartar consulta" en la cabecera.
 6. **Plantillas** (#100) — textos de informe por examen: elegir, editar, agregar y eliminar. El diseño del PDF no va aquí, sigue en Ajustes.
 7. **Ajustes** — perfil (con "Dirección, teléfono y correo" aparte, que van al pie del PDF) a la izquierda; apariencia (tema y tamaño de letra), cuenta y respaldo, diseño del PDF e informes antiguos a la derecha.
@@ -188,8 +188,8 @@ dejar espacio vacío. Solo hay scroll de página si es estrictamente necesario (
 - El menú y la cabecera quedan fijos; el área de trabajo usa el alto libre (`.content--fill` + `.split--fill`).
 - Lo que crece (vista de cámara, texto del informe) ocupa el espacio sobrante; los botones no se aplastan.
 - Las listas largas (fotos, filas) se desplazan **dentro de su panel**, no la página.
-- Formularios y listas pueden seguir con ancho máximo legible (`--content-max`); las pantallas de trabajo
-  (consulta) usan todo el ancho.
+- Inicio, Pacientes, la ficha (`.content--wide`) y la consulta usan todo el ancho; los formularios siguen con
+  ancho máximo legible (`--content-max`).
 - Probar cada pantalla nueva al menos en 1280×600, 1366×650 y 1920×950.
 
 **Ventanas chicas y celular** (bloque final de `base.css`; la prioridad sigue siendo el computador):

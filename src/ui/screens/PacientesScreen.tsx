@@ -25,7 +25,7 @@ export function PacientesScreen({
   return (
     <>
       <ScreenHeader title="Pacientes" />
-      <div className="content">
+      <div className="content content--wide">
         <div className="toolbar">
           <label className="search">
             <Icon name="search" />

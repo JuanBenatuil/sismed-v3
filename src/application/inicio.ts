@@ -1,4 +1,4 @@
-import { isFinished, type Consultation } from '../domain/consultation'
+import { isFinished, resumeStep, type Consultation, type ConsultationStep } from '../domain/consultation'
 import type { Patient } from '../domain/patient'
 import type { StoragePort } from '../ports/StoragePort'
 import { localDate } from './consultations'
@@ -6,6 +6,11 @@ import { localDate } from './consultations'
 export interface ConsultationItem {
   consultation: Consultation
   patient: Patient
+}
+
+/** Una sin terminar, con el paso en que se retoma. */
+export interface OpenItem extends ConsultationItem {
+  step: ConsultationStep
 }
 
 /** Agrega el paciente y deja solo las del perfil activo. */
@@ -44,6 +49,14 @@ export async function finishedToday(
 export async function unfinishedConsultations(
   store: StoragePort,
   profileId: string | undefined,
-): Promise<ConsultationItem[]> {
-  return withPatients(store, await store.listOpenConsultations(), profileId)
+): Promise<OpenItem[]> {
+  const items = await withPatients(store, await store.listOpenConsultations(), profileId)
+  return Promise.all(
+    items.map(async (item) => {
+      const c = item.consultation
+      // Solo las antiguas, sin paso guardado, necesitan mirar si ya tienen fotos.
+      const hasPhotos = !c.lastStep && (await store.listPhotos(c.id)).length > 0
+      return { ...item, step: resumeStep(c, hasPhotos) }
+    }),
+  )
 }
