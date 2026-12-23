@@ -18,6 +18,7 @@ import { PlantillasScreen } from './screens/PlantillasScreen'
 import { ProfilePicker } from './screens/ProfilePicker'
 import { ProfilesProvider, useProfiles } from './profiles'
 import { notifyDataChanged, StorageContext, useLoad } from './storage'
+import { UnsavedProvider, useLeave } from './unsaved'
 
 type Section = 'inicio' | 'pacientes' | 'plantillas' | 'ajustes'
 
@@ -78,7 +79,12 @@ function ProfileGate() {
     (s) => assignPatientOwners(s, profiles).then((n) => n > 0 && notifyDataChanged()),
     profiles.map((p) => p.id).join(),
   )
-  return active ? <Shell key={active.id} /> : <ProfilePicker />
+  if (!active) return <ProfilePicker />
+  return (
+    <UnsavedProvider key={active.id}>
+      <Shell />
+    </UnsavedProvider>
+  )
 }
 
 function Shell() {
@@ -87,15 +93,18 @@ function Shell() {
   const [view, setView] = useState<View>({ s: 'inicio' })
   const section = sectionOf(view)
   const update = useAppUpdate()
+  const leave = useLeave()
   const goHome = useCallback(() => setView({ s: 'inicio' }), [])
   const newConsultation = useCallback(() => setView({ s: 'nueva' }), [])
 
   // Un formulario de paciente a medias queda ahí: el menú vuelve a él hasta "Cancelar".
-  const go = (s: Section) => {
+  const open = (s: Section) => {
     if (s === 'inicio' && loadDraft(draftKeys.consultation(active?.id))) return setView({ s: 'nueva' })
     if (s === 'pacientes' && loadDraft(draftKeys.patient(active?.id))) return setView({ s: 'nuevo', run: '' })
     setView({ s } as View)
   }
+  // Con cambios sin guardar se pregunta antes de salir; tocar la sección en la que ya se está no es salir.
+  const go = (s: Section) => (view.s === s ? open(s) : leave(() => open(s)))
 
   return (
     <div className="app">
@@ -108,7 +117,7 @@ function Shell() {
           <span className="truncate" title={active?.name}>
             {active?.name}
           </span>
-          <button type="button" className="backup__link" onClick={() => choose(undefined)}>
+          <button type="button" className="backup__link" onClick={() => leave(() => choose(undefined))}>
             Cambiar
           </button>
         </div>
@@ -126,11 +135,11 @@ function Shell() {
             </button>
           ))}
         </div>
-        <BackupStatus onConnect={() => setView({ s: 'ajustes' })} />
+        <BackupStatus onConnect={() => go('ajustes')} />
         {update && (
           <div className="sidebar__update" role="status">
             <span>Hay una versión nueva.</span>
-            <button type="button" className="btn btn--sm" onClick={update}>
+            <button type="button" className="btn btn--sm" onClick={() => leave(update)}>
               Actualizar
             </button>
           </div>
@@ -194,7 +203,7 @@ function Shell() {
           />
         )}
         {view.s === 'plantillas' && <PlantillasScreen />}
-        {view.s === 'ajustes' && <AjustesScreen onImport={() => setView({ s: 'importar' })} />}
+        {view.s === 'ajustes' && <AjustesScreen onImport={() => leave(() => setView({ s: 'importar' }))} />}
         {view.s === 'importar' && (
           <ImportarScreen
             onBack={() => setView({ s: 'ajustes' })}

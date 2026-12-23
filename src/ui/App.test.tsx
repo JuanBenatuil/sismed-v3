@@ -337,14 +337,13 @@ describe('Perfiles', () => {
     )
   })
 
-  it('no pierde una plantilla sin guardar al cambiar de sección (#102)', async () => {
+  it('no pierde una plantilla sin guardar al cerrar la app (#102)', async () => {
     const user = userEvent.setup()
     const { unmount } = render(<App store={new MemoryStorage()} />)
     await user.click(screen.getByRole('button', { name: 'Plantillas' }))
     await user.click(screen.getByRole('button', { name: 'Agregar plantilla' }))
     await user.clear(screen.getByLabelText('Nombre del examen'))
     await user.type(screen.getByLabelText('Nombre del examen'), 'Otoscopía')
-    await irAPacientes(user)
     unmount()
 
     render(<App store={new MemoryStorage()} />)
@@ -358,6 +357,93 @@ describe('Perfiles', () => {
     await user.type(screen.getByLabelText('Nombre del examen'), ' izquierda')
     await user.click(screen.getByRole('button', { name: 'Descartar cambios' }))
     expect(screen.getByLabelText('Nombre del examen')).toHaveValue('Otoscopía')
+  })
+
+  describe('salir de Plantillas con cambios sin guardar (#118)', () => {
+    const nombre = () => screen.getByLabelText('Nombre del examen')
+    const ventana = () => screen.queryByRole('alertdialog', { name: 'Hay cambios sin guardar' })
+    const elegir = (user: ReturnType<typeof userEvent.setup>, name: string) =>
+      user.click(within(ventana()!).getByRole('button', { name }))
+    const guardadas = () => JSON.parse(localStorage.getItem('sismed.profiles')!)[0].templates ?? []
+
+    async function editar() {
+      const user = userEvent.setup()
+      render(<App store={new MemoryStorage()} />)
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      const original = (nombre() as HTMLInputElement).value
+      await user.type(nombre(), ' izquierda')
+      return { user, original }
+    }
+
+    it('sin cambios no pregunta, ni al tocar la misma sección', async () => {
+      const user = userEvent.setup()
+      render(<App store={new MemoryStorage()} />)
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      await irAPacientes(user)
+      expect(ventana()).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      await user.type(nombre(), ' izquierda')
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      expect(ventana()).not.toBeInTheDocument()
+    })
+
+    it('"Seguir editando" y Escape dejan todo como estaba', async () => {
+      const { user, original } = await editar()
+      await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+      expect(screen.getByRole('button', { name: 'Seguir editando' })).toHaveFocus()
+      await elegir(user, 'Seguir editando')
+      expect(ventana()).not.toBeInTheDocument()
+      expect(nombre()).toHaveValue(`${original} izquierda`)
+      await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+      await user.keyboard('{Escape}')
+      expect(ventana()).not.toBeInTheDocument()
+      expect(nombre()).toHaveValue(`${original} izquierda`)
+      expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument()
+    })
+
+    it('"Guardar y salir" guarda y va a la sección elegida', async () => {
+      const { user, original } = await editar()
+      await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+      await elegir(user, 'Guardar y salir')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Pacientes' })).toBeInTheDocument()
+      expect(guardadas()[0].name).toBe(`${original} izquierda`)
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      expect(screen.queryByText('Cambios sin guardar')).not.toBeInTheDocument()
+    })
+
+    it('"Descartar cambios" sale y vuelve a lo guardado', async () => {
+      const { user, original } = await editar()
+      await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+      await elegir(user, 'Descartar cambios')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Pacientes' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      expect(nombre()).toHaveValue(original)
+      expect(screen.queryByText('Cambios sin guardar')).not.toBeInTheDocument()
+    })
+
+    it('si falta el nombre de otra plantilla, no sale y lleva a ese campo', async () => {
+      const { user } = await editar()
+      await user.click(screen.getByRole('button', { name: 'Agregar plantilla' }))
+      await user.clear(nombre())
+      await user.selectOptions(screen.getByLabelText('Plantilla'), screen.getAllByRole('option')[0])
+      expect(nombre()).not.toHaveValue('')
+      await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+      await elegir(user, 'Guardar y salir')
+      expect(ventana()).not.toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('Cada plantilla necesita el nombre del examen.')
+      expect(nombre()).toHaveValue('')
+      expect(nombre()).toHaveFocus()
+    })
+
+    it('también pregunta al cambiar de perfil y al conectar Google Drive', async () => {
+      const { user } = await editar()
+      await user.click(screen.getByRole('button', { name: 'Conectar Google Drive' }))
+      expect(ventana()).toBeInTheDocument()
+      await elegir(user, 'Seguir editando')
+      await user.click(screen.getByRole('button', { name: 'Cambiar' }))
+      await elegir(user, 'Descartar cambios')
+      expect(screen.getByRole('heading', { name: '¿Quién atiende hoy?' })).toBeInTheDocument()
+    })
   })
 
   it('no pierde el perfil ni el diseño sin guardar al cambiar de sección (#102)', async () => {
