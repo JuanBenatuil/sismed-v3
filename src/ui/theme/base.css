@@ -57,7 +57,7 @@ textarea {
 .sidebar__brand img {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--radius);
 }
 .sidebar__nav {
   display: flex;
@@ -78,6 +78,10 @@ textarea {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s;
+}
+.nav-item:hover {
+  background: color-mix(in srgb, var(--navy-active) 45%, transparent);
 }
 .nav-item[aria-current='page'] {
   background: var(--navy-active);
@@ -96,7 +100,9 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-8);
+  /* Mismo alto con y sin contexto o botones: el contenido no salta al cambiar de pantalla. */
+  min-height: calc(72px * var(--fs-scale));
+  padding: var(--space-2) var(--space-8);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -155,6 +161,7 @@ textarea {
 }
 .backup__link {
   margin-top: 2px;
+  text-align: left;
   padding: 0;
   border: 0;
   background: none;
@@ -198,14 +205,26 @@ textarea {
   font-weight: 600;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
   cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
 }
 .btn--secondary {
   height: 40px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
+}
+.btn:where(:not(:disabled)):hover {
+  background: var(--primary-hover);
+}
+.btn--secondary:where(:not(:disabled)):hover,
+.btn-icon:where(:not(:disabled)):hover {
+  border-color: var(--field-border);
+  background: var(--bg);
 }
 .btn:disabled {
   opacity: 0.55;
@@ -232,10 +251,14 @@ textarea {
   gap: 10px;
   height: 46px;
   padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
+}
+.search:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .search input {
   flex: 1;
@@ -277,6 +300,7 @@ textarea {
   color: var(--text);
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s;
 }
 .ptable__row {
   width: 100%;
@@ -292,6 +316,7 @@ textarea {
   font-size: var(--fs-base);
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s;
 }
 .ptable__row:last-child {
   border-bottom: 0;
@@ -342,7 +367,7 @@ textarea {
 .field select {
   height: 42px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
@@ -404,6 +429,9 @@ textarea {
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
 }
 @media (max-width: 720px) {
   .form-grid,
@@ -487,8 +515,8 @@ textarea {
 .inline-inputs select {
   height: 42px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font-size: var(--fs-base);
@@ -668,15 +696,19 @@ textarea {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--camera-muted);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--camera-text);
   cursor: pointer;
 }
+.camera__icon:hover,
+.camera__pick-btn:hover {
+  background: var(--camera-screen);
+}
 .camera__screen {
   aspect-ratio: 16 / 10;
   background: var(--camera-screen);
-  border-radius: 10px;
+  border-radius: var(--radius);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -718,6 +750,10 @@ textarea {
   display: inline-flex;
   align-items: center;
   cursor: pointer;
+  transition: background-color 0.12s;
+}
+.camera__shoot:where(:not(:disabled)):hover {
+  background: var(--camera-text);
 }
 .camera__shoot:disabled {
   opacity: 0.5;
@@ -846,7 +882,7 @@ textarea {
   flex: none;
   width: 64px;
   height: 48px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   overflow: hidden;
   background: var(--camera-screen);
 }
@@ -1014,7 +1050,6 @@ textarea {
   padding: var(--space-4);
 }
 a.btn {
-  justify-content: center;
   text-decoration: none;
 }
 
@@ -1080,6 +1115,9 @@ a.btn {
   font: inherit;
   text-align: center;
   cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
 }
 button.picker__card:hover,
 button.picker__card:focus-visible {
@@ -1155,6 +1193,9 @@ button.picker__card:focus-visible {
   border: 1px solid var(--nav-muted);
   background: transparent;
 }
+.picker__cancel:where(:not(:disabled)):hover {
+  background: var(--navy);
+}
 .picker__account {
   max-width: 100%;
   margin: 0;
@@ -1212,11 +1253,12 @@ button.picker__card:focus-visible {
 /* Enviar al paciente (#15) */
 .field .mail-text {
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font-size: var(--fs-base);
+  font-weight: 400;
   line-height: 1.4;
   resize: none;
 }
@@ -1301,7 +1343,7 @@ button.picker__card:focus-visible {
   height: 34px;
   max-width: 260px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
@@ -1408,7 +1450,7 @@ button.picker__card:focus-visible {
   width: 100%;
   height: 36px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
@@ -1475,6 +1517,7 @@ button.picker__card:focus-visible {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s;
 }
 .home__new:hover {
   background: var(--primary-hover);
@@ -1492,7 +1535,7 @@ button.picker__card:focus-visible {
 }
 .home__new-sub {
   font-size: var(--fs-md);
-  color: var(--primary-soft);
+  color: var(--on-dark);
 }
 .home__new kbd {
   margin-left: var(--space-1);
@@ -1536,7 +1579,7 @@ button.picker__card:focus-visible {
   align-items: center;
   gap: var(--space-3);
 }
-.home__foot {
+.quick-today > .home__foot {
   margin: 0;
   padding: var(--space-3) var(--space-5) var(--space-4);
 }
@@ -1632,6 +1675,9 @@ button.picker__card:focus-visible {
   background: var(--danger-fill);
   color: var(--on-dark);
 }
+.btn--danger:where(:not(:disabled)):hover {
+  background: var(--danger-hover);
+}
 
 .quick-today {
   display: flex;
@@ -1665,6 +1711,7 @@ button.picker__card:focus-visible {
   font-size: var(--fs-base);
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s;
 }
 .quick-today__row:hover {
   background: var(--primary-soft);
@@ -1755,7 +1802,7 @@ button.picker__card:focus-visible {
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   overflow: hidden;
   font-weight: 400;
@@ -2064,9 +2111,6 @@ button.picker__card:focus-visible {
   }
   .inline-inputs .input--year {
     flex-basis: 74px;
-  }
-  .backup__link {
-    text-align: left;
   }
   .step-nav__hint {
     white-space: normal;
