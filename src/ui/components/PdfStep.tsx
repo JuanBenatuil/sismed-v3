@@ -10,6 +10,7 @@ import { isValidEmail } from '../../domain/patient'
 import { useBackup, useBackupState } from '../backup'
 import { Attachments } from './Attachments'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Icon } from './Icon'
 import { PdfView } from './PdfView'
 import { formatDate } from '../format'
 import { isPending, useUploads } from '../uploads'
@@ -233,6 +234,7 @@ function SendCard({
   const [text, setText] = useState(() => reportMessage(patient.name, consultation.kind, dateLabel, doctor))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sentBefore] = useState(consultation.sentAt)
   // Se vuelve a leer al cambiar el estado del respaldo: ahí se sabe si el correo salió.
   const saved = useLoad(
     (s) => s.getConsultation(consultation.id),
@@ -288,6 +290,10 @@ function SendCard({
     : saved?.sentAt
       ? `Enviado a ${saved.sentTo} el ${formatDate(saved.sentAt)}.`
       : ''
+
+  const isSent = Boolean(saved?.sentAt && !queued)
+  /** Se envió con esta pantalla abierta: solo entonces la confirmación entra animada (#116). */
+  const justSent = isSent && saved?.sentAt !== sentBefore
 
   const connected = Boolean(backup && state.email)
   return (
@@ -353,11 +359,16 @@ function SendCard({
       <div className="send-card__foot">
         {connected && status && (
           <p
-            className={queued?.error ? 'status status--warn' : 'muted small'}
+            className={
+              queued?.error
+                ? 'status status--warn'
+                : `muted ${isSent ? 'saved' : 'small'}${justSent ? ' just-sent' : ''}`
+            }
             role="status"
             style={{ margin: 0 }}
           >
-            {status}
+            {isSent && <Icon name="check" size={16} />}
+            <span>{status}</span>
           </p>
         )}
         <div className="send-card__buttons">
