@@ -659,7 +659,8 @@ function StepNav({
         ‹ {prev ? `Atrás: ${prev.label}` : 'Atrás'}
       </button>
       <span className="muted step-nav__hint truncate">
-        Paso {i + 1} de {steps.length}: {STEP_HINT[step]}
+        {/* El número no cambia aunque Fotos ya no se muestre entre los pasos. */}
+        Paso {step} de {STEPS.length}: {STEP_HINT[step]}
         {askCamera && (
           <>
             {' · '}
@@ -688,7 +689,7 @@ function FinishNav({ onBack, onAsk }: { onBack: () => void; onAsk: () => void })
         ‹ Atrás: Informe
       </button>
       <span className="muted step-nav__hint truncate">
-        Paso 4 de 4: {STEP_HINT[4]}. Al final, termina la consulta.
+        Paso 4 de {STEPS.length}: {STEP_HINT[4]}. Al final, termina la consulta.
       </span>
       <button type="button" className="btn step-nav__next" onClick={onAsk}>
         Terminar consulta
