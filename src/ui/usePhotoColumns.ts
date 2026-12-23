@@ -11,7 +11,8 @@ export function photoColumns(count: number, width: number, height: number): numb
     const w = (width - PADDING - GAP * (cols - 1)) / cols
     if (w < MIN_WIDTH) return undefined
     const rows = Math.ceil(count / cols)
-    if (rows * w * 0.75 + GAP * (rows - 1) + PADDING <= height) return cols
+    // 1 px de holgura: el alto viene redondeado.
+    if (rows * w * 0.75 + GAP * (rows - 1) + PADDING <= height - 1) return cols
   }
   return undefined
 }

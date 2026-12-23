@@ -13,6 +13,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DesignEditor } from '../components/DesignEditor'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { SettingsColumn } from '../components/SettingsColumn'
 import { loadDraft, saveDraft } from '../drafts'
 import { imageToDataUrl } from '../images'
 import { useProfiles } from '../profiles'
@@ -76,10 +77,8 @@ export function AjustesScreen({ onImport }: { onImport?: () => void }) {
       <ScreenHeader title="Ajustes" />
       <div className="content content--fill">
         <div className="settings">
-          <div className="settings__col stack">
-            {active && <ProfileForm key={active.id} profile={active} />}
-          </div>
-          <div className="settings__col stack">
+          <SettingsColumn>{active && <ProfileForm key={active.id} profile={active} />}</SettingsColumn>
+          <SettingsColumn>
             <AppearanceCard />
             <AccountCard />
             {active && <DesignCard profile={active} onEdit={edit} />}
@@ -94,7 +93,7 @@ export function AjustesScreen({ onImport }: { onImport?: () => void }) {
                 </button>
               </section>
             )}
-          </div>
+          </SettingsColumn>
         </div>
       </div>
     </>
