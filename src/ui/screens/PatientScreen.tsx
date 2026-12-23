@@ -1,5 +1,12 @@
 import { useState } from 'react'
-import { reportPhotos, STATUS_LABEL, type Consultation, type Photo } from '../../domain/consultation'
+import {
+  isFinished,
+  reportPhotos,
+  resumeStep,
+  stageLabel,
+  type Consultation,
+  type Photo,
+} from '../../domain/consultation'
 import { ageOn, insuranceLabel } from '../../domain/patient'
 import { formatRun } from '../../domain/run'
 import { Icon } from '../components/Icon'
@@ -85,7 +92,8 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation, onOpenCon
 
 /** Una consulta en la ficha: con su motivo y sus fotos se reconoce sin abrirla. */
 function VisitRow({ consultation: c, onOpen }: { consultation: Consultation; onOpen: () => void }) {
-  const photos = useLoad((s) => s.listPhotos(c.id), c.id) ?? []
+  const loaded = useLoad((s) => s.listPhotos(c.id), c.id)
+  const photos = loaded ?? []
   const inReport = reportPhotos(photos)
   // Si todavía no elige ninguna, se muestran las que tomó.
   const shown = inReport.length ? inReport : photos
@@ -107,8 +115,8 @@ function VisitRow({ consultation: c, onOpen }: { consultation: Consultation; onO
         ))}
         {more > 0 && <span className="muted small num">+{more}</span>}
       </span>
-      <span className={`visit__status ${c.status === 'borrador' ? 'status status--warn' : 'status'}`}>
-        {c.imported ? 'Importada' : STATUS_LABEL[c.status]}
+      <span className={`visit__status ${isFinished(c) || c.imported ? 'status' : 'status status--warn'}`}>
+        {c.imported ? 'Importada' : loaded && stageLabel(c, resumeStep(c, photos.length > 0))}
       </span>
     </button>
   )

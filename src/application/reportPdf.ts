@@ -235,6 +235,21 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     return `${t.trimEnd()}…`
   }
 
+  /** Hasta `max` líneas, cortando entre palabras; solo lo que no cabe en la última se trunca con "…". */
+  const wrap = (s: string, size: number, font: PDFFont, w: number, max: number) => {
+    const lines: string[] = []
+    let rest = drawable(font, s).trim()
+    while (rest && lines.length < max - 1 && width(rest, size, font) > w) {
+      let end = rest.length
+      while (end > 1 && width(rest.slice(0, end), size, font) > w) end--
+      const space = rest.lastIndexOf(' ', end)
+      if (space > 0) end = space
+      lines.push(rest.slice(0, end).trimEnd())
+      rest = rest.slice(end).trimStart()
+    }
+    return [...lines, fit(rest, size, font, w)]
+  }
+
   const draw = (
     s: string,
     x: number,
@@ -391,15 +406,20 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     ...(reason ? [[[labels.reason, reason, 1]] as [string, string, number][]] : []),
   ]
   const rowH = 34
+  const lineH = 13
   for (const row of rows) {
     let x = M.x
+    let extra = 0
     for (const [label, value, frac] of row) {
       const w = CONTENT_W * frac - 12
       draw(fit(label, 9, italic, w), x, y - 12, 9, italic, MUTED)
-      draw(fit(value, 10.5, regular, w), x, y - 26, 10.5, regular, INK)
+      // El nombre del paciente va completo: si es muy largo, sigue en una segunda línea.
+      const lines = wrap(value, 10.5, regular, w, label === 'Paciente' ? 2 : 1)
+      lines.forEach((l, i) => draw(l, x, y - 26 - i * lineH, 10.5, regular, INK))
+      extra = Math.max(extra, (lines.length - 1) * lineH)
       x += CONTENT_W * frac
     }
-    y -= rowH
+    y -= rowH + extra
     if (row !== rows[rows.length - 1]) rule(y)
   }
   rule(y, NAVY, 0.8)

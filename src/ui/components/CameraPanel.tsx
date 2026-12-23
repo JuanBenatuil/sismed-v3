@@ -4,6 +4,7 @@ import {
   cameraSupported,
   grabFrame,
   listCameras,
+  NoFrameYet,
   openCamera,
   rememberCamera,
   rememberedCamera,
@@ -103,6 +104,11 @@ export function CameraPanel({
       setFlash(true)
       setTimeout(() => setFlash(false), 180)
     } catch (e) {
+      // Pedal recién abierta la cámara: no hay nada que fotografiar todavía, pero la cámara está bien (#117).
+      if (e instanceof NoFrameYet) {
+        lastShot.current = 0
+        return
+      }
       setState({ s: 'error', message: e instanceof Error ? e.message : 'No se pudo capturar.' })
     }
   }, [onCapture, state.s])
@@ -147,6 +153,10 @@ export function CameraPanel({
   }, [picking])
 
   const active = cameras.find((c) => c.id === activeId)
+  const reconnect = () => {
+    setState({ s: 'starting' })
+    setAttempt((n) => n + 1)
+  }
 
   return (
     <section className="camera" aria-label="Cámara">
@@ -193,27 +203,36 @@ export function CameraPanel({
             )}
           </div>
         )}
-        <button
-          type="button"
-          className="camera__icon"
-          aria-label="Reconectar cámara"
-          title="Reconectar cámara"
-          onClick={() => {
-            setState({ s: 'starting' })
-            setAttempt((n) => n + 1)
-          }}
-        >
-          <Icon name="refresh" />
-        </button>
+        {/* Con un problema, el botón va con texto junto al mensaje. */}
+        {state.s !== 'error' && (
+          <button
+            type="button"
+            className="camera__icon"
+            aria-label="Reconectar cámara"
+            title="Reconectar cámara"
+            onClick={reconnect}
+          >
+            <Icon name="refresh" />
+          </button>
+        )}
       </div>
       <div className={flash ? 'camera__screen camera__screen--flash' : 'camera__screen'}>
         <video ref={videoRef} autoPlay playsInline muted hidden={state.s !== 'live'} />
         {state.s === 'starting' && <span className="camera__msg">Abriendo la cámara…</span>}
         {state.s === 'error' && (
-          <span className="camera__msg" role="alert">
-            {state.message} Revisa que esté conectada y usa “Reconectar cámara”, o agrega fotos desde un
-            archivo.
-          </span>
+          <div className="camera__msg">
+            <p role="alert">
+              {cameraSupported()
+                ? `${state.message} Revisa que esté conectada, o agrega fotos desde un archivo.`
+                : `${state.message} Agrega las fotos desde un archivo.`}
+            </p>
+            {cameraSupported() && (
+              <button type="button" className="btn btn--secondary" onClick={reconnect}>
+                <Icon name="refresh" />
+                Reconectar cámara
+              </button>
+            )}
+          </div>
         )}
       </div>
       <div className="camera__actions">

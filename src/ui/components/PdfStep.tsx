@@ -7,12 +7,14 @@ import { EMPTY_LETTERHEAD, type Letterhead } from '../../domain/letterhead'
 import { activeDesign, type PdfDesign } from '../../domain/pdfDesign'
 import { MAIL_LIMITS, reportMessage, reportSubject } from '../../domain/mail'
 import { isValidEmail } from '../../domain/patient'
+import { unfilledParts } from '../../domain/reportDoc'
 import { useBackup, useBackupState } from '../backup'
 import { Attachments } from './Attachments'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Icon } from './Icon'
 import { PdfView } from './PdfView'
-import { formatDate } from '../format'
+import { focusInvalid } from '../focusInvalid'
+import { formatDate, formatMoment } from '../format'
 import { isPending, useUploads } from '../uploads'
 import { useProfiles } from '../profiles'
 import { useLoad, useStorage } from '../storage'
@@ -210,6 +212,10 @@ export function PdfStep({
   )
 }
 
+/** Avisos antes de enviar, en este orden. */
+const QUESTIONS = ['unfilled', 'uploading', 'noMedia'] as const
+type Question = (typeof QUESTIONS)[number]
+
 function SendCard({
   patient,
   consultation,
@@ -255,15 +261,31 @@ function SendCard({
     }
   }, [backup, consultation.id, state.pending, state.phase])
 
-  const [ask, setAsk] = useState<'uploading' | 'noMedia'>()
+  const [ask, setAsk] = useState<Question>()
   const uploading = useUploads(backup?.uploads, consultation.id).some(isPending)
   const attachmentsRef = useRef<HTMLDivElement>(null)
   // Sin fotos en el informe ni adjuntos: antes de enviar, avisar por si falta un video.
   const noMedia = photoCount === 0 && (saved?.attachments?.length ?? 0) === 0
 
+  const unfilled = readOnly ? [] : unfilledParts(consultation.report ?? '')
+
   const trySend = () => {
-    if (uploading) return setAsk('uploading')
-    if (noMedia && !readOnly) return setAsk('noMedia')
+    if (!isValidEmail(to.trim())) {
+      setError('Revisa el correo del paciente.')
+      setTimeout(focusInvalid, 0)
+      return
+    }
+    askNext()
+  }
+  /** Lo que falta preguntar antes de enviar, de a una ventana; sin nada pendiente, se envía. */
+  const askNext = (answered?: Question) => {
+    const pending: Record<Question, boolean> = {
+      unfilled: unfilled.length > 0,
+      uploading,
+      noMedia: noMedia && !uploading && !readOnly,
+    }
+    const next = QUESTIONS.slice(answered ? QUESTIONS.indexOf(answered) + 1 : 0).find((q) => pending[q])
+    if (next) return setAsk(next)
     send()
   }
 
@@ -271,7 +293,6 @@ function SendCard({
     if (!pdf || !backup) return
     setAsk(undefined)
     const clean = to.trim()
-    if (!isValidEmail(clean)) return setError('Revisa el correo del paciente.')
     setError('')
     setBusy(true)
     backup
@@ -364,14 +385,14 @@ function SendCard({
       </div>
       {/* Siempre a la vista, aunque lo de arriba se desplace (#112). */}
       <div className="send-card__foot">
-        {connected && isSent && saved?.sentAt && (
+        {isSent && saved?.sentAt && (
           <p className={justSent ? 'sent just-sent' : 'sent'} role="status">
             <Icon name="check" />
             <span>
               <strong className="truncate" title={saved.sentTo}>
                 Enviado a {saved.sentTo}
               </strong>
-              <span className="small">{formatDate(saved.sentAt)}</span>
+              <span className="small">{formatMoment(saved.sentAt)}</span>
             </span>
           </p>
         )}
@@ -399,13 +420,29 @@ function SendCard({
           {download}
         </div>
       </div>
+      {ask === 'unfilled' && (
+        <ConfirmDialog
+          title="El informe tiene partes sin completar"
+          warning
+          cancelLabel="Volver a revisar"
+          confirmLabel="Enviar así"
+          onCancel={() => setAsk(undefined)}
+          onConfirm={() => askNext('unfilled')}
+        >
+          <p className="muted">
+            Quedó sin escribir: {unfilled.slice(0, 4).join(', ')}
+            {unfilled.length > 4 ? ` y ${unfilled.length - 4} más` : ''}. En el PDF se ve el espacio vacío.
+          </p>
+        </ConfirmDialog>
+      )}
       {ask === 'uploading' && (
         <ConfirmDialog
+          warning
           title="Todavía se está subiendo un adjunto"
           cancelLabel="Esperar"
           confirmLabel="Enviar sin ese adjunto"
           onCancel={() => setAsk(undefined)}
-          onConfirm={send}
+          onConfirm={() => askNext('uploading')}
         >
           <p className="muted">Si envías ahora, el correo sale sin ese archivo.</p>
         </ConfirmDialog>

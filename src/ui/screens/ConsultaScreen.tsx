@@ -40,6 +40,7 @@ import { ScreenHeader } from '../components/ScreenHeader'
 import { formatDate } from '../format'
 import { animateList, reducedMotion } from '../motion'
 import { notifyDataChanged, useLoad, useStorage } from '../storage'
+import { usePhotoColumns } from '../usePhotoColumns'
 import { usePhotoUrl } from '../usePhotoUrl'
 
 type Step = ConsultationStep
@@ -58,11 +59,14 @@ export function ConsultaScreen({
   consultationId,
   onBack,
   onDiscarded,
+  onNew,
 }: {
   consultationId?: string
   onBack?: () => void
   /** Se descartó la consulta (#85): volver a Inicio. */
   onDiscarded?: () => void
+  /** Empezar otra desde una consulta terminada (#116). */
+  onNew?: () => void
 }) {
   const consultation = useLoad(
     (s) =>
@@ -112,6 +116,7 @@ export function ConsultaScreen({
       initialStep={resumeStep(consultation, hasPhotos)}
       onBack={onBack}
       onDiscarded={onDiscarded}
+      onNew={onNew}
     />
   )
 }
@@ -159,11 +164,13 @@ function ConsultaEditor({
   initialStep,
   onBack,
   onDiscarded,
+  onNew,
 }: {
   initial: Consultation
   initialStep: Step
   onBack?: () => void
   onDiscarded?: () => void
+  onNew?: () => void
 }) {
   const store = useStorage()
   // Se vuelve a leer cuando llega algo de otro PC (#75).
@@ -236,6 +243,7 @@ function ConsultaEditor({
   }
 
   const inReport = reportPhotos(photos)
+  const pickGrid = usePhotoColumns(photos.length)
   const zoomAt = photos.findIndex((p) => p.id === zoomId)
   const toggle = async (p: Photo) => {
     await togglePhoto(store, p, photos)
@@ -285,7 +293,15 @@ function ConsultaEditor({
   }
 
   if (isFinished(current)) {
-    return <FinishedConsultation consultation={current} patient={patient} photos={inReport} onBack={onBack} />
+    return (
+      <FinishedConsultation
+        consultation={current}
+        patient={patient}
+        photos={inReport}
+        onBack={onBack}
+        onNew={onNew}
+      />
+    )
   }
 
   return (
@@ -428,7 +444,7 @@ function ConsultaEditor({
                       Quitar todas
                     </button>
                   </div>
-                  <div className="thumbs pick-grid">
+                  <div className="thumbs pick-grid" ref={pickGrid}>
                     {photos.map((p, i) => (
                       <PhotoToggle
                         key={p.id}
@@ -597,14 +613,15 @@ function ConsultaEditor({
             {finishing === 'unsent' && (
               <ConfirmDialog
                 title="El informe todavía no se ha enviado"
+                warning
                 cancelLabel="Todavía no"
                 confirmLabel="Terminar de todos modos"
                 onCancel={() => setFinishing(undefined)}
                 onConfirm={() => setFinishing('final')}
               >
                 <p className="muted">
-                  Si terminas ahora, el informe ya no se podrá editar. Podrás enviarlo después desde la
-                  consulta terminada.
+                  El paciente aún no lo recibe. Si terminas ahora, podrás enviarlo después desde la consulta
+                  terminada.
                 </p>
               </ConfirmDialog>
             )}
@@ -740,25 +757,35 @@ function FinishedConsultation({
   patient,
   photos,
   onBack,
+  onNew,
 }: {
   consultation: Consultation
   patient?: Patient | null
   photos: Photo[]
   onBack?: () => void
+  onNew?: () => void
 }) {
-  const status = c.sentAt
-    ? `Terminada · enviada el ${formatDate(c.sentAt)} a ${c.sentTo}`
-    : `Terminada el ${formatDate(c.finishedAt!)} · sin enviar`
   return (
     <>
-      <ScreenHeader {...consultationHeading(patient, c.kind, c.date)} onBack={onBack} />
+      <ScreenHeader
+        {...consultationHeading(patient, c.kind, c.date)}
+        onBack={onBack}
+        actions={
+          <>
+            {/* A quién y cuándo se envió va una sola vez, sobre los botones de envío. */}
+            <span className={c.sentAt ? 'muted small' : 'status status--warn'}>
+              {c.sentAt ? 'Terminada · solo lectura' : 'Terminada sin enviar · solo lectura'}
+            </span>
+            {onNew && (
+              <button type="button" className="btn" onClick={onNew}>
+                <Icon name="plus" />
+                Nueva consulta
+              </button>
+            )}
+          </>
+        }
+      />
       <div className="content content--fill">
-        <div className="steps-bar">
-          <span className="finished__status truncate" title={status}>
-            {status}
-          </span>
-          <span className="muted small">Solo lectura</span>
-        </div>
         {patient && (
           <PdfStep
             patient={patient}

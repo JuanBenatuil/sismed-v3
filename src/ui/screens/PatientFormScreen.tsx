@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   registerPatient,
   updatePatient,
@@ -9,9 +9,10 @@ import { MONTHS, splitBirthDate, type BirthParts } from '../../domain/birthDate'
 import { ageOn, INSURANCES, LIMITS, type Insurance, type Patient } from '../../domain/patient'
 import { splitPhone } from '../../domain/phone'
 import { parseBirthDate } from '../../domain/birthDate'
-import { checkRun, formatRun } from '../../domain/run'
+import { checkRun, cleanRun, formatRun } from '../../domain/run'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { draftKeys, useDraft } from '../drafts'
+import { focusInvalid } from '../focusInvalid'
 import { useProfiles } from '../profiles'
 import { useStorage } from '../storage'
 
@@ -61,12 +62,21 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
       phoneNumber: phone.number,
     }),
     // Si se viene de buscar otro RUN, manda lo buscado.
-    { accept: (d) => !initialRun || d.run === initialRun },
+    { accept: (d) => !initialRun || cleanRun(d.run) === cleanRun(initialRun) },
   )
   const [errors, setErrors] = useState<FieldErrors>({})
   const [existingId, setExistingId] = useState<string>()
   const [saving, setSaving] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    if (Object.keys(errors).length) focusInvalid(formRef.current)
+  }, [errors])
 
+  /** Al salir del campo, un RUN válido queda con puntos y guion. */
+  const tidyRun = () => {
+    const r = checkRun(form.run)
+    if (r.valid && r.formatted !== form.run) setForm((f) => ({ ...f, run: r.formatted }))
+  }
   const set =
     (key: keyof PatientInput, transform: (v: string) => string = (v) => v) =>
     (e: { target: { value: string } }) =>
@@ -118,14 +128,15 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
     <>
       <ScreenHeader title={patient ? 'Editar datos' : 'Paciente nuevo'} onBack={onCancel} />
       <div className="content">
-        <form className="card form-card" onSubmit={submit} noValidate>
+        <form ref={formRef} className="card form-card" onSubmit={submit} noValidate>
           <div className="form-grid">
-            <div className="field">
+            <div className="field form-grid__first">
               <label htmlFor="f-run">RUN</label>
               <input
                 id="f-run"
                 value={form.run}
                 onChange={set('run')}
+                onBlur={tidyRun}
                 placeholder="12.345.678-5"
                 maxLength={12}
                 autoFocus={!patient}
@@ -159,6 +170,20 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
               />,
             )}
 
+            {field(
+              'email',
+              'Correo (para enviar el informe)',
+              <input
+                id="f-email"
+                type="email"
+                value={form.email}
+                onChange={set('email')}
+                placeholder="paciente@correo.cl"
+                maxLength={LIMITS.email}
+                aria-invalid={!!errors.email}
+              />,
+            )}
+
             <fieldset className="field fieldset" aria-describedby="f-birth-hint">
               <legend>Fecha de nacimiento</legend>
               <div className="inline-inputs">
@@ -170,6 +195,7 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
                   value={form.birth!.day}
                   onChange={setBirth('day', digitsOnly)}
                   className="input--day"
+                  aria-invalid={!!errors.birth}
                 />
                 <select aria-label="Mes" value={form.birth!.month} onChange={setBirth('month')}>
                   <option value="">Mes</option>
@@ -215,26 +241,13 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
                     value={form.insuranceOther}
                     onChange={set('insuranceOther')}
                     maxLength={LIMITS.insuranceOther}
+                    aria-invalid={!!errors.insuranceOther}
                     autoFocus
                   />
                 )}
               </div>
               {error('insuranceOther')}
             </div>
-
-            {field(
-              'email',
-              'Correo (para enviar el informe)',
-              <input
-                id="f-email"
-                type="email"
-                value={form.email}
-                onChange={set('email')}
-                placeholder="paciente@correo.cl"
-                maxLength={LIMITS.email}
-                aria-invalid={!!errors.email}
-              />,
-            )}
 
             <fieldset className="field fieldset">
               <legend>Teléfono</legend>

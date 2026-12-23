@@ -247,3 +247,27 @@ export function listNumbers(blocks: Block[]): (number | undefined)[] {
     return counters[b.level]
   })
 }
+
+/**
+ * Partes de la plantilla que quedaron sin escribir: puntos vacíos ("1.") o con solo su rótulo ("Laringe:").
+ * Devuelve cómo nombrarlas: el rótulo o, si no hay, el subtítulo donde están. Un rótulo que sigue en
+ * puntos más adentro sí está completo.
+ */
+export function unfilledParts(text: string): string[] {
+  const parts: string[] = []
+  let heading = ''
+  const blocks = parseReport(text)
+  blocks.forEach((b, i) => {
+    const own = b.runs
+      .map((r) => r.text)
+      .join('')
+      .trim()
+    if (b.type === 'h') heading = own
+    if (b.type !== 'ul' && b.type !== 'ol') return
+    const next = blocks[i + 1]
+    const continues = next && 'level' in next && next.level > b.level
+    if ((!own || own.endsWith(':')) && !continues)
+      parts.push(own.replace(/\s*:$/, '') || heading || 'un punto sin texto')
+  })
+  return [...new Set(parts)]
+}

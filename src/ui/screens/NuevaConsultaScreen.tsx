@@ -5,16 +5,15 @@ import { MONTHS, splitBirthDate, type BirthParts } from '../../domain/birthDate'
 import { STATUS_LABEL } from '../../domain/consultation'
 import { INSURANCES, LIMITS, type Insurance, type Patient } from '../../domain/patient'
 import { splitPhone } from '../../domain/phone'
-import { formatRun } from '../../domain/run'
+import { checkRun, cleanRun, formatRun } from '../../domain/run'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { draftKeys, useDraft } from '../drafts'
-import { formatDate } from '../format'
+import { focusInvalid } from '../focusInvalid'
+import { formatDate, formatTime } from '../format'
 import { useProfiles } from '../profiles'
 import { useLoad, useStorage } from '../storage'
 
 const digitsOnly = (v: string) => v.replace(/\D/g, '')
-const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 const LATER_STEPS = ['Fotos', 'Elegir fotos', 'Informe', 'Envío']
 
@@ -79,8 +78,12 @@ export function NuevaConsultaScreen({
   const [errors, setErrors] = useState<FieldErrors>({})
   const [saving, setSaving] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    if (Object.keys(errors).length) focusInvalid(formRef.current)
+  }, [errors])
 
-  const found = useLoad((s) => lookupRun(s, form.run, profileId), `${profileId}|${form.run}`)
+  const found = useLoad((s) => lookupRun(s, form.run, profileId), `${profileId}|${cleanRun(form.run)}`)
   const existing = found?.kind === 'existe' ? found : undefined
 
   // Al reconocer el RUN se rellenan los datos; si el RUN cambia a uno nuevo, se limpian.
@@ -123,6 +126,12 @@ export function NuevaConsultaScreen({
   const cancel = () => {
     discard()
     onCancel()
+  }
+
+  /** Al salir del campo, un RUN válido queda con puntos y guion. */
+  function tidyRun() {
+    const r = checkRun(form.run)
+    if (r.valid && r.formatted !== form.run) setForm((f) => ({ ...f, run: r.formatted }))
   }
 
   function onRunKey(e: KeyboardEvent<HTMLInputElement>) {
@@ -170,13 +179,19 @@ export function NuevaConsultaScreen({
           </ol>
         }
       />
-      <form className="content content--fill" onSubmit={submit} noValidate aria-label="Datos del paciente">
+      <form
+        ref={formRef}
+        className="content content--fill"
+        onSubmit={submit}
+        noValidate
+        aria-label="Datos del paciente"
+      >
         <section className="card new-visit">
           {existing?.open && (
             <div className="notice notice--warn" role="status">
               <p>
                 <strong>Este paciente tiene una consulta sin terminar</strong> (
-                {formatDate(existing.open.createdAt)}, {time(existing.open.createdAt)}).
+                {formatDate(existing.open.createdAt)}, {formatTime(existing.open.createdAt)}).
               </p>
               <div className="actions">
                 <button
@@ -214,6 +229,7 @@ export function NuevaConsultaScreen({
                 value={form.run}
                 onChange={set('run')}
                 onKeyDown={onRunKey}
+                onBlur={tidyRun}
                 placeholder="12.345.678-5"
                 maxLength={12}
                 autoComplete="off"
@@ -253,6 +269,11 @@ export function NuevaConsultaScreen({
                 aria-invalid={!!errors.email}
               />
               {err('email')}
+              {!errors.email && (existing || found?.kind === 'nuevo') && !form.email?.trim() && (
+                <span className="field__hint field__hint--warn">
+                  Sin correo no se puede enviar el informe. También puedes ponerlo al enviarlo.
+                </span>
+              )}
             </div>
             <fieldset className="field fieldset">
               <legend>Fecha de nacimiento</legend>
@@ -265,6 +286,7 @@ export function NuevaConsultaScreen({
                   value={form.birth?.day ?? ''}
                   onChange={setBirth('day', digitsOnly)}
                   className="input--day"
+                  aria-invalid={!!errors.birth}
                 />
                 <select aria-label="Mes" value={form.birth?.month ?? ''} onChange={setBirth('month')}>
                   <option value="">Mes</option>
@@ -308,6 +330,7 @@ export function NuevaConsultaScreen({
                     value={form.insuranceOther}
                     onChange={set('insuranceOther')}
                     maxLength={LIMITS.insuranceOther}
+                    aria-invalid={!!errors.insuranceOther}
                   />
                 )}
               </div>
@@ -329,7 +352,12 @@ export function NuevaConsultaScreen({
           <span className="muted step-nav__hint">
             <span className="truncate">Datos del paciente; después vienen las fotos</span>
           </span>
-          <button type="submit" className="btn step-nav__next" disabled={saving}>
+          {/* Con una consulta sin terminar, lo recomendado es seguirla: ese es el botón de color. */}
+          <button
+            type="submit"
+            className={existing?.open ? 'btn btn--secondary step-nav__next' : 'btn step-nav__next'}
+            disabled={saving}
+          >
             Siguiente: Fotos ›
           </button>
         </nav>

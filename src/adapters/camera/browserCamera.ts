@@ -44,13 +44,16 @@ export function stopStream(stream: MediaStream | null | undefined) {
   stream?.getTracks().forEach((t) => t.stop())
 }
 
+/** La cámara ya está abierta, pero todavía no llega su primera imagen. */
+export class NoFrameYet extends Error {}
+
 /** Toma el cuadro actual del video como JPEG. */
 export function grabFrame(video: HTMLVideoElement, quality = 0.92): Promise<Blob> {
   const canvas = document.createElement('canvas')
   canvas.width = video.videoWidth
   canvas.height = video.videoHeight
   const ctx = canvas.getContext('2d')
-  if (!ctx || !canvas.width) return Promise.reject(new Error('La cámara todavía no muestra imagen'))
+  if (!ctx || !canvas.width) return Promise.reject(new NoFrameYet('La cámara todavía no muestra imagen'))
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo capturar'))), 'image/jpeg', quality),

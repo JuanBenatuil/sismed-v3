@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { discardConsultation } from '../../application/consultations'
 import { notifyDataChanged, useStorage } from '../storage'
+import { useModal } from '../useModal'
 
 /**
  * Confirmación para descartar una consulta sin terminar (#85). Borra fotos e informe;
@@ -19,13 +20,7 @@ export function DiscardDialog({
 }) {
   const store = useStorage()
   const [busy, setBusy] = useState(false)
-  const cancelRef = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    cancelRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onCancel])
+  const ref = useModal<HTMLDivElement>(onCancel)
 
   async function confirm() {
     setBusy(true)
@@ -36,7 +31,7 @@ export function DiscardDialog({
 
   return (
     <div className="scrim" onClick={(e) => e.target === e.currentTarget && onCancel()}>
-      <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="discard-title">
+      <div ref={ref} className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="discard-title">
         <h2 id="discard-title" className="dialog__title">
           ¿Descartar esta consulta?
         </h2>
@@ -49,7 +44,7 @@ export function DiscardDialog({
         </p>
         <p className="muted">Se quita de todos tus computadores y no se puede deshacer.</p>
         <div className="actions dialog__actions">
-          <button ref={cancelRef} type="button" className="btn btn--secondary" onClick={onCancel}>
+          <button type="button" className="btn btn--secondary" data-autofocus onClick={onCancel}>
             Volver
           </button>
           <button type="button" className="btn btn--danger" onClick={confirm} disabled={busy}>

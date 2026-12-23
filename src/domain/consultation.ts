@@ -98,6 +98,19 @@ export function resumeStep(c: Consultation, hasPhotos: boolean): ConsultationSte
   return hasPhotos ? 2 : 1
 }
 
+const STEP_NAME: Record<ConsultationStep, string> = {
+  1: 'Fotos',
+  2: 'Elegir fotos',
+  3: 'Informe',
+  4: 'Envío',
+}
+
+/** En qué va una consulta, con las mismas palabras en Inicio y en la ficha. */
+export function stageLabel(c: Consultation, step: ConsultationStep): string {
+  if (isFinished(c)) return STATUS_LABEL[c.status]
+  return c.status === 'enviada' ? 'Enviada, falta terminar' : `Quedó en ${STEP_NAME[step]}`
+}
+
 /** Fotos que van al informe, en su orden. */
 export function reportPhotos(photos: Photo[]): Photo[] {
   return photos.filter((p) => p.selected).sort((a, b) => a.order - b.order)

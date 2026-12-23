@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import type { Photo } from '../../domain/consultation'
+import { useModal } from '../useModal'
 import { usePhotoUrl } from '../usePhotoUrl'
 import { Icon } from './Icon'
 
@@ -20,11 +21,9 @@ export function PhotoViewer({
   onClose: () => void
 }) {
   const url = usePhotoUrl(photo.id)
-  const closeRef = useRef<HTMLButtonElement>(null)
-  useEffect(() => closeRef.current?.focus(), [])
+  const ref = useModal<HTMLDivElement>(onClose)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
       if (e.key === 'ArrowLeft' && n > 1) onStep(-1)
       if (e.key === 'ArrowRight' && n < total) onStep(1)
     }
@@ -34,12 +33,12 @@ export function PhotoViewer({
   const name = `Foto ${n} de ${total}${photo.label ? `: ${photo.label}` : ''}`
   return (
     <div className="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="viewer" role="dialog" aria-modal="true" aria-label={name}>
+      <div ref={ref} className="viewer" role="dialog" aria-modal="true" aria-label={name}>
         <div className="viewer__bar">
           <h2 className="card__title truncate" title={name}>
             {name}
           </h2>
-          <button ref={closeRef} type="button" className="btn btn--secondary btn--sm" onClick={onClose}>
+          <button data-autofocus type="button" className="btn btn--secondary btn--sm" onClick={onClose}>
             Cerrar
           </button>
         </div>
