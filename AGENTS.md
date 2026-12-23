@@ -98,6 +98,7 @@ src/
                  toda bandeja de salida (SyncStatePort) pasa src/test/syncStateContract.ts
   ui/            componentes, pantallas React y theme/ (tokens.css = tokens de docs/DISENO.md)
   subir/         página mínima del celular (subir.html) para subir videos por QR (ADR 0006)
+  demo/          modo de prueba (`npm run demo`), solo datos inventados
   test/          setup de Vitest, helpers y fixtures/ (solo datos ficticios; `fakeRuns()` genera RUNs válidos)
 public/          íconos y recursos de la app (única carpeta con imágenes permitida fuera de fixtures)
 scripts/         guardia-datos.sh y utilidades
@@ -111,6 +112,7 @@ Node 22+. Desde la raíz:
 |---|---|
 | `npm install` | Instala dependencias |
 | `npm run dev` | App en desarrollo en http://localhost:5174 (5173 lo usa la v2) |
+| `npm run demo` | Modo de prueba en http://localhost:5180: pacientes inventados, correo simulado y sin Google. No entra en la publicación (`demo.html`, `src/demo/`) |
 | `npm test` | Tests (Vitest + Testing Library) |
 | `npm run lint` | oxlint + Prettier (chequeo) |
 | `npm run format` | Formatea con Prettier |
