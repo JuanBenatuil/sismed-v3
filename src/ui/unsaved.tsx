@@ -26,16 +26,16 @@ const GuardContext = createContext<Guard>({ leave: (next) => next(), watch: () =
 
 /** Salir de una pantalla con cambios sin guardar pide decidir (#116). */
 export function UnsavedProvider({ children }: { children: ReactNode }) {
-  const unsaved = useRef<Unsaved>(undefined)
+  // Una pantalla puede tener más de una tarjeta con cambios.
+  const unsaved = useRef(new Set<Unsaved>())
   const [next, setNext] = useState<() => void>()
   const guard = useMemo<Guard>(
     () => ({
-      leave: (go) => (unsaved.current ? setNext(() => go) : go()),
+      leave: (go) => (unsaved.current.size ? setNext(() => go) : go()),
       watch: (u) => {
-        unsaved.current = u
-        return () => {
-          if (unsaved.current === u) unsaved.current = undefined
-        }
+        const all = unsaved.current
+        all.add(u)
+        return () => void all.delete(u)
       },
     }),
     [],
@@ -48,12 +48,12 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
         <UnsavedDialog
           onStay={stay}
           onDiscard={() => {
-            unsaved.current?.discard()
+            unsaved.current.forEach((u) => u.discard())
             stay()
             next()
           }}
           onSave={() => {
-            const saved = unsaved.current?.save() ?? true
+            const saved = [...unsaved.current].map((u) => u.save()).every(Boolean)
             stay()
             if (saved) next()
           }}

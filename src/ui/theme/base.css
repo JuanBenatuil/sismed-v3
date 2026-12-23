@@ -1787,6 +1787,10 @@ button.picker__card:focus-visible {
   background: var(--surface);
   box-shadow: var(--shadow-float);
 }
+/* Tres botones en una línea. */
+.dialog--wide {
+  width: min(560px, calc(100vw - 32px));
+}
 .dialog__title {
   margin: 0 0 var(--space-2);
   font-size: var(--fs-title);
