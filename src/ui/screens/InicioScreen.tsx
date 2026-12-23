@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { localDate } from '../../application/consultations'
-import { todaysConsultations, unfinishedConsultations, type ConsultationItem } from '../../application/inicio'
-import { isFinished, STATUS_LABEL, type Consultation, type ConsultationStep } from '../../domain/consultation'
+import { finishedToday, unfinishedConsultations, type ConsultationItem } from '../../application/inicio'
+import { STATUS_LABEL, type Consultation, type ConsultationStep } from '../../domain/consultation'
 import { DiscardDialog } from '../components/DiscardDialog'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
@@ -53,10 +53,7 @@ export function InicioScreen({
   const [today] = useState(() => new Date())
   const [discard, setDiscard] = useState<ConsultationItem>()
   const open = useLoad((s) => unfinishedConsultations(s, profileId), profileId ?? '')
-  const done = useLoad(
-    (s) => todaysConsultations(s, profileId, today).then((l) => l.filter((i) => isFinished(i.consultation))),
-    profileId ?? '',
-  )
+  const done = useLoad((s) => finishedToday(s, profileId, today), profileId ?? '')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

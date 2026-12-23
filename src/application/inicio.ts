@@ -1,4 +1,4 @@
-import { resumeStep, type Consultation, type ConsultationStep } from '../domain/consultation'
+import { isFinished, resumeStep, type Consultation, type ConsultationStep } from '../domain/consultation'
 import type { Patient } from '../domain/patient'
 import type { StoragePort } from '../ports/StoragePort'
 import { localDate } from './consultations'
@@ -33,6 +33,16 @@ export async function todaysConsultations(
   now = new Date(),
 ): Promise<ConsultationItem[]> {
   return withPatients(store, await store.listConsultationsOn(localDate(now)), profileId)
+}
+
+/** Terminadas hoy del perfil, por la hora en que se terminaron (la que se muestra), la última primero. */
+export async function finishedToday(
+  store: StoragePort,
+  profileId: string | undefined,
+  now = new Date(),
+): Promise<ConsultationItem[]> {
+  const items = (await todaysConsultations(store, profileId, now)).filter((i) => isFinished(i.consultation))
+  return items.sort((a, b) => b.consultation.finishedAt!.localeCompare(a.consultation.finishedAt!))
 }
 
 /** Consultas sin terminar del perfil, de cualquier día, las más nuevas primero (#85). */
