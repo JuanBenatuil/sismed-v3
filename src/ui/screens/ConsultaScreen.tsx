@@ -38,6 +38,7 @@ import { PhotoViewer } from '../components/PhotoViewer'
 import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { formatDate } from '../format'
+import { animateList, reducedMotion } from '../motion'
 import { notifyDataChanged, useLoad, useStorage } from '../storage'
 import { usePhotoUrl } from '../usePhotoUrl'
 
@@ -48,6 +49,10 @@ const STEPS: { n: Step; label: string }[] = [
   { n: 3, label: 'Informe' },
   { n: 4, label: 'Envío' },
 ]
+
+// Movimiento de las listas de fotos al capturar y al ordenar (docs/DISENO.md §10).
+const capturedPhotos = animateList(180)
+const sortedPhotos = animateList(200)
 
 export function ConsultaScreen({
   consultationId,
@@ -360,7 +365,7 @@ function ConsultaEditor({
                   Todavía no hay fotos. Captura con la cámara o agrega desde un archivo.
                 </p>
               ) : (
-                <div className="thumbs">
+                <div className="thumbs" ref={capturedPhotos}>
                   {/* La más reciente primero (#67); el número sigue siendo el orden de captura. */}
                   {photos
                     .map((p, i) => ({ p, n: i + 1 }))
@@ -446,7 +451,7 @@ function ConsultaEditor({
                     No hay fotos elegidas. El informe puede ir sin fotos.
                   </p>
                 )}
-                <ol className="report-photos">
+                <ol className="report-photos" ref={sortedPhotos}>
                   {inReport.map((p, i) => (
                     <ReportPhotoRow
                       key={p.id}
@@ -899,7 +904,8 @@ function PhotoThumb({
   const url = usePhotoUrl(photo.id)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (fresh) ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+    if (!fresh) return
+    ref.current?.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
   }, [fresh])
   const name = `Foto ${n}${photo.label ? `: ${photo.label}` : ''}`
   return (

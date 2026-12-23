@@ -240,6 +240,7 @@ function SendCard({
   const [text, setText] = useState(() => reportMessage(patient.name, consultation.kind, dateLabel, doctor))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sentBefore] = useState(consultation.sentAt)
   // Se vuelve a leer al cambiar el estado del respaldo: ahí se sabe si el correo salió.
   const saved = useLoad(
     (s) => s.getConsultation(consultation.id),
@@ -295,6 +296,10 @@ function SendCard({
         : 'En la bandeja de salida: se envía en un momento.'
   /** Salió o va a salir solo: ya no queda nada que hacer con el correo. */
   const delivered = queued ? !state.online || !queued.error : Boolean(saved?.sentAt)
+
+  const isSent = Boolean(saved?.sentAt && !queued)
+  /** Se envió con esta pantalla abierta: solo entonces la confirmación entra animada (#116). */
+  const justSent = isSent && saved?.sentAt !== sentBefore
 
   const connected = Boolean(backup && state.email)
   useEffect(() => onReadyToFinish?.(delivered || !connected), [onReadyToFinish, delivered, connected])
@@ -359,8 +364,8 @@ function SendCard({
       </div>
       {/* Siempre a la vista, aunque lo de arriba se desplace (#112). */}
       <div className="send-card__foot">
-        {connected && !queued && saved?.sentAt && (
-          <p className="sent" role="status">
+        {connected && isSent && saved?.sentAt && (
+          <p className={justSent ? 'sent just-sent' : 'sent'} role="status">
             <Icon name="check" />
             <span>
               <strong className="truncate" title={saved.sentTo}>

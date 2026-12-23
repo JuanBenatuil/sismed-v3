@@ -2320,6 +2320,73 @@ button.picker__card:focus-visible {
 }
 
 /*
+ * Movimiento (#116, docs/DISENO.md §10): corto, una vez y solo para mostrar algo que acaba de pasar.
+ * Nada espera a que termine. Las listas de fotos se deslizan desde src/ui/motion.ts.
+ */
+@keyframes motion-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes motion-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+/* El visto se dibuja como a mano: del trazo corto al largo. 23 es el largo del trazo del ícono. */
+@keyframes motion-check {
+  from {
+    stroke-dasharray: 23;
+    stroke-dashoffset: -23;
+  }
+  to {
+    stroke-dasharray: 23;
+    stroke-dashoffset: 0;
+  }
+}
+/* Cambiar de paso en la consulta. Solo opacidad: con transform, el QR y las ventanas de adentro se correrían. */
+.content--fill:has(> .step-nav) > .split {
+  animation: motion-fade var(--motion-quick) ease-out;
+}
+/* Elegir fotos: el borde y el número. */
+.pick-grid .thumb {
+  transition:
+    border-color var(--motion-quick) ease-out,
+    opacity var(--motion-quick) ease-out;
+}
+.pick-grid .thumb__badge {
+  animation: motion-fade var(--motion-quick) ease-out;
+}
+/* Ordenar fotos: la fila que se mueve tapa a la otra al cruzarse. */
+.report-photo {
+  background: var(--surface);
+}
+/* Ventanas de confirmación. */
+.scrim {
+  animation: motion-fade var(--motion-dialog) ease-out;
+}
+.scrim > * {
+  animation: motion-rise var(--motion-dialog) ease-out;
+}
+/* Informe enviado: la clase se pone solo si se envió con la pantalla abierta. */
+.just-sent {
+  animation: motion-fade var(--motion-confirm) ease-out;
+}
+.just-sent svg polyline {
+  animation: motion-check var(--motion-confirm) ease-out;
+}
+/* Animaciones apagadas en Windows: todo cambia de una vez. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/*
  * Ventanas chicas y celular (#97, docs/DISENO.md §9). La app es de computador: primero se angosta el menú,
  * luego las dos columnas se apilan y la pantalla pasa a desplazarse, y al final el menú sube arriba.
  * Va al final del archivo para ganar a las reglas de cada componente.

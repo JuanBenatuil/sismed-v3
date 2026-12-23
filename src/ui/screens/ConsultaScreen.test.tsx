@@ -387,6 +387,13 @@ describe('Enviar por correo', () => {
     expect(c).toMatchObject({ status: 'enviada', sentTo: 'paciente@ejemplo.cl' })
     expect(screen.getByRole('button', { name: 'Enviar de nuevo' })).toHaveClass('btn--secondary')
     expect(screen.getByRole('button', { name: 'Terminar consulta' })).not.toHaveClass('btn--secondary')
+    // El visto se anima al enviarse, no cada vez que se vuelve a este paso (#116).
+    const confirmacion = () => screen.getByText(/^Enviado a paciente@ejemplo\.cl/).closest('[role=status]')
+    expect(confirmacion()).toHaveClass('just-sent')
+    await user.click(screen.getByRole('button', { name: '‹ Atrás: Informe' }))
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Envío ›' }))
+    await screen.findByText(/^Enviado a paciente@ejemplo\.cl/)
+    expect(confirmacion()).not.toHaveClass('just-sent')
     // Ya se envió: al terminar no dice lo contrario (#112).
     await user.click(screen.getByRole('button', { name: 'Terminar consulta' }))
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('¿Terminar la consulta?')

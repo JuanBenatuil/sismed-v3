@@ -130,6 +130,7 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 - [ ] Contraste ≥ 4.5:1, objetivos táctiles ≥ 44 px en acciones principales, `<label>` en cada campo, `aria-label` en botones de solo icono.
 - [ ] Estados vacíos con una frase y la acción siguiente ("No hay pacientes que coincidan… · Registrar paciente nuevo").
 - [ ] A prueba de balas (§6): todo texto tiene largo máximo y se trunca con "…" donde podría desbordar.
+- [ ] Si algo se mueve, cumple §10: corto, sin hacer esperar y apagado con las animaciones de Windows.
 - [ ] Se ve bien en computador desde 1280 px, y no se rompe ni pide desplazamiento lateral en 1024, 800 y 390 px de ancho (§9).
 
 ## 6. A prueba de balas (regla para toda la interfaz)
@@ -201,3 +202,25 @@ dejar espacio vacío. Solo hay scroll de página si es estrictamente necesario (
 | hasta 720 px (celular) | El menú pasa arriba; la tabla de pacientes muestra nombre, RUN, edad y previsión en dos líneas. |
 
 Los botones y los pasos nunca parten su texto en dos líneas (`white-space: nowrap`).
+
+## 10. Movimiento
+
+Elegido por JuanDi (2026-12-23, #116). El movimiento explica algo que acaba de pasar; no adorna.
+
+| Momento | Qué se ve | Duración |
+|---|---|---|
+| Capturar foto | La nueva aparece en la lista y las demás se corren; la que pasa a otra fila aparece en su lugar. El destello de la cámara se mantiene. | 0,18 s |
+| Elegir foto | El borde y el número aparecen suaves. | 0,12 s |
+| Ordenar fotos | La foto se desliza a su nuevo lugar, por encima de la otra. | 0,20 s |
+| Ventanas de confirmación | Entran con un leve ascenso (8 px). | 0,16 s |
+| Cambiar de paso | El contenido entra con un fundido. | 0,12 s |
+| Informe enviado | La confirmación aparece y su visto se dibuja, solo si se envió con la pantalla abierta (`.just-sent`). | 0,20 s |
+
+- **Nunca más de 0,2 s y nunca hace esperar**: la acción ya ocurrió cuando empieza el movimiento. Ni el pedal,
+  ni el teclado, ni el guardado dependen de que termine.
+- **Se apagan** si Windows tiene desactivadas las animaciones (`prefers-reduced-motion`): en CSS hay una regla
+  general; lo que se anima desde código consulta `reducedMotion()`.
+- Al abrir una pantalla no se mueve nada que ya estaba ahí, y cerrar una ventana es inmediato.
+- Sin librerías: CSS con los tokens `--motion-*` en el bloque "Movimiento" de `base.css`, y `src/ui/motion.ts`
+  para las listas de fotos (`animateList`).
+- Nada de pantallas que se deslizan, elementos que pulsan, números que suben ni rebotes.
