@@ -191,6 +191,21 @@ describe('Inicio con Nueva consulta (#85)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Inicio' })).toBeInTheDocument()
   })
 
+  it('en Datos del paciente ordena el RUN, avisa si falta el correo y lleva al primer error', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await nueva(user)
+    await user.type(screen.getByLabelText('RUN'), '123456785')
+    await user.tab()
+    expect(screen.getByLabelText('RUN')).toHaveValue('12.345.678-5')
+    expect(await screen.findByText(/^Sin correo no se puede enviar el informe/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Fotos ›' }))
+    expect(screen.getByLabelText('Nombre completo')).toHaveFocus()
+    expect(screen.getByLabelText('Nombre completo')).toBeInvalid()
+    await user.type(screen.getByLabelText('Correo (para enviar el informe)'), 'jose@ejemplo.cl')
+    expect(screen.queryByText(/^Sin correo no se puede enviar/)).not.toBeInTheDocument()
+  })
+
   it('en Pacientes, el clic abre la ficha, no una consulta', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
@@ -471,7 +486,7 @@ describe('Ficha del paciente', () => {
     // Seis elegidas: se ven cuatro y se cuentan las otras dos.
     expect(await within(fila).findByText('+2')).toBeInTheDocument()
     await waitFor(() => expect(fila.querySelectorAll('img')).toHaveLength(4))
-    const abierta = screen.getByRole('button', { name: /Control.*En curso/ })
+    const abierta = screen.getByRole('button', { name: /Control.*Quedó en Informe/ })
     await waitFor(() => expect(abierta.querySelectorAll('img')).toHaveLength(2))
     expect(screen.getByRole('button', { name: /Importada/ }).querySelectorAll('img')).toHaveLength(0)
   })

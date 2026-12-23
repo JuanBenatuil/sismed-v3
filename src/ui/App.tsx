@@ -186,6 +186,7 @@ function Shell() {
           <ConsultaScreen
             key={view.id}
             consultationId={view.id}
+            onNew={newConsultation}
             onBack={view.from === 'inicio' ? goHome : () => setView({ s: 'paciente', id: view.patientId })}
             onDiscarded={
               view.from === 'inicio' ? goHome : () => setView({ s: 'paciente', id: view.patientId })

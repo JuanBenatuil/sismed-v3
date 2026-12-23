@@ -217,7 +217,6 @@ textarea {
     border-color 0.12s;
 }
 .btn--secondary {
-  height: 40px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -359,7 +358,7 @@ textarea {
 .visit {
   --visit-photo: 68px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) calc(4 * var(--visit-photo) + 60px) 88px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) calc(4 * var(--visit-photo) + 60px) 124px;
   gap: 0 var(--space-4);
   /* Mismo alto con o sin fotos: la lista no salta mientras cargan. */
   min-height: 76px;
@@ -418,6 +417,9 @@ textarea {
 }
 .field__hint--error {
   color: var(--danger);
+}
+.field__hint--warn {
+  color: var(--warn-text);
 }
 .field__hint--ok {
   color: var(--success-text);
@@ -819,6 +821,9 @@ textarea {
   text-align: center;
   font-size: var(--fs-base);
   overflow-wrap: anywhere;
+}
+.camera__msg p {
+  margin: 0 0 var(--space-3);
 }
 .camera__actions {
   display: flex;
@@ -1768,6 +1773,7 @@ button.picker__card:focus-visible {
 /* Cabecera con acciones y diálogo de confirmación (#85) */
 .header__actions {
   display: flex;
+  align-items: center;
   gap: var(--space-2);
   flex: none;
 }
@@ -1790,6 +1796,15 @@ button.picker__card:focus-visible {
 .dialog__title {
   margin: 0 0 var(--space-2);
   font-size: var(--fs-title);
+}
+.dialog__title--warn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.dialog__title--warn svg {
+  flex: none;
+  color: var(--warn-text);
 }
 .dialog p {
   margin: 0 0 var(--space-2);
@@ -2014,10 +2029,6 @@ button.picker__card:focus-visible {
   border-color: var(--danger);
 }
 /* Consulta terminada (#82) */
-.finished__status {
-  color: var(--primary-soft-text);
-  font-weight: 600;
-}
 .send-card .report-side__thumbs {
   max-height: none;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
@@ -2449,7 +2460,7 @@ button.picker__card:focus-visible {
   }
   /* El motivo baja a la línea siguiente, bajo el examen y la fecha. */
   .visit {
-    grid-template-columns: minmax(0, 1fr) calc(4 * var(--visit-photo) + 60px) 88px;
+    grid-template-columns: minmax(0, 1fr) calc(4 * var(--visit-photo) + 60px) 124px;
   }
   .visit__photos,
   .visit__status {

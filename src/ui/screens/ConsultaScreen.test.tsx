@@ -251,8 +251,7 @@ describe('Consulta', () => {
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Se borran la foto no elegida')
     await user.click(screen.getByRole('button', { name: 'Sí, terminar' }))
 
-    expect(await screen.findByText('Solo lectura')).toBeInTheDocument()
-    expect(screen.getByText(/^Terminada el .* sin enviar$/)).toBeInTheDocument()
+    expect(await screen.findByText('Terminada sin enviar · solo lectura')).toBeInTheDocument()
     expect(screen.getByText('Fotos del informe (2)')).toBeInTheDocument()
     expect(screen.queryByLabelText('Texto del informe')).not.toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Pasos de la consulta' })).not.toBeInTheDocument()
@@ -261,15 +260,15 @@ describe('Consulta', () => {
     expect(await store.listPhotos(c.id)).toHaveLength(2)
   })
 
-  it('al volver a la ficha la consulta aparece en curso y se puede retomar', async () => {
+  it('al volver a la ficha la consulta dice dónde quedó y se puede retomar', async () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)
     await user.click(screen.getByRole('button', { name: 'Volver' }))
-    await user.click(await screen.findByText('En curso'))
+    await user.click(await screen.findByText('Quedó en Fotos'))
     expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Volver' }))
-    await screen.findByText('En curso')
-    expect(within(screen.getByRole('main')).getAllByText('En curso')).toHaveLength(1)
+    await screen.findByText('Quedó en Fotos')
+    expect(within(screen.getByRole('main')).getAllByText('Quedó en Fotos')).toHaveLength(1)
   })
 
   it('el menú ya no tiene "Consulta": las sin terminar se siguen desde Inicio (#85)', async () => {
@@ -370,11 +369,13 @@ describe('Enviar por correo', () => {
     await user.type(screen.getByLabelText('Correo del paciente'), 'no-es-correo')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
     expect(screen.getByText('Revisa el correo del paciente.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Correo del paciente')).toHaveFocus()
     expect(sent).toHaveLength(0)
 
     await user.clear(screen.getByLabelText('Correo del paciente'))
     await user.type(screen.getByLabelText('Correo del paciente'), 'paciente@ejemplo.cl')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar así' }))
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]).toMatchObject({
       to: 'paciente@ejemplo.cl',
@@ -428,6 +429,7 @@ describe('Enviar por correo', () => {
     await irAlEnvio(user)
     await screen.findByTitle('Vista previa del PDF')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar así' }))
     await user.click(screen.getByRole('button', { name: 'Enviar sin adjuntos' }))
     expect(await screen.findByText(/^No se pudo enviar \(Gmail respondió 400\)/)).toBeInTheDocument()
     // No salió: enviar sigue siendo lo principal.
@@ -436,14 +438,18 @@ describe('Enviar por correo', () => {
     await user.click(screen.getByRole('button', { name: 'Terminar consulta' }))
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('está en la bandeja de salida')
     await user.click(screen.getByRole('button', { name: 'Sí, terminar' }))
-    expect(await screen.findByText('Solo lectura')).toBeInTheDocument()
+    expect(await screen.findByText('Terminada sin enviar · solo lectura')).toBeInTheDocument()
     await screen.findByTitle('Vista previa del PDF')
     const correo = screen.getByLabelText('Correo del paciente')
     await user.clear(correo)
     await user.type(correo, 'bueno@ejemplo.cl')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
     await waitFor(() => expect(sent.map((m) => m.to)).toEqual(['bueno@ejemplo.cl']))
-    expect(await screen.findByText(/^Terminada · enviada el .* a bueno@ejemplo\.cl/)).toBeInTheDocument()
+    expect(await screen.findByText('Terminada · solo lectura')).toBeInTheDocument()
+    expect(screen.getAllByText(/bueno@ejemplo\.cl/)).toHaveLength(1)
+    expect(screen.getByText(/^Hoy \d\d:\d\d$/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Nueva consulta' }))
+    expect(await screen.findByRole('heading', { name: 'Datos del paciente' })).toBeInTheDocument()
   })
 
   it('avisa si la foto no se pudo guardar (#112)', async () => {
@@ -483,11 +489,17 @@ describe('Enviar por correo', () => {
     await screen.findByTitle('Vista previa del PDF')
 
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    // La plantilla quedó sin escribir: se avisa antes (#116).
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'Quedó sin escribir: Fosas nasales, Rinofaringe',
+    )
+    await user.click(screen.getByRole('button', { name: 'Enviar así' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('¿Necesitas adjuntar un video')
     expect(sent).toHaveLength(0)
     await user.click(screen.getByRole('button', { name: 'Adjuntar video' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar así' }))
     await user.click(screen.getByRole('button', { name: 'Enviar sin adjuntos' }))
     await waitFor(() => expect(sent).toHaveLength(1))
   })

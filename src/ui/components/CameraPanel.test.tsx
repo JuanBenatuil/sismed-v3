@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NoFrameYet } from '../../adapters/camera/browserCamera'
 import { CameraPanel } from './CameraPanel'
 
 vi.mock('../../adapters/camera/browserCamera', async (original) => ({
@@ -11,13 +12,15 @@ vi.mock('../../adapters/camera/browserCamera', async (original) => ({
     { id: 'a', label: 'Endoscopio' },
     { id: 'b', label: 'Webcam' },
   ],
-  grabFrame: async () => new Blob(['x'], { type: 'image/jpeg' }),
+  grabFrame: async () => frame(),
 }))
 
 let track: EventTarget & { readyState: string; stop: () => void; getSettings: () => { deviceId: string } }
 let stream: MediaStream
+let frame: () => Blob
 
 beforeEach(() => {
+  frame = () => new Blob(['x'], { type: 'image/jpeg' })
   track = Object.assign(new EventTarget(), {
     readyState: 'live',
     stop: () => {},
@@ -83,5 +86,31 @@ describe('Cámara (#112)', () => {
     espacio(screen.getByRole('button', { name: 'Volver' }))
     espacio()
     expect(onCapture).not.toHaveBeenCalled()
+  })
+
+  it('la tecla antes de la primera imagen no apaga la cámara (#117)', async () => {
+    const onCapture = await abrir()
+    frame = () => {
+      throw new NoFrameYet()
+    }
+    espacio()
+    await act(async () => {})
+    expect(onCapture).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    frame = () => new Blob(['x'], { type: 'image/jpeg' })
+    espacio()
+    await waitFor(() => expect(onCapture).toHaveBeenCalledTimes(1))
+  })
+
+  it('al desconectarse ofrece un botón con texto para reconectar', async () => {
+    const user = userEvent.setup()
+    await abrir()
+    act(() => {
+      track.readyState = 'ended'
+      track.dispatchEvent(new Event('ended'))
+    })
+    track.readyState = 'live'
+    await user.click(screen.getByRole('button', { name: 'Reconectar cámara' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
   })
 })
