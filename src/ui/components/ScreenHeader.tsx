@@ -13,7 +13,7 @@ export function ScreenHeader({
 }: {
   crumb?: string
   title: string
-  /** Segunda línea bajo el título (consulta: RUN, examen y fecha). */
+  /** Segunda línea bajo el título (consulta: RUN, examen y fecha); con ella la cabecera es la compacta. */
   sub?: string
   onBack?: () => void
   /** En la misma línea que el título (consulta: los pasos); si no caben, bajan a su propia fila. */

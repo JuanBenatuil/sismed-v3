@@ -152,12 +152,10 @@ export function NuevaConsultaScreen({
   return (
     <>
       <ScreenHeader
-        crumb={`Nueva consulta · ${formatDate(today.toISOString())}`}
         title="Datos del paciente"
+        sub={`Nueva consulta · ${formatDate(today.toISOString())}`}
         onBack={onCancel}
-      />
-      <form className="content content--fill" onSubmit={submit} noValidate aria-label="Datos del paciente">
-        <div className="steps-bar">
+        tools={
           <ol className="steps" aria-label="Pasos de la consulta">
             <li className="step">
               <span className="step__btn" aria-current="step">
@@ -170,8 +168,9 @@ export function NuevaConsultaScreen({
               </li>
             ))}
           </ol>
-        </div>
-
+        }
+      />
+      <form className="content content--fill" onSubmit={submit} noValidate aria-label="Datos del paciente">
         <section className="card new-visit">
           {existing?.open && (
             <div className="notice notice--warn" role="status">
@@ -327,7 +326,9 @@ export function NuevaConsultaScreen({
           <button type="button" className="btn btn--secondary" onClick={cancel}>
             Cancelar
           </button>
-          <span className="muted step-nav__hint truncate">Datos del paciente; después vienen las fotos</span>
+          <span className="muted step-nav__hint">
+            <span className="truncate">Datos del paciente; después vienen las fotos</span>
+          </span>
           <button type="submit" className="btn step-nav__next" disabled={saving}>
             Siguiente: Fotos ›
           </button>

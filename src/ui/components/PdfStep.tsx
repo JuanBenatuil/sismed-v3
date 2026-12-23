@@ -293,8 +293,6 @@ function SendCard({
       : queued.error
         ? `No se pudo enviar (${queued.error}). Se reintenta solo. Si el correo está mal escrito, corrígelo y envíalo de nuevo.`
         : 'En la bandeja de salida: se envía en un momento.'
-  const sent =
-    !queued && saved?.sentAt ? `Enviado a ${saved.sentTo} el ${formatDate(saved.sentAt)}.` : undefined
   /** Salió o va a salir solo: ya no queda nada que hacer con el correo. */
   const delivered = queued ? !state.online || !queued.error : Boolean(saved?.sentAt)
 
@@ -361,10 +359,15 @@ function SendCard({
       </div>
       {/* Siempre a la vista, aunque lo de arriba se desplace (#112). */}
       <div className="send-card__foot">
-        {connected && sent && (
+        {connected && !queued && saved?.sentAt && (
           <p className="sent" role="status">
             <Icon name="check" />
-            <span>{sent}</span>
+            <span>
+              <strong className="truncate" title={saved.sentTo}>
+                Enviado a {saved.sentTo}
+              </strong>
+              <span className="small">{formatDate(saved.sentAt)}</span>
+            </span>
           </p>
         )}
         {connected && status && (

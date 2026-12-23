@@ -674,16 +674,16 @@ function StepNav({
       >
         ‹ {prev ? `Atrás: ${prev.label}` : 'Atrás'}
       </button>
-      <span className="muted step-nav__hint truncate">
+      <span className="muted step-nav__hint">
         {/* El número no cambia aunque Fotos ya no se muestre entre los pasos. */}
-        Paso {step} de {STEPS.length}: {STEP_HINT[step]}
+        <span className="truncate">
+          Paso {step} de {STEPS.length}: {STEP_HINT[step]}
+        </span>
+        {/* Fuera del texto que se corta: con letra grande el enlace no puede desaparecer. */}
         {askCamera && (
-          <>
-            {' · '}
-            <button type="button" className="link" onClick={() => onGo(1)}>
-              ¿Tomar más fotos?
-            </button>
-          </>
+          <button type="button" className="link" onClick={() => onGo(1)}>
+            ¿Tomar más fotos?
+          </button>
         )}
       </span>
       {next ? (
@@ -713,8 +713,10 @@ function FinishNav({
       <button type="button" className="btn btn--secondary" onClick={onBack}>
         ‹ Atrás: Informe
       </button>
-      <span className="muted step-nav__hint truncate">
-        Paso 4 de {STEPS.length}: {STEP_HINT[4]}. Al final, termina la consulta.
+      <span className="muted step-nav__hint">
+        <span className="truncate">
+          Paso 4 de {STEPS.length}: {STEP_HINT[4]}. Al final, termina la consulta.
+        </span>
       </span>
       <button
         type="button"

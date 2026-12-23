@@ -594,7 +594,7 @@ textarea {
 }
 
 /*
- * Cabecera de la consulta (#116): paciente como título y los pasos en la misma línea. Cuando no caben
+ * Cabecera de la consulta y de Datos del paciente (#116): paciente como título y los pasos en la misma línea. Cuando no caben
  * (ventana angosta o letra muy grande) los pasos bajan a su propia fila.
  */
 .header--consult {
@@ -604,7 +604,6 @@ textarea {
   row-gap: var(--space-2);
   padding-top: var(--space-3);
   padding-bottom: var(--space-3);
-  min-height: 72px;
   font-size: var(--fs-base);
 }
 .header__sub {
@@ -642,6 +641,9 @@ textarea {
     order: 1;
     flex-basis: 100%;
     justify-content: space-between;
+  }
+  .header__tools .saved {
+    min-width: 0;
   }
 }
 
@@ -1885,7 +1887,12 @@ button.picker__card:focus-visible {
 .step-nav__hint {
   flex: 1 1 auto;
   min-width: 0;
-  text-align: center;
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+}
+.step-nav__hint > .link {
+  flex: none;
 }
 .step-nav__next {
   flex: 0 0 auto;
@@ -1977,6 +1984,9 @@ button.picker__card:focus-visible {
   cursor: pointer;
   opacity: 0;
 }
+.pick__zoom:hover {
+  background: var(--bg);
+}
 .pick:hover .pick__zoom,
 .pick:focus-within .pick__zoom {
   opacity: 1;
@@ -2028,7 +2038,6 @@ button.picker__card:focus-visible {
 /* Envío (#116): el botón de la barra no cambia de alto al tomar el color; "Enviado" se ve como aviso. */
 .step-nav .step-nav__next {
   height: 44px;
-  justify-content: center;
 }
 .sent {
   display: flex;
@@ -2039,15 +2048,21 @@ button.picker__card:focus-visible {
   border-radius: var(--radius);
   background: var(--primary-soft);
   color: var(--primary-soft-text);
-  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .sent svg {
   flex: none;
   margin-top: 1px;
 }
-.sent span {
+.sent > span {
   min-width: 0;
+}
+.sent strong {
+  display: block;
+  font-weight: 600;
+}
+.send-card__buttons > .btn {
+  height: 44px;
 }
 
 /* Adjuntos del correo (#83) */
@@ -2110,6 +2125,9 @@ button.picker__card:focus-visible {
   min-height: 0;
   overflow-y: auto;
   padding: var(--space-5) var(--space-5) var(--space-3);
+}
+.send-card__body > * {
+  flex-shrink: 0;
 }
 .send-card__foot {
   flex: none;
@@ -2276,6 +2294,11 @@ button.picker__card:focus-visible {
     flex-basis: 74px;
   }
   .step-nav__hint {
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    text-align: center;
+  }
+  .step-nav__hint > .truncate {
     white-space: normal;
   }
   .home__row {
