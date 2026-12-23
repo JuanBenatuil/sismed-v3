@@ -10,6 +10,7 @@ import { isValidEmail } from '../../domain/patient'
 import { useBackup, useBackupState } from '../backup'
 import { Attachments } from './Attachments'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Icon } from './Icon'
 import { PdfView } from './PdfView'
 import { formatDate } from '../format'
 import { isPending, useUploads } from '../uploads'
@@ -80,10 +81,13 @@ export function PdfStep({
   consultation,
   photos,
   readOnly,
+  onReadyToFinish,
 }: {
   patient: Patient
   consultation: Consultation
   photos: Photo[]
+  /** true si el envío ya no está pendiente: enviado, en camino o sin cuenta para enviar. */
+  onReadyToFinish?: (ready: boolean) => void
   /** Consulta terminada (#82): esto (fotos, adjuntos) y, si hace falta, enviar el correo otra vez (#112). */
   readOnly?: ReactNode
 }) {
@@ -188,6 +192,7 @@ export function PdfStep({
               : []),
           ]}
           readOnly={readOnly}
+          onReadyToFinish={onReadyToFinish}
           download={
             url ? (
               <a className="btn btn--secondary" href={url} download={fileName(patient, consultation)}>
@@ -215,6 +220,7 @@ function SendCard({
   notes,
   readOnly,
   download,
+  onReadyToFinish,
 }: {
   patient: Patient
   consultation: Consultation
@@ -225,6 +231,7 @@ function SendCard({
   notes: string[]
   readOnly?: ReactNode
   download: ReactNode
+  onReadyToFinish?: (ready: boolean) => void
 }) {
   const backup = useBackup()
   const state = useBackupState()
@@ -279,17 +286,20 @@ function SendCard({
       .finally(() => setBusy(false))
   }
 
-  const status = queued
-    ? !state.online
+  const status = !queued
+    ? ''
+    : !state.online
       ? 'En la bandeja de salida: se envía al volver internet.'
       : queued.error
         ? `No se pudo enviar (${queued.error}). Se reintenta solo. Si el correo está mal escrito, corrígelo y envíalo de nuevo.`
         : 'En la bandeja de salida: se envía en un momento.'
-    : saved?.sentAt
-      ? `Enviado a ${saved.sentTo} el ${formatDate(saved.sentAt)}.`
-      : ''
+  const sent =
+    !queued && saved?.sentAt ? `Enviado a ${saved.sentTo} el ${formatDate(saved.sentAt)}.` : undefined
+  /** Salió o va a salir solo: ya no queda nada que hacer con el correo. */
+  const delivered = queued ? !state.online || !queued.error : Boolean(saved?.sentAt)
 
   const connected = Boolean(backup && state.email)
+  useEffect(() => onReadyToFinish?.(delivered || !connected), [onReadyToFinish, delivered, connected])
   return (
     <section className="card send-card">
       <div className="send-card__body stack">
@@ -323,6 +333,16 @@ function SendCard({
             </div>
             {!readOnly && (
               <>
+                <div ref={attachmentsRef}>
+                  <Attachments
+                    consultationId={consultation.id}
+                    list={saved?.attachments ?? []}
+                    pdfName={fileName}
+                    uploads={backup.uploads}
+                    onDetach={(fileId) => void backup.detach(consultation.id, fileId)}
+                    disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
+                  />
+                </div>
                 <div className="field">
                   <label htmlFor="mail-text">Mensaje</label>
                   <textarea
@@ -334,16 +354,6 @@ function SendCard({
                     onChange={(e) => setText(e.target.value)}
                   />
                 </div>
-                <div ref={attachmentsRef}>
-                  <Attachments
-                    consultationId={consultation.id}
-                    list={saved?.attachments ?? []}
-                    pdfName={fileName}
-                    uploads={backup.uploads}
-                    onDetach={(fileId) => void backup.detach(consultation.id, fileId)}
-                    disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
-                  />
-                </div>
               </>
             )}
           </>
@@ -351,6 +361,12 @@ function SendCard({
       </div>
       {/* Siempre a la vista, aunque lo de arriba se desplace (#112). */}
       <div className="send-card__foot">
+        {connected && sent && (
+          <p className="sent" role="status">
+            <Icon name="check" />
+            <span>{sent}</span>
+          </p>
+        )}
         {connected && status && (
           <p
             className={queued?.error ? 'status status--warn' : 'muted small'}
@@ -364,7 +380,7 @@ function SendCard({
           {connected && (
             <button
               type="button"
-              className={readOnly && saved?.sentAt ? 'btn btn--secondary' : 'btn'}
+              className={delivered ? 'btn btn--secondary' : 'btn'}
               data-no-renew
               disabled={!pdf || busy}
               onClick={trySend}

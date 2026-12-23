@@ -34,6 +34,7 @@ import { DiscardDialog } from '../components/DiscardDialog'
 import { Icon } from '../components/Icon'
 import { PdfStep } from '../components/PdfStep'
 import { PdfView } from '../components/PdfView'
+import { PhotoViewer } from '../components/PhotoViewer'
 import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { formatDate } from '../format'
@@ -112,15 +113,14 @@ export function ConsultaScreen({
 
 /** Informe antiguo importado (#62): se muestra su PDF original, sin editar. */
 function ImportedReport({ consultation: c, onBack }: { consultation: Consultation; onBack?: () => void }) {
-  const patient = useLoad((s) => s.getPatient(c.patientId), c.patientId)
+  const patient = useLoad((s) => s.getPatient(c.patientId).then((p) => p ?? null), c.patientId)
   const pdf = useLoad((s) => s.getReportFile(c.id).then((b) => b ?? null), c.id)
   const url = useMemo(() => (pdf ? URL.createObjectURL(pdf) : undefined), [pdf])
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
-  const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
   const name = c.imported?.fileName ?? ''
   return (
     <>
-      <ScreenHeader crumb={crumb} title={`${c.kind} · ${formatDate(c.date)}`} onBack={onBack} />
+      <ScreenHeader {...consultationHeading(patient, c.kind, c.date)} onBack={onBack} />
       <div className="content content--fill">
         <div className="steps-bar">
           <span className="muted small truncate" title={name}>
@@ -163,7 +163,7 @@ function ConsultaEditor({
   const store = useStorage()
   // Se vuelve a leer cuando llega algo de otro PC (#75).
   const current = useLoad((s) => s.getConsultation(initial.id), initial.id) ?? initial
-  const patient = useLoad((s) => s.getPatient(initial.patientId), initial.patientId)
+  const patient = useLoad((s) => s.getPatient(initial.patientId).then((p) => p ?? null), initial.patientId)
   const [step, setStep] = useState<Step>(initialStep)
   /** La cámara se usa una vez: tras el primer Siguiente deja de ser un paso y pasa a ser una pregunta. */
   const [cameraDone, setCameraDone] = useState(initialStep !== 1)
@@ -180,6 +180,10 @@ function ConsultaEditor({
   /** El motivo es obligatorio antes del envío (#81): se avisa al intentar seguir sin él. */
   const [reasonMissing, setReasonMissing] = useState(false)
   const [keptText, setKeptText] = useState<ReportTemplate>()
+  /** Foto abierta en grande desde "Elegir fotos". */
+  const [zoomId, setZoomId] = useState<string>()
+  /** El envío ya no está pendiente: "Terminar consulta" pasa a ser el botón principal. */
+  const [readyToFinish, setReadyToFinish] = useState<boolean>()
   const profile = useProfiles().active
   const templates = profile?.templates ?? DEFAULT_TEMPLATES
   const reasonLabel = fichaLabels(activeDesign(profile?.designs, profile?.designId)).reason
@@ -227,6 +231,11 @@ function ConsultaEditor({
   }
 
   const inReport = reportPhotos(photos)
+  const zoomAt = photos.findIndex((p) => p.id === zoomId)
+  const toggle = async (p: Photo) => {
+    await togglePhoto(store, p, photos)
+    refresh()
+  }
   const goTo = (n: Step) => {
     void report.flush()
     if (n === 4 && !reason.trim()) {
@@ -243,8 +252,6 @@ function ConsultaEditor({
     }
     setStep(n)
   }
-  const crumb = patient ? `${patient.name} · RUN ${formatRun(patient.runBody)}` : 'Consulta'
-
   // Terminar pide confirmar: si el informe no se envió, primero un aviso y luego la confirmación final.
   const backup = useBackup()
   const uploading = useUploads(backup?.uploads, initial.id).some(isPending)
@@ -273,23 +280,41 @@ function ConsultaEditor({
   }
 
   if (isFinished(current)) {
-    return (
-      <FinishedConsultation
-        consultation={current}
-        patient={patient}
-        photos={inReport}
-        crumb={crumb}
-        onBack={onBack}
-      />
-    )
+    return <FinishedConsultation consultation={current} patient={patient} photos={inReport} onBack={onBack} />
   }
 
   return (
     <>
       <ScreenHeader
-        crumb={crumb}
-        title={`${kind} · ${formatDate(initial.date)}`}
+        {...consultationHeading(patient, kind, initial.date)}
         onBack={onBack}
+        tools={
+          <>
+            <ol className="steps" aria-label="Pasos de la consulta">
+              {steps.map((s) => (
+                <li key={s.n} className="step">
+                  <button
+                    type="button"
+                    className="step__btn"
+                    aria-current={s.n === step ? 'step' : undefined}
+                    onClick={() => goTo(s.n)}
+                  >
+                    {s.label}
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {/* Con ancho fijo: al pasar a "Guardando…" los pasos no se mueven. */}
+            <span className="muted saved" role="status">
+              {!report.problem && (
+                <>
+                  <Icon name="check" size={14} />
+                  {report.saving ? 'Guardando…' : 'Guardado en este equipo'}
+                </>
+              )}
+            </span>
+          </>
+        }
         actions={
           onDiscarded && (
             <button type="button" className="btn btn--secondary btn--sm" onClick={() => setDiscarding(true)}>
@@ -307,33 +332,11 @@ function ConsultaEditor({
         />
       )}
       <div className="content content--fill">
-        <div className="steps-bar">
-          <ol className="steps" aria-label="Pasos de la consulta">
-            {steps.map((s) => (
-              <li key={s.n} className="step">
-                <button
-                  type="button"
-                  className="step__btn"
-                  aria-current={s.n === step ? 'step' : undefined}
-                  onClick={() => goTo(s.n)}
-                >
-                  {s.label}
-                </button>
-              </li>
-            ))}
-          </ol>
-          {report.problem ? (
-            <span className="field__hint field__hint--error" role="alert">
-              El informe no se está guardando. {report.problem}
-            </span>
-          ) : (
-            <span className="muted saved" role="status">
-              <Icon name="check" size={14} />
-              {report.saving ? 'Guardando…' : 'Guardado en este equipo'}
-            </span>
-          )}
-        </div>
-
+        {report.problem && (
+          <p className="field__hint field__hint--error" role="alert">
+            El informe no se está guardando. {report.problem}
+          </p>
+        )}
         {error && (
           <p className="field__hint field__hint--error" role="alert">
             {error}
@@ -427,10 +430,8 @@ function ConsultaEditor({
                         photo={p}
                         n={i + 1}
                         position={p.selected ? inReport.indexOf(p) + 1 : undefined}
-                        onToggle={async () => {
-                          await togglePhoto(store, p, photos)
-                          refresh()
-                        }}
+                        onToggle={() => void toggle(p)}
+                        onZoom={() => setZoomId(p.id)}
                       />
                     ))}
                   </div>
@@ -467,6 +468,21 @@ function ConsultaEditor({
               </section>
             </aside>
           </div>
+        )}
+
+        {step === 2 && zoomAt >= 0 && (
+          <PhotoViewer
+            photo={photos[zoomAt]}
+            n={zoomAt + 1}
+            total={photos.length}
+            onStep={(dir) => setZoomId(photos[zoomAt + dir]?.id)}
+            onToggle={() => void toggle(photos[zoomAt])}
+            onClose={() => {
+              setZoomId(undefined)
+              // El foco vuelve a la foto que se estaba mirando.
+              setTimeout(() => document.getElementById(`ampliar-${zoomId}`)?.focus(), 0)
+            }}
+          />
         )}
 
         {step === 3 && (
@@ -562,12 +578,17 @@ function ConsultaEditor({
             patient={patient}
             consultation={{ ...current, kind, reason: reason.trim() || undefined, report: report.text }}
             photos={inReport}
+            onReadyToFinish={setReadyToFinish}
           />
         )}
 
         {step === 4 ? (
           <>
-            <FinishNav onBack={() => goTo(3)} onAsk={() => void askFinish()} />
+            <FinishNav
+              primary={readyToFinish ?? Boolean(current.sentAt)}
+              onBack={() => goTo(3)}
+              onAsk={() => void askFinish()}
+            />
             {finishing === 'unsent' && (
               <ConfirmDialog
                 title="El informe todavía no se ha enviado"
@@ -676,7 +697,16 @@ function StepNav({
 }
 
 /** Último paso: "Terminar consulta"; la confirmación es una ventana emergente (#82). */
-function FinishNav({ onBack, onAsk }: { onBack: () => void; onAsk: () => void }) {
+function FinishNav({
+  primary,
+  onBack,
+  onAsk,
+}: {
+  /** Mientras el informe no se envía, "Enviar por correo" es el único botón de color. */
+  primary: boolean
+  onBack: () => void
+  onAsk: () => void
+}) {
   return (
     <nav className="step-nav" aria-label="Avanzar en la consulta">
       <button type="button" className="btn btn--secondary" onClick={onBack}>
@@ -685,7 +715,11 @@ function FinishNav({ onBack, onAsk }: { onBack: () => void; onAsk: () => void })
       <span className="muted step-nav__hint truncate">
         Paso 4 de 4: {STEP_HINT[4]}. Al final, termina la consulta.
       </span>
-      <button type="button" className="btn step-nav__next" onClick={onAsk}>
+      <button
+        type="button"
+        className={primary ? 'btn step-nav__next' : 'btn btn--secondary step-nav__next'}
+        onClick={onAsk}
+      >
         Terminar consulta
       </button>
     </nav>
@@ -697,13 +731,11 @@ function FinishedConsultation({
   consultation: c,
   patient,
   photos,
-  crumb,
   onBack,
 }: {
   consultation: Consultation
-  patient?: Patient
+  patient?: Patient | null
   photos: Photo[]
-  crumb: string
   onBack?: () => void
 }) {
   const status = c.sentAt
@@ -711,7 +743,7 @@ function FinishedConsultation({
     : `Terminada el ${formatDate(c.finishedAt!)} · sin enviar`
   return (
     <>
-      <ScreenHeader crumb={crumb} title={`${c.kind} · ${formatDate(c.date)}`} onBack={onBack} />
+      <ScreenHeader {...consultationHeading(patient, c.kind, c.date)} onBack={onBack} />
       <div className="content content--fill">
         <div className="steps-bar">
           <span className="finished__status truncate" title={status}>
@@ -766,6 +798,16 @@ function FinishedConsultation({
       </div>
     </>
   )
+}
+
+/** Cabecera de una consulta: de quién es va primero, que es lo que no se puede confundir. */
+function consultationHeading(patient: Patient | null | undefined, kind: string, date: string) {
+  const run = patient && `RUN ${formatRun(patient.runBody)}`
+  return {
+    // Mientras se lee la ficha no se muestra otro título; "Consulta" es si el paciente aún no llega a este PC.
+    title: patient === undefined ? '' : (patient?.name ?? 'Consulta'),
+    sub: [run, kind, formatDate(date)].filter(Boolean).join(' · '),
+  }
 }
 
 /** Por qué no se pudo guardar en el equipo, y qué hacer. */
@@ -877,25 +919,42 @@ function PhotoToggle({
   n,
   position,
   onToggle,
+  onZoom,
 }: {
   photo: Photo
   n: number
   position?: number
   onToggle: () => void
+  onZoom: () => void
 }) {
   const url = usePhotoUrl(photo.id)
   return (
-    <button
-      type="button"
-      className="thumb"
-      aria-pressed={photo.selected}
-      aria-label={`Foto ${n}${photo.label ? `: ${photo.label}` : ''}`}
-      title={photo.label}
-      onClick={onToggle}
-    >
-      {url && <img src={url} alt="" />}
-      {position && <span className="thumb__badge">{position}</span>}
-    </button>
+    <div className="pick">
+      <button
+        type="button"
+        className="thumb"
+        aria-pressed={photo.selected}
+        aria-label={`Foto ${n}${photo.label ? `: ${photo.label}` : ''}`}
+        title={photo.label}
+        onClick={onToggle}
+      >
+        {url && <img src={url} alt="" />}
+        {position ? (
+          <span className="thumb__badge">{position}</span>
+        ) : (
+          <span className="thumb__box" aria-hidden="true" />
+        )}
+      </button>
+      <button
+        type="button"
+        id={`ampliar-${photo.id}`}
+        className="pick__zoom"
+        aria-label={`Ampliar foto ${n}`}
+        onClick={onZoom}
+      >
+        Ampliar
+      </button>
+    </div>
   )
 }
 

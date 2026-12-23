@@ -96,6 +96,7 @@ const paths = {
     </>
   ),
   back: <polyline points="15 18 9 12 15 6" />,
+  forward: <polyline points="9 18 15 12 9 6" />,
   check: <polyline points="20 6 9 17 4 12" />,
   up: <polyline points="18 15 12 9 6 15" />,
   down: <polyline points="6 9 12 15 18 9" />,
