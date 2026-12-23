@@ -21,6 +21,9 @@ textarea {
 }
 .sr-only {
   position: absolute;
+  left: 0;
+  padding: 0;
+  border: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;
@@ -2597,18 +2600,18 @@ button.picker__card:focus-visible {
     grid-template-columns: var(--pick-columns, repeat(auto-fill, minmax(130px, 1fr)));
   }
 }
-/* Nombre y RUN en una línea; con letra grande no caben y siguen en dos. El RUN nunca se corta. */
+/* Con los pasos debajo, nombre y RUN van en una línea; con letra grande no caben y siguen en dos. El RUN nunca se corta. */
 @media (min-width: 901px) and (max-height: 560px) {
   @container consult (min-width: 46em) {
-    .header__text {
+    .header:has(.header__tools) .header__text {
       display: flex;
       align-items: baseline;
       gap: var(--space-3);
     }
-    .header__title {
+    .header:has(.header__tools) .header__title {
       flex: 0 1 auto;
     }
-    .header__sub {
+    .header:has(.header__tools) .header__sub {
       flex: 1 1 0;
       min-width: 11em;
     }

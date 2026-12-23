@@ -267,7 +267,8 @@ function SendCard({
   // Sin fotos en el informe ni adjuntos: antes de enviar, avisar por si falta un video.
   const noMedia = photoCount === 0 && (saved?.attachments?.length ?? 0) === 0
 
-  const unfilled = readOnly ? [] : unfilledParts(consultation.report ?? '')
+  const empty = !consultation.report?.trim()
+  const unfilled = unfilledParts(consultation.report ?? '')
 
   const trySend = () => {
     if (!isValidEmail(to.trim())) {
@@ -280,7 +281,7 @@ function SendCard({
   /** Lo que falta preguntar antes de enviar, de a una ventana; sin nada pendiente, se envía. */
   const askNext = (answered?: Question) => {
     const pending: Record<Question, boolean> = {
-      unfilled: unfilled.length > 0,
+      unfilled: !readOnly && (empty || unfilled.length > 0),
       uploading,
       noMedia: noMedia && !uploading && !readOnly,
     }
@@ -422,7 +423,7 @@ function SendCard({
       </div>
       {ask === 'unfilled' && (
         <ConfirmDialog
-          title="El informe tiene partes sin completar"
+          title={empty ? 'El informe está sin escribir' : 'El informe tiene partes sin completar'}
           warning
           cancelLabel="Volver a revisar"
           confirmLabel="Enviar así"
@@ -430,8 +431,11 @@ function SendCard({
           onConfirm={() => askNext('unfilled')}
         >
           <p className="muted">
-            Quedó sin escribir: {unfilled.slice(0, 4).join(', ')}
-            {unfilled.length > 4 ? ` y ${unfilled.length - 4} más` : ''}. En el PDF se ve el espacio vacío.
+            {empty
+              ? 'El PDF saldría sin ningún texto en la descripción.'
+              : `Quedó sin escribir: ${unfilled.slice(0, 4).join(', ')}${
+                  unfilled.length > 4 ? ` y ${unfilled.length - 4} más` : ''
+                }. En el PDF se ve el espacio vacío.`}
           </p>
         </ConfirmDialog>
       )}
