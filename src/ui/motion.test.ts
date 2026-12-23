@@ -5,16 +5,21 @@ type Call = { id: string; from: Keyframe; duration: number }
 
 let calls: Call[]
 let rowHeight: number
+let columns: number
 let reduced: boolean
 
 beforeEach(() => {
   calls = []
   rowHeight = 50
+  columns = 1
   reduced = false
-  // jsdom no mide ni anima: cada elemento ocupa el lugar que le toca en su lista, una fila por elemento.
+  // jsdom no mide ni anima: cada elemento ocupa el lugar que le toca en una grilla de `columns` columnas.
+  const place = (el: HTMLElement) => [...el.parentElement!.children].indexOf(el)
   vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-    if (this.tagName === 'OL') return 300
-    return 300 + [...this.parentElement!.children].indexOf(this) * rowHeight
+    return this.tagName === 'OL' ? 300 : 300 + Math.floor(place(this) / columns) * rowHeight
+  })
+  vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.tagName === 'OL' ? 900 : 900 + (place(this) % columns) * 100
   })
   HTMLElement.prototype.animate = function (this: HTMLElement, frames, options) {
     calls.push({
@@ -29,6 +34,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  document.body.replaceChildren()
   delete (HTMLElement.prototype as Partial<HTMLElement>).animate
 })
 
@@ -49,8 +55,33 @@ describe('animateList', () => {
     await Promise.resolve()
     expect(calls).toEqual([
       { id: 'c', from: { opacity: 0, transform: 'scale(0.9)' }, duration: 180 },
-      { id: 'a', from: { transform: 'translate(0px, -50px)' }, duration: 180 },
-      { id: 'b', from: { transform: 'translate(0px, -50px)' }, duration: 180 },
+      { id: 'a', from: { transform: 'translate(0px, -50px)', zIndex: 0 }, duration: 180 },
+      { id: 'b', from: { transform: 'translate(0px, -50px)', zIndex: 0 }, duration: 180 },
+    ])
+  })
+
+  it('en la grilla, la que baja de fila aparece en su lugar en vez de cruzar sobre las otras', async () => {
+    columns = 2
+    const { list } = setup('a', 'b')
+    list.prepend(row('c'))
+    await Promise.resolve()
+    expect(calls.map((c) => [c.id, c.from])).toEqual([
+      ['c', { opacity: 0, transform: 'scale(0.9)' }],
+      ['a', { transform: 'translate(-100px, 0px)', zIndex: 0 }],
+      ['b', { opacity: 0 }],
+    ])
+  })
+
+  it('la que se está ordenando pasa por encima', async () => {
+    const { list, get } = setup('a', 'b')
+    document.body.append(list)
+    const button = get('b').appendChild(document.createElement('button'))
+    button.focus()
+    list.append(get('a'))
+    await Promise.resolve()
+    expect(calls.map((c) => [c.id, c.from.zIndex])).toEqual([
+      ['b', 1],
+      ['a', 0],
     ])
   })
 

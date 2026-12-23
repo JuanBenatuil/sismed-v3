@@ -2098,6 +2098,10 @@ button.picker__card:focus-visible {
 .pick-grid .thumb__badge {
   animation: motion-fade var(--motion-quick) ease-out;
 }
+/* Ordenar fotos: la fila que se mueve tapa a la otra al cruzarse. */
+.report-photo {
+  background: var(--surface);
+}
 /* Ventanas de confirmación. */
 .scrim {
   animation: motion-fade var(--motion-dialog) ease-out;
