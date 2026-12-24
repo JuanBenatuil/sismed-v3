@@ -8,8 +8,10 @@ import {
 import { MONTHS, splitBirthDate, type BirthParts } from '../../domain/birthDate'
 import { ageOn, INSURANCES, LIMITS, type Insurance, type Patient } from '../../domain/patient'
 import { splitPhone } from '../../domain/phone'
+import { suggestSalutation } from '../../domain/salutation'
 import { parseBirthDate } from '../../domain/birthDate'
 import { checkRun, cleanRun, formatRun } from '../../domain/run'
+import { SalutationPicker } from '../components/SalutationPicker'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { draftKeys, useDraft } from '../drafts'
 import { focusInvalid } from '../focusInvalid'
@@ -58,6 +60,8 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
       insurance: patient?.insurance,
       insuranceOther: patient?.insuranceOther ?? '',
       email: patient?.email ?? '',
+      // En uno nuevo queda sin definir: se sigue la sugerencia del nombre mientras no se toque.
+      salutation: patient ? (patient.salutation ?? '') : undefined,
       phoneCode: phone.code,
       phoneNumber: phone.number,
     }),
@@ -86,12 +90,17 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
     (e: { target: { value: string } }) =>
       setForm((f) => ({ ...f, birth: { ...f.birth!, [key]: transform(e.target.value) } }))
 
+  const suggestion = suggestSalutation(form.name)
+  /** El que se ve marcado y se guarda: lo elegido o, en un paciente nuevo sin tocarlo, lo sugerido. */
+  const salutation = (form.salutation ?? (patient ? patient.salutation : suggestion)) || undefined
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
+    const input = { ...form, salutation }
     const result = patient
-      ? await updatePatient(store, patient.id, form)
-      : await registerPatient(store, form, new Date(), active?.id)
+      ? await updatePatient(store, patient.id, input)
+      : await registerPatient(store, input, new Date(), active?.id)
     setSaving(false)
     if (result.ok) {
       discard()
@@ -271,6 +280,12 @@ export function PatientFormScreen({ patient, initialRun = '', onSaved, onOpenExi
               </div>
               {error('phoneNumber')}
             </fieldset>
+
+            <SalutationPicker
+              value={salutation}
+              suggestion={suggestion}
+              onChange={(v) => setForm((f) => ({ ...f, salutation: v ?? '' }))}
+            />
           </div>
           <div className="actions">
             <button type="submit" className="btn" disabled={saving}>

@@ -6,6 +6,8 @@ import { isUnsent } from '../../domain/consultation'
 import { INSURANCES, LIMITS, type Insurance, type Patient } from '../../domain/patient'
 import { splitPhone } from '../../domain/phone'
 import { checkRun, cleanRun, formatRun } from '../../domain/run'
+import { suggestSalutation } from '../../domain/salutation'
+import { SalutationButtons, SalutationHint } from '../components/SalutationPicker'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { StageLabel } from '../components/StageLabel'
 import { draftKeys, useDraft } from '../drafts'
@@ -34,6 +36,7 @@ function formFrom(p: Patient, run: string): PatientInput {
     run,
     name: p.name,
     email: p.email ?? '',
+    salutation: p.salutation ?? '',
     birth: splitBirthDate(p.birthDate),
     insurance: p.insurance,
     insuranceOther: p.insuranceOther ?? '',
@@ -106,13 +109,17 @@ export function NuevaConsultaScreen({
     (e: { target: { value: string } }) =>
       setForm((f) => ({ ...f, birth: { ...f.birth!, [key]: transform(e.target.value) } }))
 
+  const suggestion = suggestSalutation(form.name)
+  /** Un paciente nuevo sigue la sugerencia del nombre mientras no se toque; el que ya vino, lo suyo. */
+  const salutation = (form.salutation ?? (existing ? existing.patient.salutation : suggestion)) || undefined
+
   async function submit(e?: FormEvent) {
     e?.preventDefault()
     if (saving) return
     setSaving(true)
     const r = await saveAndStartConsultation(
       store,
-      form,
+      { ...form, salutation },
       existing?.patient,
       new Date(),
       profileId,
@@ -256,16 +263,26 @@ export function NuevaConsultaScreen({
             </div>
             <div className="field">
               <label htmlFor="nv-name">Nombre completo</label>
-              <input
-                id="nv-name"
-                ref={nameRef}
-                value={form.name}
-                onChange={set('name')}
-                placeholder="Nombre y apellidos"
-                maxLength={LIMITS.name}
-                aria-invalid={!!errors.name}
-              />
+              {/* El saludo va al lado: se sugiere mientras se escribe el nombre (#131). */}
+              <div className="name-with-salutation">
+                <input
+                  id="nv-name"
+                  ref={nameRef}
+                  value={form.name}
+                  onChange={set('name')}
+                  placeholder="Nombre y apellidos"
+                  maxLength={LIMITS.name}
+                  aria-invalid={!!errors.name}
+                />
+                <SalutationButtons
+                  value={salutation}
+                  onChange={(v) => setForm((f) => ({ ...f, salutation: v ?? '' }))}
+                />
+              </div>
               {err('name')}
+              {!errors.name && form.name.trim() && (
+                <SalutationHint value={salutation} suggestion={suggestion} />
+              )}
             </div>
             <div className="field">
               <label htmlFor="nv-email">Correo (para enviar el informe)</label>

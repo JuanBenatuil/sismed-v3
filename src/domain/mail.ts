@@ -1,6 +1,6 @@
 import type { Consultation } from './consultation'
 import type { Letterhead } from './letterhead'
-import type { Patient } from './patient'
+import { NEUTRAL_SALUTATION, type Patient } from './patient'
 import { formatRun } from './run'
 
 /** Largos del correo que sale (`subject`, `text`) y, en caracteres visibles, de su formato. */
@@ -16,6 +16,7 @@ export const MAIL_LIMITS = {
 
 /** Datos que se ponen solos en el correo (#120). En el formato van como `{clave}` (ADR 0017). */
 export const MAIL_FIELDS = [
+  { key: 'saludo', label: 'Estimado/a', group: 'Paciente' },
   { key: 'nombre', label: 'Primer nombre', group: 'Paciente' },
   { key: 'nombre_completo', label: 'Nombre completo', group: 'Paciente' },
   { key: 'run', label: 'RUN', group: 'Paciente' },
@@ -131,12 +132,13 @@ export function fillMail(format: MailFormat, values: MailValues): { subject: str
 
 /** Valores de los datos para una consulta. Las fechas llegan ya escritas. */
 export function mailValues(
-  patient: Pick<Patient, 'name' | 'runBody'>,
+  patient: Pick<Patient, 'name' | 'runBody' | 'salutation'>,
   consultation: Pick<Consultation, 'kind' | 'reason'>,
   letterhead: Letterhead,
   dates: { short: string; long: string },
 ): MailValues {
   return {
+    saludo: patient.salutation ?? NEUTRAL_SALUTATION,
     nombre: patient.name.trim().split(/\s+/)[0] ?? '',
     nombre_completo: patient.name.trim(),
     run: formatRun(patient.runBody),

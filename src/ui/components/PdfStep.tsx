@@ -5,9 +5,11 @@ import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
 import { EMPTY_LETTERHEAD, type Letterhead } from '../../domain/letterhead'
 import { activeDesign, type PdfDesign } from '../../domain/pdfDesign'
-import { DEFAULT_MAIL, fillMail, MAIL_LIMITS, mailValues } from '../../domain/mail'
-import { isValidEmail } from '../../domain/patient'
+import { DEFAULT_MAIL, fillMail, mailFieldsIn, MAIL_LIMITS, mailValues } from '../../domain/mail'
+import { isValidEmail, NEUTRAL_SALUTATION, type Salutation } from '../../domain/patient'
 import { unfilledParts } from '../../domain/reportDoc'
+import { suggestSalutation } from '../../domain/salutation'
+import { setSalutation } from '../../application/patients'
 import { composeMail, hasSignature } from '../../domain/mailSignature'
 import { mailLogo } from '../images'
 import { useBackup, useBackupState } from '../backup'
@@ -15,11 +17,12 @@ import { Attachments } from './Attachments'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Icon } from './Icon'
 import { PdfView } from './PdfView'
+import { SalutationPicker } from './SalutationPicker'
 import { focusInvalid } from '../focusInvalid'
 import { formatDate, formatLongDate, formatMoment } from '../format'
 import { isPending, useUploads } from '../uploads'
 import { useProfiles } from '../profiles'
-import { useLoad, useStorage } from '../storage'
+import { notifyDataChanged, useLoad, useStorage } from '../storage'
 
 /** JPEG y PNG van directo al PDF; otros formatos (webp, etc.) se pasan a JPEG. */
 async function toPdfPhoto(blob: Blob, label?: string): Promise<PdfPhoto> {
@@ -175,6 +178,12 @@ export function PdfStep({
     }),
   )
 
+  const asksSalutation = mailFieldsIn(profile?.mail ?? DEFAULT_MAIL).some((f) => f.key === 'saludo')
+  const chooseSalutation = async (value: Salutation | undefined) => {
+    await setSalutation(store, patient.id, value)
+    notifyDataChanged()
+  }
+
   const signed =
     profile?.mail?.signature !== false &&
     hasSignature({ letterhead: letterhead ?? EMPTY_LETTERHEAD, hasLogo: Boolean(design.logo) })
@@ -209,6 +218,7 @@ export function PdfStep({
           pdf={current?.blob}
           fileName={fileName(patient, consultation)}
           mail={mail}
+          onSalutation={asksSalutation ? chooseSalutation : undefined}
           signed={signed}
           compose={compose}
           notes={[
@@ -249,6 +259,7 @@ function SendCard({
   pdf,
   fileName,
   mail,
+  onSalutation,
   signed,
   compose,
   notes,
@@ -262,6 +273,8 @@ function SendCard({
   pdf?: Blob
   fileName: string
   mail: { subject: string; text: string }
+  /** Solo si el formato del correo lleva el saludo: guarda el elegido en la ficha. */
+  onSalutation?: (value: Salutation | undefined) => Promise<void>
   /** El correo lleva la firma al pie. */
   signed: boolean
   compose: (
@@ -276,8 +289,19 @@ function SendCard({
   const backup = useBackup()
   const state = useBackupState()
   const [to, setTo] = useState(consultation.sentTo ?? patient.email ?? '')
-  const [subject, setSubject] = useState(mail.subject)
-  const [text, setText] = useState(mail.text)
+  // Sin editar, asunto y mensaje siguen al formato y a la ficha.
+  const [ownSubject, setSubject] = useState<string>()
+  const [ownText, setText] = useState<string>()
+  const subject = ownSubject ?? mail.subject
+  const text = ownText ?? mail.text
+  /** Elegir el saludo también lo cambia en un asunto o mensaje ya editados a mano. */
+  const pickSalutation = (value: Salutation | undefined) => {
+    const before = patient.salutation ?? NEUTRAL_SALUTATION
+    const swap = (s: string | undefined) => s?.replace(before, value ?? NEUTRAL_SALUTATION)
+    setSubject(swap)
+    setText(swap)
+    void onSalutation?.(value)
+  }
   const [subjectError, setSubjectError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -393,6 +417,13 @@ function SendCard({
               />
               {error && <span className="field__hint field__hint--error">{error}</span>}
             </div>
+            {onSalutation && (
+              <SalutationPicker
+                value={patient.salutation}
+                suggestion={suggestSalutation(patient.name)}
+                onChange={pickSalutation}
+              />
+            )}
             {!readOnly && (
               <>
                 <div ref={attachmentsRef}>
