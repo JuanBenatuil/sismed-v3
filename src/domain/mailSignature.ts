@@ -63,6 +63,25 @@ export function withoutClosing(text: string, l: Letterhead): string {
 
 const FONT = 'font-family:Arial,Helvetica,sans-serif;'
 
+/** Botón para opinar sobre la atención (#137). */
+export interface MailReview {
+  link: string
+  color: string
+}
+
+export const REVIEW_LABEL = 'Deje su opinión'
+
+/** La despedida y lo que la sigue (nombre, especialidad): el botón va justo antes. */
+const CLOSING =
+  /\n[^\S\n]*(?:saludos|un saludo|atentamente|atte\b|cordialmente|se despide)[^\n]{0,40}(?:\n[^\n]*){0,3}$/i
+
+// Tabla con fondo y no una imagen: se ve aunque el programa de correo las bloquee.
+const buttonHtml = ({ link, color }: MailReview) =>
+  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0"><tr>` +
+  `<td bgcolor="${color}" style="background:${color};border-radius:6px">` +
+  `<a href="${esc(link)}" style="${FONT}display:inline-block;padding:11px 22px;font-size:14px;font-weight:bold;` +
+  `color:#ffffff;text-decoration:none">${REVIEW_LABEL}</a></td></tr></table>`
+
 function signatureHtml({ letterhead: l, colors, logo }: MailSignature): string {
   const data = [
     l.name && `<div style="font-size:15px;font-weight:bold;color:${colors.primary}">${esc(l.name)}</div>`,
@@ -88,27 +107,31 @@ export const hasSignature = ({ letterhead: l, hasLogo }: { letterhead: Letterhea
   Boolean(l.name || l.specialty || contactLines(l).length || hasLogo)
 
 /**
- * Cuerpo del correo que sale. Con firma, o con un enlace en el mensaje, lleva HTML y, para los programas que
+ * Cuerpo del correo que sale. Con firma, botón o un enlace en el mensaje, lleva HTML y, para los programas que
  * no lo muestran, lo mismo en texto. Los adjuntos grandes van al final como enlaces a Drive (#83).
  */
 export function composeMail(
   message: string,
   signature?: MailSignature,
   attachments: Attachment[] = [],
+  review?: MailReview,
 ): { text: string; html?: string } {
   const links = attachmentsText(attachments)
   const signed =
     signature && hasSignature({ ...signature, hasLogo: Boolean(signature.logo) }) ? signature : undefined
-  // Sin firma ni enlaces no hace falta HTML.
-  if (!signed && message.search(URL_IN_TEXT) < 0) return { text: message + links }
-  let body = message
-  let text = message
-  if (signed) {
-    const l = signed.letterhead
-    body = withoutClosing(message, l)
+  // Sin firma, botón ni enlaces no hace falta HTML.
+  if (!signed && !review && message.search(URL_IN_TEXT) < 0) return { text: message + links }
+  const l = signed?.letterhead
+  const body = l ? withoutClosing(message, l) : message
+  // El botón parte el mensaje antes de la despedida; si no la hay, va al final.
+  const at = review ? body.search(CLOSING) : -1
+  const before = at < 0 ? body : body.slice(0, at).trimEnd()
+  const after = at < 0 ? '' : body.slice(at).trimStart()
+  let text = review ? [before, `${REVIEW_LABEL}: ${review.link}`, after].filter(Boolean).join('\n\n') : body
+  if (l) {
     // Si el mensaje ya cerraba con el nombre, la firma ocupa su lugar; si no, va aparte.
     const gap = body === message.trimEnd() ? '\n\n' : '\n'
-    text = body + gap + [l.name, l.specialty, ...contactLines(l)].filter(Boolean).join('\n')
+    text += gap + [l.name, l.specialty, ...contactLines(l)].filter(Boolean).join('\n')
   }
   text += links
   const items = attachments
@@ -118,9 +141,13 @@ export function composeMail(
         : esc(`${a.name}: ${a.link}`),
     )
     .join('<br>')
+  const prose = (t: string) => linked(t).replace(/\n/g, '<br>')
   const html =
     '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"></head><body style="margin:0">' +
-    `<div style="${FONT}font-size:15px;line-height:1.5;color:#222222">${linked(body).replace(/\n/g, '<br>')}</div>` +
+    `<div style="${FONT}font-size:15px;line-height:1.5;color:#222222">` +
+    prose(before) +
+    (review ? buttonHtml(review) + prose(after) : '') +
+    '</div>' +
     (signed ? signatureHtml(signed) : '') +
     (items
       ? `<div style="${FONT}font-size:14px;line-height:1.6;color:#222222;margin-top:20px">Adjuntos:<br>${items}</div>`
