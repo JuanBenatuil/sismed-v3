@@ -157,6 +157,27 @@ describe('Consulta', () => {
     )
   })
 
+  it('al rotular, Enter pasa a la foto siguiente sin soltar el teclado', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b')])
+    await screen.findByText('2 tomadas')
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
+    await user.click(await screen.findByRole('button', { name: 'Ver en grande la foto 1 del informe' }))
+    // El cursor ya está en el rótulo.
+    await user.keyboard('Uno{Enter}Dos')
+    expect(screen.getByRole('dialog', { name: 'Foto 2 de 2' })).toBeInTheDocument()
+    await user.keyboard('{Shift>}{Enter}{/Shift}')
+    expect(within(screen.getByRole('dialog')).getByRole('textbox')).toHaveValue('Uno')
+    await user.keyboard('{Enter}')
+    expect(within(screen.getByRole('dialog')).getByRole('textbox')).toHaveValue('Dos')
+    // En la última, Enter guarda y cierra.
+    await user.keyboard('{Enter}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByDisplayValue('Uno')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('Dos')).toBeInTheDocument()
+  })
+
   it('sin fotos se puede seguir directo al informe', async () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)

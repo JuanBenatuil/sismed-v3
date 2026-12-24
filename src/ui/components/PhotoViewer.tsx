@@ -6,7 +6,7 @@ import { Icon } from './Icon'
 
 /**
  * Foto en grande (#116). Flechas para pasar, Escape cierra. Con `onToggle` se elige o quita del informe;
- * con `onLabel` se le escribe el rótulo mirándola.
+ * con `onLabel` se le escribe el rótulo mirándola: Enter pasa a la siguiente y Mayús+Enter vuelve.
  */
 export function PhotoViewer({
   photo,
@@ -59,7 +59,12 @@ export function PhotoViewer({
           <h2 className="card__title truncate" title={name}>
             {name}
           </h2>
-          <button data-autofocus type="button" className="btn btn--secondary btn--sm" onClick={close}>
+          <button
+            data-autofocus={onLabel ? undefined : true}
+            type="button"
+            className="btn btn--secondary btn--sm"
+            onClick={close}
+          >
             Cerrar
           </button>
         </div>
@@ -87,12 +92,24 @@ export function PhotoViewer({
             <label className="field viewer__label">
               <span className="sr-only">Rótulo de la foto {n}</span>
               <input
+                data-autofocus
                 value={label}
                 maxLength={CONSULTATION_LIMITS.photoLabel}
                 placeholder="Rótulo de la foto"
                 onChange={(e) => setDraft({ id: photo.id, text: e.target.value })}
                 onBlur={commit}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                  e.preventDefault()
+                  if (e.shiftKey) {
+                    if (n > 1) step(-1)
+                  } else if (n < total) step(1)
+                  else close()
+                }}
               />
+              <span className="field__hint">
+                {n < total ? 'Enter: siguiente foto · Mayús+Enter: anterior' : 'Enter: guardar y cerrar'}
+              </span>
             </label>
           )}
           <button
