@@ -5,6 +5,7 @@ import {
   invalidateToken,
   loadGis,
   onAuthChange,
+  readingGranted,
   rememberEmail,
   requestToken,
   tokenOrThrow,
@@ -44,8 +45,15 @@ export class GoogleAuth implements AuthPort {
     return trackingGranted()
   }
   async enableTracking() {
-    await requestToken('', true)
+    await requestToken('', { tracking: true })
     return trackingGranted()
+  }
+  canRead() {
+    return readingGranted()
+  }
+  async enableReading() {
+    await requestToken('', { reading: true })
+    return readingGranted()
   }
   disconnect() {
     disconnect()

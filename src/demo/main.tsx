@@ -26,12 +26,19 @@ const SYNC_DB = 'sismed-demo-sync'
 
 /**
  * El correo no sale de este equipo. Para probar Enviados (#125): si la dirección dice "rebota", rebota
- * al tiro; si dice "nada", nunca contestan; cualquier otra contesta a los 20 segundos.
+ * al tiro; si dice "nada", nunca contestan; cualquier otra contesta a los 20 segundos. Si dice "largo",
+ * contesta algo larguísimo y con HTML, que debe verse como texto (#139).
  */
 const demoMail: MailPort = {
   async send(mail) {
     await new Promise((done) => setTimeout(done, 700))
-    const what = /rebota/i.test(mail.to) ? 'rebote' : /nada/i.test(mail.to) ? 'nada' : 'respuesta'
+    const what = /rebota/i.test(mail.to)
+      ? 'rebote'
+      : /nada/i.test(mail.to)
+        ? 'nada'
+        : /largo/i.test(mail.to)
+          ? 'largo'
+          : 'respuesta'
     return { threadId: `${what}-${Date.now()}` }
   },
   async readThread(threadId) {
@@ -39,10 +46,21 @@ const demoMail: MailPort = {
     const at = (ms: number) => new Date(Number(sent) + ms).toISOString()
     const own = { kind: 'propio' as const, at: at(0) }
     if (what === 'rebote') return [own, { kind: 'rebote', at: at(1000) }]
-    if (what === 'respuesta' && Date.now() > Number(sent) + 20_000)
-      return [own, { kind: 'respuesta', at: at(20_000) }]
+    if ((what === 'respuesta' || what === 'largo') && Date.now() > Number(sent) + 20_000)
+      return [own, { kind: 'respuesta', at: at(20_000), id: threadId }]
     return [own]
   },
+  async readReply(id) {
+    await new Promise((done) => setTimeout(done, 600))
+    const [what, sent] = id.split('-')
+    const text =
+      what === 'largo'
+        ? `<b>Hola</b> <script>alert(1)</script>\n${'palabrasinespacios'.repeat(12)}\n${'Me sigue doliendo la garganta.\n'.repeat(40)}`
+        : 'Hola doctora, me llegó el informe, muchas gracias.\n\nUna duda: ¿la hora de control es en marzo o en abril?'
+    const when = new Date(Number(sent) + 20_000).toISOString()
+    return { thread: id, at: when, from: 'paciente@ejemplo.cl', text, attachments: what === 'largo' ? 2 : 0 }
+  },
+  threadUrl: () => 'https://mail.google.com/',
 }
 
 async function start() {
@@ -95,6 +113,12 @@ async function start() {
     },
     canTrack: () => localStorage.getItem('demo-seguimiento') === '1',
     enableTracking: async () => {
+      localStorage.setItem('demo-seguimiento', '1')
+      return true
+    },
+    canRead: () => localStorage.getItem('demo-lectura') === '1',
+    enableReading: async () => {
+      localStorage.setItem('demo-lectura', '1')
       localStorage.setItem('demo-seguimiento', '1')
       return true
     },

@@ -7,6 +7,7 @@ export function fakeAuth() {
     token: false,
     renewals: 0,
     tracking: false,
+    reading: false,
     email: () => a.mail,
     hasToken: () => a.token,
     prepare: async () => {},
@@ -22,6 +23,8 @@ export function fakeAuth() {
     },
     canTrack: () => a.tracking,
     enableTracking: async () => (a.tracking = true),
+    canRead: () => a.reading,
+    enableReading: async () => (a.reading = true),
     disconnect: () => {
       a.mail = null
       a.token = false

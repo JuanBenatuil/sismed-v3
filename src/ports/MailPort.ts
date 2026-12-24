@@ -1,4 +1,4 @@
-import type { ThreadMessage } from '../domain/delivery'
+import type { Reply, ThreadMessage } from '../domain/delivery'
 
 export interface OutgoingMail {
   to: string
@@ -17,4 +17,8 @@ export interface MailPort {
   send(mail: OutgoingMail): Promise<{ threadId?: string } | void>
   /** Mensajes de una conversación, sin su texto. Vacío si ya no existe. Necesita el permiso de seguimiento. */
   readThread?(threadId: string): Promise<ThreadMessage[]>
+  /** El texto de una respuesta, o nada si ya no existe. Necesita el permiso de lectura (ADR 0021). */
+  readReply?(messageId: string): Promise<Reply | undefined>
+  /** Dirección web de una conversación en el correo de la cuenta. */
+  threadUrl?(threadId: string, email: string): string
 }

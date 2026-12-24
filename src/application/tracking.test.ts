@@ -3,7 +3,14 @@ import { MemoryStorage } from '../adapters/memory/MemoryStorage'
 import type { ThreadMessage } from '../domain/delivery'
 import type { MailPort } from '../ports/MailPort'
 import { makeConsultation, makePatient } from '../test/storageContract'
-import { checkDeliveries, confirmReceived, sentReports, TRACK_BATCH, undoReceived } from './tracking'
+import {
+  checkDeliveries,
+  confirmReceived,
+  readReplies,
+  sentReports,
+  TRACK_BATCH,
+  undoReceived,
+} from './tracking'
 
 const now = new Date('2026-12-24T12:00:00.000Z')
 const sentAt = '2026-12-20T12:00:00.000Z'
@@ -79,5 +86,31 @@ describe('seguimiento de informes enviados (#125)', () => {
     await undoReceived(store, consultation)
     expect(await store.getConsultation(c.id)).toEqual(c)
     expect(await sentReports(store, 'otro', now)).toEqual([])
+  })
+
+  it('baja el texto solo de las respuestas a ese informe, la última primero (#139)', async () => {
+    const asked: string[] = []
+    const later = { ...reply, at: '2026-12-22T09:00:00.000Z' }
+    const mail: MailPort = {
+      ...mailWith({
+        t1: [
+          { ...own, id: 'mío' },
+          { ...reply, id: 'r1' },
+          { ...reply, kind: 'automatico', id: 'auto' },
+        ],
+        t2: [
+          { ...own, kind: 'rebote', id: 'rebote' },
+          { ...later, id: 'r2' },
+          { ...later, id: 'borrada' },
+        ],
+      }),
+      readReply: async (id) => {
+        asked.push(id)
+        return id === 'borrada' ? undefined : { thread: 't', at: '', from: '', text: id, attachments: 0 }
+      },
+    }
+    const c = makeConsultation('p1', { sentAt, mailThreads: ['t1', 't2'] })
+    expect((await readReplies(mail, c)).map((r) => r.text)).toEqual(['r2', 'r1'])
+    expect(asked.sort()).toEqual(['borrada', 'r1', 'r2'])
   })
 })

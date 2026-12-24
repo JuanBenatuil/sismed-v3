@@ -19,7 +19,16 @@ Sección **Enviados** en el menú, con los envíos de los últimos 30 días del 
 - Si Gmail falla, el respaldo sigue igual y se reintenta solo.
 - Sin internet o sin el permiso, la lista se ve igual y se marca a mano.
 
-## Fuera
-Recordatorios automáticos al paciente y leer lo que respondió.
+## Leer la respuesta (#139)
+- En Recibidos, "Ver respuesta" junto a los que respondieron abre una ventana con lo que contestó, desde qué
+  dirección y cuándo; si hay varias respuestas, la última primero.
+- La primera vez explica el permiso y lo pide. Quien no lo da sigue con el seguimiento igual, y puede usar
+  "Abrir en Gmail".
+- Solo se baja el texto de las respuestas a ese informe, al apretar el botón. No se guarda en el equipo ni en Drive.
+- Se muestra como texto, sin el informe citado debajo y cortado a 5.000 letras. Los adjuntos solo se cuentan.
 
-Permiso y alternativas: [ADR 0019](../../decisions/0019-seguimiento-de-informes.md).
+## Fuera
+Recordatorios automáticos al paciente.
+
+Permisos y alternativas: [ADR 0019](../../decisions/0019-seguimiento-de-informes.md) y
+[ADR 0021](../../decisions/0021-leer-respuestas.md).

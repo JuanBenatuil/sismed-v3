@@ -10,9 +10,10 @@ import {
 import { doneFile } from '../application/cloudRecords'
 import { addAttachment, removeAttachment } from '../application/consultations'
 import { runPull } from '../application/pull'
-import { checkDeliveries } from '../application/tracking'
+import { checkDeliveries, readReplies } from '../application/tracking'
 import { notifyDataChanged } from './storage'
 import { Uploads } from './uploads'
+import type { Consultation } from '../domain/consultation'
 import type { Profile } from '../domain/profile'
 import type { AuthPort } from '../ports/AuthPort'
 import { NeedsReconnect, type CloudPort, type UploadedFile } from '../ports/CloudPort'
@@ -45,6 +46,8 @@ export type BackupState = {
   tracking: boolean
   trackedAt?: string
   trackFailed?: boolean
+  /** Se puede leer en la app lo que contestaron (#139). */
+  reading: boolean
 }
 
 const OFF: BackupState = {
@@ -59,6 +62,7 @@ const OFF: BackupState = {
   stuck: false,
   closing: false,
   tracking: false,
+  reading: false,
 }
 
 type Deps = {
@@ -129,6 +133,7 @@ export class BackupController {
       email: deps.auth.email(),
       online: navigator.onLine,
       tracking: deps.auth.canTrack(),
+      reading: deps.auth.canRead(),
     }
   }
 
@@ -149,7 +154,11 @@ export class BackupController {
     document.addEventListener('visibilitychange', onVisible)
     document.addEventListener('click', onClick, true)
     const offAuth = this.deps.auth.onChange(() =>
-      this.set({ email: this.deps.auth.email(), tracking: this.deps.auth.canTrack() }),
+      this.set({
+        email: this.deps.auth.email(),
+        tracking: this.deps.auth.canTrack(),
+        reading: this.deps.auth.canRead(),
+      }),
     )
     this.uploads.resume()
     let ticks = 0
@@ -381,6 +390,29 @@ export class BackupController {
     return tracking
   }
 
+  /** Pide el permiso para leer respuestas. Llamar dentro de un clic. Devuelve si el médico lo dio. */
+  async enableReading() {
+    const { auth } = this.deps
+    const reading = await auth.enableReading()
+    // Leer incluye el seguimiento.
+    this.set({ reading, tracking: auth.canTrack() })
+    return reading
+  }
+
+  /** Lo que contestó el paciente. Llamar dentro de un clic (puede tener que renovar el acceso). */
+  async readReplies(c: Consultation) {
+    const { mail, auth } = this.deps
+    if (!mail?.readThread || !mail.readReply) return []
+    if (!auth.hasToken()) await auth.renew()
+    return readReplies(mail, c)
+  }
+
+  /** Dónde ver una conversación en el correo de la cuenta conectada. */
+  threadUrl(threadId?: string) {
+    const { email } = this.state
+    return threadId && email ? this.deps.mail?.threadUrl?.(threadId, email) : undefined
+  }
+
   private profileName = (id?: string) =>
     this.deps.profiles.list().find((p) => p.id === id)?.name ?? 'Sin perfil'
 
@@ -484,7 +516,14 @@ export class BackupController {
   disconnect() {
     this.deps.auth.disconnect()
     this.uploads.clear()
-    this.set({ email: null, phase: 'idle', error: undefined, tracking: false, trackedAt: undefined })
+    this.set({
+      email: null,
+      phase: 'idle',
+      error: undefined,
+      tracking: false,
+      reading: false,
+      trackedAt: undefined,
+    })
   }
 
   /**

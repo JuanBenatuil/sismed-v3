@@ -138,4 +138,24 @@ describe('seguimiento en Gmail (#125)', () => {
     await expect(gmail(401, {}).readThread('t1')).rejects.toBeInstanceOf(NeedsReconnect)
     await expect(gmail(403, {}).readThread('t1')).rejects.toThrow('403')
   })
+
+  it('lee el texto de una respuesta y arma su enlace a Gmail', async () => {
+    const urls: string[] = []
+    const data = btoa('Gracias').replace(/=+$/, '')
+    const body = { ...message({ From: 'Ana <ana@ejemplo.cl>' }), id: 'm2', threadId: 't1' }
+    const full = { ...body, payload: { ...body.payload, mimeType: 'text/plain', body: { data } } }
+    const g = gmail(200, full, urls)
+    expect(await g.readReply('m2')).toEqual({
+      thread: 't1',
+      at: '2026-12-20T22:38:20.000Z',
+      from: 'ana@ejemplo.cl',
+      text: 'Gracias',
+      attachments: 0,
+    })
+    expect(urls[0]).toMatch(/\/messages\/m2\?format=full$/)
+    expect(await gmail(404, {}).readReply('m2')).toBeUndefined()
+    expect(g.threadUrl('t1', 'a+b@ejemplo.cl')).toBe(
+      'https://mail.google.com/mail/?authuser=a%2Bb%40ejemplo.cl#all/t1',
+    )
+  })
 })
