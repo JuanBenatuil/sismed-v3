@@ -1581,6 +1581,109 @@ button.picker__card:focus-visible {
   }
 }
 
+/* Correo del informe (#120): formato con datos automáticos | cómo le llega al paciente */
+.send-card__body > .mail-format__message {
+  flex: 1 0 auto;
+}
+.mail-format__message .mail-edit__box {
+  flex: 1;
+  display: flex;
+}
+.mail-edit {
+  flex: 1;
+  min-width: 0;
+  min-height: 130px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-base);
+  font-weight: 400;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mail-edit--line {
+  min-height: 42px;
+}
+.mail-edit[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.mail-edit p {
+  margin: 0;
+}
+.mail-field {
+  padding: 1px 5px;
+  border-radius: var(--radius-control);
+  background: var(--primary-soft);
+  color: var(--primary-soft-text);
+  font-weight: 500;
+  cursor: default;
+}
+.mail-field.ProseMirror-selectednode {
+  outline: 2px solid var(--primary);
+}
+.mail-data {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.mail-data__row {
+  display: flex;
+  gap: var(--space-2);
+}
+.mail-data__row > span {
+  flex: 0 0 4.6em;
+  line-height: 30px;
+}
+.mail-data__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+.mail-data__add {
+  height: 30px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.mail-data__add:hover:not(:disabled) {
+  border-color: var(--field-border);
+  background: var(--bg);
+}
+.mail-data__add:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.mail-preview {
+  max-width: none;
+  overflow-y: auto;
+}
+.mail-preview__subject {
+  margin: 0;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mail-preview__text {
+  margin: 0;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mail-preview__foot {
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
 /* Importar historial (#62): pacientes | por revisar, cada lista se desplaza dentro de su panel */
 .import {
   display: flex;

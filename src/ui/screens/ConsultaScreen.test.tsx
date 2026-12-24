@@ -365,6 +365,14 @@ describe('Enviar por correo', () => {
         .compareDocumentPosition(screen.getByLabelText('Mensaje')) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect((screen.getByLabelText('Mensaje') as HTMLTextAreaElement).value).toContain('Hola Paciente:')
+    // El asunto se ve y se puede cambiar para este envío, pero no dejar vacío (#120).
+    const asunto = screen.getByLabelText('Asunto')
+    expect((asunto as HTMLInputElement).value).toMatch(/^Informe de Nasofibroscopía del/)
+    await user.clear(asunto)
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    expect(screen.getByText('Escribe el asunto.')).toBeInTheDocument()
+    expect(asunto).toHaveFocus()
+    await user.type(asunto, 'Informe de Nasofibroscopía del control')
     await user.clear(screen.getByLabelText('Correo del paciente'))
     await user.type(screen.getByLabelText('Correo del paciente'), 'no-es-correo')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))

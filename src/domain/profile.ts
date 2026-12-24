@@ -1,4 +1,5 @@
 import { cleanLetterhead, type Letterhead } from './letterhead'
+import { cleanMail, type MailFormat } from './mail'
 import { cleanDesigns, isValidLogo, type PdfDesign } from './pdfDesign'
 import { cleanTemplates, DEFAULT_TEMPLATES, type ReportTemplate } from './reportTemplate'
 
@@ -15,6 +16,8 @@ export interface Profile {
   designId?: string
   /** Imagen de la firma o timbre del médico (PNG o JPEG como data URL), va sobre la línea de firma (#58). */
   signature?: string
+  /** Formato del correo con el informe (#120); sin él se usa el de la app. */
+  mail?: MailFormat
   createdAt: string
   updatedAt: string
 }
@@ -79,6 +82,7 @@ export function parseProfiles(raw: unknown): Profile[] {
       ...(Array.isArray(p.designs) && p.designs.length ? { designs: cleanDesigns(p.designs) } : {}),
       ...(typeof p.designId === 'string' ? { designId: p.designId } : {}),
       ...(isValidSignature(p.signature) ? { signature: p.signature } : {}),
+      ...(cleanMail(p.mail) ? { mail: cleanMail(p.mail) } : {}),
       createdAt: String(p.createdAt ?? ''),
       updatedAt: String(p.updatedAt ?? ''),
     }))

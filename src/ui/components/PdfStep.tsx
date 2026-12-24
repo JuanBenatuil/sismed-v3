@@ -5,7 +5,7 @@ import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
 import { EMPTY_LETTERHEAD, type Letterhead } from '../../domain/letterhead'
 import { activeDesign, type PdfDesign } from '../../domain/pdfDesign'
-import { MAIL_LIMITS, reportMessage, reportSubject } from '../../domain/mail'
+import { DEFAULT_MAIL, fillMail, MAIL_LIMITS, mailValues } from '../../domain/mail'
 import { isValidEmail } from '../../domain/patient'
 import { unfilledParts } from '../../domain/reportDoc'
 import { useBackup, useBackupState } from '../backup'
@@ -14,7 +14,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { Icon } from './Icon'
 import { PdfView } from './PdfView'
 import { focusInvalid } from '../focusInvalid'
-import { formatDate, formatMoment } from '../format'
+import { formatDate, formatLongDate, formatMoment } from '../format'
 import { isPending, useUploads } from '../uploads'
 import { useProfiles } from '../profiles'
 import { useLoad, useStorage } from '../storage'
@@ -164,7 +164,14 @@ export function PdfStep({
   const current = result?.key === key ? result : undefined
   const url = current?.url
   const error = current?.error
-  const doctor = letterhead?.name || ''
+  /** Asunto y mensaje según el formato del médico, con los datos de esta consulta (#120). */
+  const mail = fillMail(
+    profile?.mail ?? DEFAULT_MAIL,
+    mailValues(patient, consultation, letterhead ?? EMPTY_LETTERHEAD, {
+      short: formatDate(consultation.date),
+      long: formatLongDate(consultation.date),
+    }),
+  )
 
   return (
     <div className="split split--fill">
@@ -184,7 +191,7 @@ export function PdfStep({
           photoCount={photos.length}
           pdf={current?.blob}
           fileName={fileName(patient, consultation)}
-          doctor={doctor}
+          mail={mail}
           notes={[
             ...(noLetterhead && !readOnly ? ['El PDF va sin membrete. Complétalo en Ajustes.'] : []),
             ...(current?.missing
@@ -222,7 +229,7 @@ function SendCard({
   photoCount,
   pdf,
   fileName,
-  doctor,
+  mail,
   notes,
   readOnly,
   download,
@@ -233,7 +240,7 @@ function SendCard({
   photoCount: number
   pdf?: Blob
   fileName: string
-  doctor: string
+  mail: { subject: string; text: string }
   notes: string[]
   readOnly?: ReactNode
   download: ReactNode
@@ -241,9 +248,10 @@ function SendCard({
 }) {
   const backup = useBackup()
   const state = useBackupState()
-  const dateLabel = formatDate(consultation.date)
   const [to, setTo] = useState(consultation.sentTo ?? patient.email ?? '')
-  const [text, setText] = useState(() => reportMessage(patient.name, consultation.kind, dateLabel, doctor))
+  const [subject, setSubject] = useState(mail.subject)
+  const [text, setText] = useState(mail.text)
+  const [subjectError, setSubjectError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [sentBefore] = useState(consultation.sentAt)
@@ -276,6 +284,11 @@ function SendCard({
       setTimeout(focusInvalid, 0)
       return
     }
+    if (!subject.trim()) {
+      setSubjectError('Escribe el asunto.')
+      setTimeout(focusInvalid, 0)
+      return
+    }
     askNext()
   }
   /** Lo que falta preguntar antes de enviar, de a una ventana; sin nada pendiente, se envía. */
@@ -299,7 +312,7 @@ function SendCard({
     backup
       .queueMail(consultation.id, pdf, {
         to: clean,
-        subject: reportSubject(consultation.kind, dateLabel),
+        subject: subject.trim(),
         // Los adjuntos van como enlaces a Drive: Gmail no deja mandar archivos grandes (#83).
         text: text.slice(0, MAIL_LIMITS.text) + attachmentsText(saved?.attachments),
         fileName,
@@ -367,6 +380,20 @@ function SendCard({
                     onDetach={(fileId) => void backup.detach(consultation.id, fileId)}
                     disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
                   />
+                </div>
+                <div className="field">
+                  <label htmlFor="mail-subject">Asunto</label>
+                  <input
+                    id="mail-subject"
+                    value={subject}
+                    maxLength={MAIL_LIMITS.subject}
+                    aria-invalid={subjectError ? true : undefined}
+                    onChange={(e) => {
+                      setSubject(e.target.value)
+                      setSubjectError('')
+                    }}
+                  />
+                  {subjectError && <span className="field__hint field__hint--error">{subjectError}</span>}
                 </div>
                 <div className="field">
                   <label htmlFor="mail-text">Mensaje</label>

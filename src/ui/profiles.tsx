@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cleanLetterhead, EMPTY_LETTERHEAD, type Letterhead } from '../domain/letterhead'
+import { cleanMail, type MailFormat } from '../domain/mail'
 import { cleanDesigns, type PdfDesign } from '../domain/pdfDesign'
 import { cleanTemplates, type ReportTemplate } from '../domain/reportTemplate'
 import {
@@ -54,6 +55,8 @@ type Ctx = {
       designId?: string
       /** Imagen de la firma; null la quita. */
       signature?: string | null
+      /** Formato del correo (#120). El de la app no se guarda. */
+      mail?: MailFormat
     },
   ) => void
 }
@@ -108,6 +111,7 @@ export function ProfilesProvider({ children }: { children: ReactNode }) {
                   ...(changes.signature && isValidSignature(changes.signature)
                     ? { signature: changes.signature }
                     : {}),
+                  ...(changes.mail ? { mail: cleanMail(changes.mail) } : {}),
                   updatedAt: now,
                 }
               : p,

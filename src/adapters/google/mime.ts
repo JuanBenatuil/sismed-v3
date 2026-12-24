@@ -8,7 +8,14 @@ function b64(bytes: Uint8Array) {
 const wrap = (s: string) => s.replace(/.{1,76}/g, '$&\r\n')
 const utf8 = (s: string) => b64(new TextEncoder().encode(s))
 /** Encabezado con tildes (RFC 2047). */
-const word = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${utf8(s)}?=`)
+const word64 = (s: string) => `=?UTF-8?B?${utf8(s)}?=`
+const word = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : word64(s))
+/** Asunto con tildes, en trozos de menos de 75 caracteres como pide la RFC 2047 (ahora lo escribe el médico, #120). */
+function subjectHeader(s: string) {
+  if (/^[\x20-\x7e]*$/.test(s)) return s
+  // Una letra ocupa a lo más 4 bytes: 11 letras dan 60 caracteres en base64, sin cortar ninguna.
+  return (s.match(/.{1,11}/gu) ?? []).map(word64).join('\r\n ')
+}
 /** Sin saltos de línea: evita inyectar encabezados. */
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').trim()
 
@@ -19,7 +26,7 @@ export async function buildMime(mail: OutgoingMail, boundary = `sismed-${crypto.
   const content = b64(new Uint8Array(await file.content.arrayBuffer()))
   return [
     `To: ${oneLine(mail.to)}`,
-    `Subject: ${word(oneLine(mail.subject))}`,
+    `Subject: ${subjectHeader(oneLine(mail.subject))}`,
     'MIME-Version: 1.0',
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
     '',

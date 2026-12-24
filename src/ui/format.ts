@@ -7,6 +7,11 @@ export function formatDate(isoOrDay: string): string {
   return dateFmt.format(d).replace('.', '')
 }
 
+const longDateFmt = new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })
+
+/** "24 de diciembre de 2026", de un día AAAA-MM-DD. */
+export const formatLongDate = (day: string) => longDateFmt.format(new Date(`${day}T12:00:00`))
+
 export const formatTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })
 

@@ -22,3 +22,4 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | [0014](0014-informe-con-formato.md) | Informe con formato: marcas mínimas en texto y editor TipTap, nunca HTML | Aceptada |
 | [0015](0015-comprimir-videos.md) | Comprimir los videos en el dispositivo antes de subirlos (30 fps, 720p) | Aceptada |
 | [0016](0016-sincronizar-comparando-la-lista.md) | Sincronizar comparando la lista completa; lo abierto va oculto | Aceptada |
+| [0017](0017-formato-del-correo.md) | El formato del correo es texto con datos entre llaves, guardado en el perfil | Propuesta |

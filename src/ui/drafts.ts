@@ -21,6 +21,8 @@ export const draftKeys = {
   consultation: (profileId = '', run = '') => `sismed.consultDraft.${profileId}.${run}`,
   /** `patientId`: edición de una ficha; sin él, paciente nuevo. */
   patient: (profileId = '', patientId = '') => `sismed.patientDraft.${profileId}.${patientId}`,
+  /** Formato del correo del informe (#120). */
+  mail: (profileId = '') => `sismed.mailDraft.${profileId}`,
 }
 
 /**
