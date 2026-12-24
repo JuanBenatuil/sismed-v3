@@ -101,7 +101,8 @@ export function InicioScreen({
                 {open.map((item) => {
                   const { consultation: c, patient: p, step } = item
                   return (
-                    <li key={c.id} className="home__row">
+                    // Toda la fila abre la consulta; con el teclado, el botón "Seguir".
+                    <li key={c.id} className="home__row" onClick={() => onOpenConsultation(c.id, p.id)}>
                       <span className="num muted small">{formatMoment(c.createdAt, today)}</span>
                       <span className="home__name truncate" title={p.name}>
                         {p.name}
@@ -113,7 +114,6 @@ export function InicioScreen({
                         <button
                           type="button"
                           className="btn btn--secondary btn--sm"
-                          onClick={() => onOpenConsultation(c.id, p.id)}
                           aria-label={`Seguir la consulta de ${p.name}`}
                         >
                           Seguir
@@ -121,7 +121,10 @@ export function InicioScreen({
                         <button
                           type="button"
                           className="link home__discard small"
-                          onClick={() => setDiscard(item)}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setDiscard(item)
+                          }}
                           aria-label={`Descartar la consulta de ${p.name}`}
                         >
                           Descartar

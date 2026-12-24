@@ -1900,6 +1900,7 @@ button.picker__card:focus-visible {
   align-items: center;
   padding: var(--space-3);
   border-top: 1px solid var(--border);
+  cursor: pointer;
   transition: background-color 0.12s;
 }
 .home__row:hover {

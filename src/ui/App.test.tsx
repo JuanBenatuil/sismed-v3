@@ -277,6 +277,22 @@ describe('Inicio con Nueva consulta (#85)', () => {
     expect(screen.queryByRole('button', { name: 'Ver anteriores' })).not.toBeInTheDocument()
   })
 
+  it('toda la fila de una sin terminar la abre, salvo Descartar', async () => {
+    const user = userEvent.setup()
+    const store = new MemoryStorage()
+    const p = makePatient({ name: 'Ana Pendiente' })
+    await store.savePatient(p)
+    await store.saveConsultation(makeConsultation(p.id, { lastStep: 3 }))
+    render(<App store={store} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Descartar la consulta de Ana Pendiente' }))
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Volver' }))
+    expect(screen.getByRole('list', { name: 'Consultas sin terminar' })).toBeVisible()
+
+    await user.click(screen.getByText('Quedó en Informe'))
+    expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeVisible()
+  })
+
   it('descartar desde Inicio deja la lista vacía', async () => {
     const user = userEvent.setup()
     const store = new MemoryStorage()
