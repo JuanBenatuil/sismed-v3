@@ -10,15 +10,20 @@ import {
   mailValues,
   type MailFormat,
 } from '../../domain/mail'
+import { composeMail, LOGO_CID, type MailLogo } from '../../domain/mailSignature'
+import { activeDesign } from '../../domain/pdfDesign'
 import type { Profile } from '../../domain/profile'
 import { localDate } from '../../application/consultations'
 import { draftKeys, loadDraft, saveDraft } from '../drafts'
 import { focusInvalid } from '../focusInvalid'
 import { formatDate, formatLongDate } from '../format'
+import { mailLogo } from '../images'
 import { useProfiles } from '../profiles'
 import { useUnsaved } from '../unsaved'
 import { MailTextEditor, type InsertField } from '../components/MailTextEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
+
+type MailText = 'subject' | 'message'
 
 const GROUPS = [...new Set(MAIL_FIELDS.map((f) => f.group))]
 
@@ -41,7 +46,7 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
   const [draft, setDraft] = useState(() => loadDraft<MailFormat>(draftKeys.mail(profile.id)))
   const format = draft ?? stored
   const [saved, setSaved] = useState(false)
-  const [error, setError] = useState<{ field: keyof MailFormat; text: string }>()
+  const [error, setError] = useState<{ field: MailText; text: string }>()
   const form = useRef<HTMLElement>(null)
   useEffect(() => {
     if (error) focusInvalid(form.current)
@@ -50,7 +55,12 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
   /** Sin `next`, o igual a lo guardado, borra el borrador. */
   const keep = (next?: MailFormat) => {
     const changed =
-      next && (next.subject !== stored.subject || next.message !== stored.message) ? next : undefined
+      next &&
+      (next.subject !== stored.subject ||
+        next.message !== stored.message ||
+        next.signature !== stored.signature)
+        ? next
+        : undefined
     saveDraft(draftKeys.mail(profile.id), changed)
     setDraft(changed)
     setSaved(false)
@@ -75,8 +85,8 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
 
   /** Agrega un dato donde quedó el cursor; sin haber tocado nada, no hay dónde. */
   const insert = useRef<InsertField>(undefined)
-  const [target, setTarget] = useState<keyof MailFormat>()
-  const focused = (field: keyof MailFormat) => (fn: InsertField) => {
+  const [target, setTarget] = useState<MailText>()
+  const focused = (field: MailText) => (fn: InsertField) => {
     insert.current = fn
     setTarget(field)
   }
@@ -100,7 +110,26 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
   ]
   const preview = fillMail(format, values)
 
-  const editor = (field: keyof MailFormat, label: string, maxChars: number) => (
+  const design = activeDesign(profile.designs, profile.designId)
+  const [logo, setLogo] = useState<MailLogo>()
+  useEffect(() => {
+    let alive = true
+    void mailLogo(design).then((l) => alive && setLogo(l))
+    return () => {
+      alive = false
+    }
+  }, [design])
+  const signed = format.signature !== false
+  // El mismo HTML que se envía; aquí el logo va incrustado porque no hay correo que lo traiga.
+  const html = signed
+    ? composeMail(preview.text, {
+        letterhead: profile.letterhead,
+        colors: design.colors,
+        logo,
+      }).html?.replace(`cid:${LOGO_CID}`, logo?.dataUrl ?? '')
+    : undefined
+
+  const editor = (field: MailText, label: string, maxChars: number) => (
     <div className={`field mail-format__${field}`}>
       <span className="field__label">{label}</span>
       <MailTextEditor
@@ -191,9 +220,33 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
       >
         <h2 className="card__title">Así le llega al paciente</h2>
         <p className="mail-preview__subject">{preview.subject}</p>
-        <p className="mail-preview__text">{preview.text}</p>
+        {html ? (
+          <iframe className="mail-preview__html" title="Correo de ejemplo" sandbox="" srcDoc={html} />
+        ) : (
+          <p className="mail-preview__text">{preview.text}</p>
+        )}
+        <div className="mail-sign">
+          <label className="mail-sign__check">
+            <input
+              type="checkbox"
+              checked={signed}
+              onChange={(e) => {
+                const { signature: _old, ...rest } = format
+                keep(e.target.checked ? rest : { ...rest, signature: false })
+              }}
+            />
+            Firma al pie con el logo y tus datos
+          </label>
+          {signed && (
+            <p className="muted small" style={{ margin: 0 }}>
+              {design.logo
+                ? 'El logo sale del diseño del PDF y tus datos, del perfil (en Ajustes).'
+                : 'Tus datos salen del perfil. Para que lleve logo, elige en Ajustes un diseño del PDF con logo.'}
+            </p>
+          )}
+        </div>
         <p className="muted small mail-preview__foot">
-          Ejemplo con un paciente inventado. El PDF va adjunto y, si hay videos, sus enlaces van al final.
+          Paciente inventado. El PDF va adjunto y los videos, como enlaces al final.
         </p>
       </section>
     </div>

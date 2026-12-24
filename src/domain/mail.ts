@@ -38,6 +38,8 @@ export type MailValues = Record<MailKey, string>
 export interface MailFormat {
   subject: string
   message: string
+  /** false: sin la firma al pie (#126). Si falta, va con firma. */
+  signature?: false
 }
 
 export const DEFAULT_MAIL: MailFormat = {
@@ -151,15 +153,16 @@ export function mailValues(
 }
 
 export const isDefaultMail = (f: MailFormat) =>
-  f.subject === DEFAULT_MAIL.subject && f.message === DEFAULT_MAIL.message
+  f.subject === DEFAULT_MAIL.subject && f.message === DEFAULT_MAIL.message && f.signature !== false
 
 /** Formato que viene de afuera (equipo o Drive). Sin forma válida, o igual al de la app, no se guarda. */
 export function cleanMail(raw: unknown): MailFormat | undefined {
-  const { subject, message } = (raw ?? {}) as Partial<Record<keyof MailFormat, unknown>>
+  const { subject, message, signature } = (raw ?? {}) as Partial<Record<keyof MailFormat, unknown>>
   if (typeof subject !== 'string' || typeof message !== 'string') return undefined
   const clean = {
     subject: subject.replace(/\s+/g, ' ').trim().slice(0, MAIL_LIMITS.stored),
     message: message.replace(/\r\n?/g, '\n').trim().slice(0, MAIL_LIMITS.stored),
+    ...(signature === false ? { signature: false as const } : {}),
   }
   return clean.subject && clean.message && !isDefaultMail(clean) ? clean : undefined
 }

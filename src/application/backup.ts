@@ -391,7 +391,8 @@ async function upload(ctx: Ctx, item: OutboxItem) {
     case 'mail': {
       if (!item.blob || !item.mail) return
       if (!ctx.mail) throw new Error('Falta permiso para enviar correos')
-      const { to, subject, text, fileName } = item.mail
+      const { fileName, ...mail } = item.mail
+      const { to } = mail
       const sent = await ctx.store.getConsultation(item.id)
       // Ya salió este mismo correo (otra pestaña u otra pasada): no se repite.
       if (sent?.sentAt && sent.sentTo === to && sent.sentAt >= item.at) return
@@ -399,7 +400,7 @@ async function upload(ctx: Ctx, item: OutboxItem) {
       // Si el envío falla, vuelve a la bandeja para reintentarlo.
       if (!(await ctx.sync.done(item.key, item.at))) return
       try {
-        await ctx.mail.send({ to, subject, text, attachment: { name: fileName, content: item.blob } })
+        await ctx.mail.send({ ...mail, attachment: { name: fileName, content: item.blob } })
       } catch (e) {
         const { attempts: _attempts, error: _error, ...again } = item
         await ctx.sync.enqueue(again)

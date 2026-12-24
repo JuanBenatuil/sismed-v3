@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PdfPhoto } from '../../application/reportPdf'
-import { attachmentsText, type Consultation, type Photo } from '../../domain/consultation'
+import type { Attachment, Consultation, Photo } from '../../domain/consultation'
 import type { Patient } from '../../domain/patient'
 import type { StoragePort } from '../../ports/StoragePort'
 import { EMPTY_LETTERHEAD, type Letterhead } from '../../domain/letterhead'
@@ -8,6 +8,8 @@ import { activeDesign, type PdfDesign } from '../../domain/pdfDesign'
 import { DEFAULT_MAIL, fillMail, MAIL_LIMITS, mailValues } from '../../domain/mail'
 import { isValidEmail } from '../../domain/patient'
 import { unfilledParts } from '../../domain/reportDoc'
+import { composeMail, hasSignature } from '../../domain/mailSignature'
+import { mailLogo } from '../images'
 import { useBackup, useBackupState } from '../backup'
 import { Attachments } from './Attachments'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -173,6 +175,21 @@ export function PdfStep({
     }),
   )
 
+  const signed =
+    profile?.mail?.signature !== false &&
+    hasSignature({ letterhead: letterhead ?? EMPTY_LETTERHEAD, hasLogo: Boolean(design.logo) })
+  /** El correo que sale: el mensaje, la firma al pie (#126) y los enlaces de los adjuntos (#83). */
+  const compose = async (text: string, attachments?: Attachment[]) => {
+    if (!signed) return composeMail(text, undefined, attachments)
+    const logo = await mailLogo(design)
+    const mail = composeMail(
+      text,
+      { letterhead: letterhead ?? EMPTY_LETTERHEAD, colors: design.colors, logo },
+      attachments,
+    )
+    return { ...mail, logo: mail.html && logo?.dataUrl }
+  }
+
   return (
     <div className="split split--fill">
       <section className="card split__main pdf-preview">
@@ -192,6 +209,8 @@ export function PdfStep({
           pdf={current?.blob}
           fileName={fileName(patient, consultation)}
           mail={mail}
+          signed={signed}
+          compose={compose}
           notes={[
             ...(noLetterhead && !readOnly ? ['El PDF va sin membrete. Complétalo en Ajustes.'] : []),
             ...(current?.missing
@@ -230,6 +249,8 @@ function SendCard({
   pdf,
   fileName,
   mail,
+  signed,
+  compose,
   notes,
   readOnly,
   download,
@@ -241,6 +262,12 @@ function SendCard({
   pdf?: Blob
   fileName: string
   mail: { subject: string; text: string }
+  /** El correo lleva la firma al pie. */
+  signed: boolean
+  compose: (
+    text: string,
+    attachments?: Attachment[],
+  ) => Promise<{ text: string; html?: string; logo?: string }>
   notes: string[]
   readOnly?: ReactNode
   download: ReactNode
@@ -309,14 +336,11 @@ function SendCard({
     const clean = to.trim()
     setError('')
     setBusy(true)
-    backup
-      .queueMail(consultation.id, pdf, {
-        to: clean,
-        subject: subject.trim(),
-        // Los adjuntos van como enlaces a Drive: Gmail no deja mandar archivos grandes (#83).
-        text: text.slice(0, MAIL_LIMITS.text) + attachmentsText(saved?.attachments),
-        fileName,
-      })
+    // Los adjuntos van como enlaces a Drive: Gmail no deja mandar archivos grandes (#83).
+    compose(text.slice(0, MAIL_LIMITS.text), saved?.attachments)
+      .then((body) =>
+        backup.queueMail(consultation.id, pdf, { to: clean, subject: subject.trim(), ...body, fileName }),
+      )
       .then(() => backup.pendingMail(consultation.id))
       .then(setQueued)
       .finally(() => setBusy(false))
@@ -407,6 +431,11 @@ function SendCard({
                 maxLength={MAIL_LIMITS.text}
                 onChange={(e) => setText(e.target.value)}
               />
+              {signed && (
+                <span className="field__hint">
+                  Al final va tu firma, con el logo y tus datos de contacto.
+                </span>
+              )}
             </div>
           </>
         )}

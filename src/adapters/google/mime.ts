@@ -1,3 +1,4 @@
+import { LOGO_CID } from '../../domain/mailSignature'
 import type { OutgoingMail } from '../../ports/MailPort'
 
 function b64(bytes: Uint8Array) {
@@ -19,29 +20,50 @@ function subjectHeader(s: string) {
 /** Sin saltos de línea: evita inyectar encabezados. */
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').trim()
 
-/** Correo MIME (RFC 5322) con texto y un adjunto, listo para Gmail. */
+/** Una parte del correo en base64. */
+const part = (headers: string[], content: string) =>
+  [...headers, 'Content-Transfer-Encoding: base64', '', wrap(content)].join('\r\n')
+const multipart = (kind: string, boundary: string, parts: string[]) =>
+  [
+    `Content-Type: multipart/${kind}; boundary="${boundary}"`,
+    '',
+    ...parts.flatMap((p) => [`--${boundary}`, p]),
+    `--${boundary}--`,
+    '',
+  ].join('\r\n')
+const textPart = (type: 'plain' | 'html', s: string) =>
+  part([`Content-Type: text/${type}; charset="UTF-8"`], utf8(s.replace(/\r?\n/g, '\r\n')))
+
+/** El cuerpo: solo texto o, con firma (#126), texto y HTML a elección del programa, con su logo dentro. */
+function bodyPart(mail: OutgoingMail, boundary: string) {
+  const text = textPart('plain', mail.text)
+  if (!mail.html) return text
+  // Los límites no pueden empezar igual que el de afuera: por eso la letra va adelante.
+  const both = multipart('alternative', `a-${boundary}`, [text, textPart('html', mail.html)])
+  const logo = mail.logo?.match(/^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/)
+  if (!logo) return both
+  const image = part(
+    [`Content-Type: ${logo[1]}`, `Content-ID: <${LOGO_CID}>`, 'Content-Disposition: inline'],
+    logo[2],
+  )
+  return multipart('related', `r-${boundary}`, [both, image])
+}
+
+/** Correo MIME (RFC 5322) con su cuerpo y un adjunto, listo para Gmail. */
 export async function buildMime(mail: OutgoingMail, boundary = `sismed-${crypto.randomUUID()}`) {
   const file = mail.attachment
   const name = oneLine(file.name).replace(/"/g, '')
-  const content = b64(new Uint8Array(await file.content.arrayBuffer()))
+  const pdf = part(
+    [
+      `Content-Type: ${file.content.type || 'application/pdf'}; name="${word(name)}"`,
+      `Content-Disposition: attachment; filename="${word(name)}"`,
+    ],
+    b64(new Uint8Array(await file.content.arrayBuffer())),
+  )
   return [
     `To: ${oneLine(mail.to)}`,
     `Subject: ${subjectHeader(oneLine(mail.subject))}`,
     'MIME-Version: 1.0',
-    `Content-Type: multipart/mixed; boundary="${boundary}"`,
-    '',
-    `--${boundary}`,
-    'Content-Type: text/plain; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
-    '',
-    wrap(utf8(mail.text.replace(/\r?\n/g, '\r\n'))),
-    `--${boundary}`,
-    `Content-Type: ${file.content.type || 'application/pdf'}; name="${word(name)}"`,
-    `Content-Disposition: attachment; filename="${word(name)}"`,
-    'Content-Transfer-Encoding: base64',
-    '',
-    wrap(content),
-    `--${boundary}--`,
-    '',
+    multipart('mixed', boundary, [bodyPart(mail, boundary), pdf]),
   ].join('\r\n')
 }
