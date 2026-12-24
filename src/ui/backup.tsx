@@ -3,6 +3,7 @@ import { folderFor, queueReportMail, queueReportPdf, runBackup, syncProfiles } f
 import { doneFile } from '../application/cloudRecords'
 import { addAttachment, removeAttachment } from '../application/consultations'
 import { runPull } from '../application/pull'
+import { checkDeliveries } from '../application/tracking'
 import { notifyDataChanged } from './storage'
 import { Uploads } from './uploads'
 import type { Profile } from '../domain/profile'
@@ -19,8 +20,29 @@ export type BackupState = {
   /** idle: al día o esperando; needsClick: el acceso venció y espera un clic. */
   phase: 'idle' | 'uploading' | 'needsClick' | 'error'
   error?: string
+  /** Fotos que todavía no tienen copia en la nube (#127). */
+  photos: number
+  /** Queda algo por subir y no está avanzando: sin red, falta un clic o Drive falló. */
+  stuck: boolean
+  /** Se intentó cerrar la app con cosas por subir y el médico se quedó. */
+  closing: boolean
   /** Aviso de la última vez que se trajeron datos de otro PC (conflicto, RUN repetido). */
   notice?: string
+  /** Seguimiento de los informes enviados (#125): activado, última revisión y si la última falló. */
+  tracking: boolean
+  trackedAt?: string
+  trackFailed?: boolean
+}
+
+const OFF: BackupState = {
+  email: null,
+  online: true,
+  pending: 0,
+  phase: 'idle',
+  photos: 0,
+  stuck: false,
+  closing: false,
+  tracking: false,
 }
 
 type Deps = {
@@ -43,6 +65,10 @@ export const PULL_VISIBLE_MS = 10_000
 export const PULL_HIDDEN_MS = 60_000
 /** Cada cuánto se revisa todo (terminadas, pacientes y archivos antiguos), no solo las abiertas. */
 const FULL_EVERY_MS = 5 * 60_000
+/** Cada cuánto se buscan respuestas y rebotes de los informes enviados (#125). */
+export const TRACK_EVERY_MS = 5 * 60_000
+/** Al abrir Enviados se revisa de inmediato, salvo que se acabe de hacer. */
+const TRACK_AGAIN_MS = 30_000
 
 /**
  * Coordina el respaldo: sube la bandeja de salida cuando hay red y acceso, y renueva el acceso
@@ -60,12 +86,20 @@ export class BackupController {
   private timer?: ReturnType<typeof setTimeout>
   private running = false
   private again = false
+  private leaving = false
   private lastRenew = 0
   private lastFull = -Infinity
+  private lastTrack = -Infinity
+  private tracked = new Map<string, number>()
 
   constructor(deps: Deps) {
     this.deps = deps
-    this.state = { email: deps.auth.email(), online: navigator.onLine, pending: 0, phase: 'idle' }
+    this.state = {
+      ...OFF,
+      email: deps.auth.email(),
+      online: navigator.onLine,
+      tracking: deps.auth.canTrack(),
+    }
   }
 
   /** Arranca: escucha la red, renueva en clics y sube lo pendiente. Devuelve cómo detenerlo. */
@@ -84,7 +118,9 @@ export class BackupController {
     window.addEventListener('focus', onVisible)
     document.addEventListener('visibilitychange', onVisible)
     document.addEventListener('click', onClick, true)
-    const offAuth = this.deps.auth.onChange(() => this.set({ email: this.deps.auth.email() }))
+    const offAuth = this.deps.auth.onChange(() =>
+      this.set({ email: this.deps.auth.email(), tracking: this.deps.auth.canTrack() }),
+    )
     this.uploads.resume()
     let ticks = 0
     const tick = setInterval(() => {
@@ -120,8 +156,35 @@ export class BackupController {
 
   /** Se llama tras cada cambio local: espera un poco para juntar cambios seguidos. */
   schedule(delay = 1500) {
+    void this.count()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.run(), delay)
+  }
+
+  /** Cuánto falta por subir, siempre al día: al cerrar la ventana no hay tiempo de averiguarlo (#127). */
+  private async count() {
+    const list = await this.deps.sync.list()
+    const photos = list.filter((i) => i.kind === 'photo').length
+    if (list.length !== this.state.pending || photos !== this.state.photos)
+      this.set({ pending: list.length, photos, ...(list.length ? {} : { stuck: false }) })
+    return list
+  }
+
+  /** ¿Hay que frenar el cierre? Solo con una cuenta conectada: sin ella no hay copia que esperar. */
+  holdClose() {
+    return Boolean(this.state.email) && this.state.pending > 0 && !this.leaving
+  }
+  /** El médico eligió no cerrar: se le muestra cuánto falta y se sigue subiendo. */
+  stayed() {
+    this.set({ closing: true })
+    this.schedule(0)
+  }
+  closeAnswered() {
+    this.set({ closing: false })
+  }
+  /** La app se recarga para actualizarse: lo pendiente sigue en el equipo y sube al volver a abrir. */
+  letReload() {
+    this.leaving = true
   }
 
   async run() {
@@ -149,11 +212,11 @@ export class BackupController {
 
   private async runOnce() {
     try {
-      const { sync, auth } = this.deps
-      const pending = (await sync.list()).length
-      this.set({ pending })
-      if (!this.state.email || !navigator.onLine) return this.set({ phase: 'idle' })
-      if (!auth.hasToken()) return this.set({ phase: pending ? 'needsClick' : 'idle' })
+      const { auth } = this.deps
+      const pending = (await this.count()).length
+      const stuck = pending > 0
+      if (!this.state.email || !navigator.onLine) return this.set({ phase: 'idle', stuck })
+      if (!auth.hasToken()) return this.set({ phase: pending ? 'needsClick' : 'idle', stuck })
       this.set({ phase: 'uploading', error: undefined })
       this.deps.profiles.merge(await syncProfiles(this.deps.cloud, this.deps.profiles.list()))
       const full = performance.now() - this.lastFull > FULL_EVERY_MS
@@ -170,20 +233,65 @@ export class BackupController {
         ...new Set(pulled.warnings),
       ]
       if (notices.length) this.set({ notice: notices.join(' ') })
-      const r = await runBackup({ ...this.deps, profileName: this.profileName })
+      const r = await runBackup({
+        ...this.deps,
+        profileName: this.profileName,
+        onProgress: () => {
+          if (this.state.stuck) this.set({ stuck: false })
+          void this.count()
+        },
+      })
       // La pantalla abierta debe saber que el informe ya se envió.
       if (r.mailed) notifyDataChanged()
-      const left = await sync.list()
+      const left = await this.count()
       this.set({
-        pending: left.length,
+        stuck: left.length > 0 && (r.needsReconnect || r.failed > 0),
         phase: r.needsReconnect ? 'needsClick' : r.failed ? 'error' : 'idle',
         error: left.find((i) => i.error)?.error,
       })
       if (r.retry) this.schedule()
+      if (!r.needsReconnect) await this.track()
     } catch (e) {
-      if (e instanceof NeedsReconnect) return this.set({ phase: 'needsClick' })
-      this.set({ phase: 'error', error: e instanceof Error ? e.message : String(e) })
+      const stuck = this.state.pending > 0
+      if (e instanceof NeedsReconnect) return this.set({ phase: 'needsClick', stuck })
+      this.set({ stuck, phase: 'error', error: e instanceof Error ? e.message : String(e) })
     }
+  }
+
+  /** Busca respuestas y rebotes. Si falla, el respaldo no se ve afectado: se reintenta solo. */
+  private async track() {
+    const { mail, store, auth } = this.deps
+    if (!mail || !auth.canTrack() || performance.now() - this.lastTrack < TRACK_EVERY_MS) return
+    this.lastTrack = performance.now()
+    try {
+      const found = await checkDeliveries(store, mail, this.tracked)
+      this.set({ trackedAt: new Date().toISOString(), trackFailed: false })
+      if (found) notifyDataChanged()
+    } catch (e) {
+      if (e instanceof NeedsReconnect) {
+        this.lastTrack = -Infinity
+        throw e
+      }
+      this.set({ trackFailed: true })
+    }
+  }
+
+  /** Al abrir Enviados: revisa ya, sin esperar los 5 minutos. */
+  trackSoon() {
+    if (!this.state.tracking || performance.now() - this.lastTrack < TRACK_AGAIN_MS) return
+    this.lastTrack = -Infinity
+    this.schedule(0)
+  }
+
+  /** Pide el permiso de seguimiento. Llamar dentro de un clic. Devuelve si el médico lo dio. */
+  async enableTracking() {
+    const tracking = await this.deps.auth.enableTracking()
+    this.set({ tracking })
+    if (tracking) {
+      this.lastTrack = -Infinity
+      this.schedule(0)
+    }
+    return tracking
   }
 
   private profileName = (id?: string) =>
@@ -203,6 +311,8 @@ export class BackupController {
   /** "Subir ahora": renueva si hace falta (dentro del clic) y sube. */
   async uploadNow() {
     if (!this.deps.auth.hasToken()) await this.deps.auth.renew()
+    // Vuelve a avanzar; si falla, la pasada lo marca de nuevo.
+    if (navigator.onLine) this.set({ stuck: false })
     await this.run()
   }
 
@@ -287,7 +397,7 @@ export class BackupController {
   disconnect() {
     this.deps.auth.disconnect()
     this.uploads.clear()
-    this.set({ email: null, phase: 'idle', error: undefined })
+    this.set({ email: null, phase: 'idle', error: undefined, tracking: false, trackedAt: undefined })
   }
 
   /**
@@ -315,7 +425,6 @@ export function useBackup() {
   return useContext(BackupContext)
 }
 
-const OFF: BackupState = { email: null, online: true, pending: 0, phase: 'idle' }
 const noop = () => () => {}
 export function useBackupState(): BackupState {
   const c = useBackup()

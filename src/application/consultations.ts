@@ -1,6 +1,8 @@
 import {
   CONSULTATION_LIMITS,
+  isDiscarded,
   isFinished,
+  undiscarded,
   type Attachment,
   type Consultation,
   type Photo,
@@ -25,7 +27,9 @@ export async function openOrStartConsultation(
   profileId?: string,
   template: ReportTemplate = DEFAULT_TEMPLATES[0],
 ): Promise<Consultation> {
-  const draft = (await store.listConsultations(patientId)).find((c) => c.status === 'borrador')
+  const draft = (await store.listConsultations(patientId)).find(
+    (c) => c.status === 'borrador' && !isDiscarded(c),
+  )
   return draft ?? startConsultation(store, patientId, now, profileId, template)
 }
 
@@ -64,8 +68,8 @@ export async function addPhoto(
   now = new Date(),
 ): Promise<AddPhotoResult> {
   if (!image.type.startsWith('image/')) return { ok: false, error: 'El archivo no es una imagen.' }
-  if (!(await store.getConsultation(consultationId)))
-    return { ok: false, error: 'Esta consulta se descartó. La foto no se guardó.' }
+  const consultation = await store.getConsultation(consultationId)
+  if (!consultation) return { ok: false, error: 'Esta consulta ya no existe. La foto no se guardó.' }
   const photos = await store.listPhotos(consultationId)
   if (photos.length >= CONSULTATION_LIMITS.photosPerConsultation) {
     return {
@@ -85,6 +89,8 @@ export async function addPhoto(
     order: Math.max(0, ...photos.map((p) => p.order)) + 1,
   }
   await store.addPhoto(photo, image)
+  // La descartaron desde otro PC mientras aquí se tomaban fotos: la foto vale más que el descarte.
+  if (isDiscarded(consultation)) await restoreConsultation(store, consultationId)
   return { ok: true, photo }
 }
 
@@ -137,11 +143,14 @@ export function stampAfter(c: Consultation, now = new Date()) {
   return new Date(Math.max(now.getTime(), Number.isNaN(next) ? 0 : next)).toISOString()
 }
 
+/** Terminada o en la papelera: no se edita. */
+const isClosed = (c: Consultation) => isFinished(c) || isDiscarded(c)
+
 /** Recuerda el paso donde quedó la consulta. */
 export function saveLastStep(store: StoragePort, id: string, step: ConsultationStep) {
   return inOrder(id, async () => {
     const c = await store.getConsultation(id)
-    if (!c || isFinished(c) || c.lastStep === step) return
+    if (!c || isClosed(c) || c.lastStep === step) return
     // Sin tocar updatedAt: moverse entre pasos no puede ganarle a lo escrito en otro PC.
     await store.saveConsultation({ ...c, lastStep: step })
   })
@@ -153,7 +162,7 @@ export async function saveReport(store: StoragePort, c: Consultation, report: st
     // Se relee: el envío por correo pudo cambiar el estado mientras se escribía.
     const current = await store.getConsultation(c.id)
     // Se descartó o se terminó (aquí o en otro PC): lo que quedó escribiéndose no la cambia (#95).
-    if (!current || isFinished(current)) return current ?? c
+    if (!current || isClosed(current)) return current ?? c
     const next = {
       ...current,
       report: report.slice(0, CONSULTATION_LIMITS.report),
@@ -178,7 +187,7 @@ export async function applyTemplate(
   return inOrder(c.id, async () => {
     const current = await store.getConsultation(c.id)
     // Se descartó o se terminó (aquí o en otro PC): lo que quedó escribiéndose no la cambia (#95).
-    if (!current || isFinished(current)) return current ?? c
+    if (!current || isClosed(current)) return current ?? c
     const next = {
       ...current,
       kind: template.name,
@@ -195,7 +204,7 @@ export async function saveReason(store: StoragePort, c: Consultation, reason: st
   return inOrder(c.id, async () => {
     const current = await store.getConsultation(c.id)
     // Se descartó o se terminó (aquí o en otro PC): lo que quedó escribiéndose no la cambia (#95).
-    if (!current || isFinished(current)) return current ?? c
+    if (!current || isClosed(current)) return current ?? c
     const clean = reason.replace(/\s+/g, ' ').trim().slice(0, CONSULTATION_LIMITS.reason)
     const { reason: _old, ...rest } = current
     const next: Consultation = {
@@ -215,7 +224,7 @@ export async function saveReason(store: StoragePort, c: Consultation, reason: st
 export async function finishConsultation(store: StoragePort, c: Consultation): Promise<Consultation> {
   return inOrder(c.id, async () => {
     const current = await store.getConsultation(c.id)
-    if (!current || isFinished(current)) return current ?? c
+    if (!current || isClosed(current)) return current ?? c
     const dropped = (await store.listPhotos(c.id)).filter((p) => !p.selected).map((p) => p.id)
     const now = stampAfter(current)
     const done: Consultation = {
@@ -232,14 +241,26 @@ export async function finishConsultation(store: StoragePort, c: Consultation): P
 }
 
 /**
- * Descarta una consulta sin terminar (#85): se borran sus fotos y su informe; el paciente queda.
- * Una terminada o importada no se descarta. Devuelve si se borró.
+ * Descarta una consulta sin terminar (#85): pasa a la papelera con sus fotos y su informe, y se puede
+ * recuperar por `TRASH_DAYS` días (#127). Una terminada o importada no se descarta. Devuelve si se descartó.
  */
 export async function discardConsultation(store: StoragePort, id: string) {
   return inOrder(id, async () => {
     const c = await store.getConsultation(id)
-    if (!c || isFinished(c) || c.imported) return false
-    await store.deleteConsultation(id)
+    if (!c || isClosed(c) || c.imported) return false
+    const now = stampAfter(c)
+    const discardedPhotoIds = (await store.listPhotos(id)).map((p) => p.id)
+    await store.saveConsultation({ ...c, discardedAt: now, discardedPhotoIds, updatedAt: now })
+    return true
+  })
+}
+
+/** Saca una consulta de la papelera (#127): vuelve a "Sin terminar" tal como estaba. */
+export async function restoreConsultation(store: StoragePort, id: string) {
+  return inOrder(id, async () => {
+    const c = await store.getConsultation(id)
+    if (!c || !isDiscarded(c)) return false
+    await store.saveConsultation({ ...undiscarded(c), updatedAt: stampAfter(c) })
     return true
   })
 }

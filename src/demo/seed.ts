@@ -135,7 +135,14 @@ export async function seed(store: StoragePort, now = new Date()) {
   }
   const sent = (start: Date, minutes: number): Partial<Consultation> => {
     const end = new Date(start.getTime() + minutes * 60_000).toISOString()
-    return { report: REPORT, status: 'enviada', sentTo: 'paciente@ejemplo.cl', sentAt: end, finishedAt: end }
+    return {
+      report: REPORT,
+      status: 'enviada',
+      sentTo: 'paciente@ejemplo.cl',
+      sentAt: end,
+      finishedAt: end,
+      mailThreads: [`nada-${Date.parse(end)}`],
+    }
   }
 
   await add(
@@ -177,6 +184,40 @@ export async function seed(store: StoragePort, now = new Date()) {
       start,
       { total: 3, selected: 3 },
       { ...sent(start, length), ...unsent, reason: 'Control' },
+    )
+  }
+  // De hace dos días, terminada recién: va primera en Terminadas (#124).
+  await add(
+    't7',
+    7,
+    at(2, 11, 0),
+    { total: 3, selected: 3 },
+    { ...sent(at(2, 11, 0), 8), sentAt: ago(5).toISOString(), finishedAt: ago(5).toISOString() },
+  )
+  // Enviados de otros días, para el seguimiento (#125): sin respuesta, rebotados, respondidos y a mano.
+  const tracked: [patient: number, daysAgo: number, state?: 'respondida' | 'rebotada' | 'confirmada'][] = [
+    [8, 1, 'rebotada'],
+    [9, 2],
+    [10, 3, 'respondida'],
+    [11, 4, 'confirmada'],
+    [12, 6, 'respondida'],
+    [13, 9],
+  ]
+  for (const [p, daysAgo, state] of tracked) {
+    const start = at(daysAgo, 11, 0)
+    const more = sent(start, 20)
+    const later = new Date(Date.parse(more.sentAt!) + (state === 'rebotada' ? 2_000 : 3 * 3_600_000))
+    await add(
+      `s${p}`,
+      p,
+      start,
+      { total: 2, selected: 2 },
+      {
+        ...more,
+        sentTo: state === 'rebotada' ? `paciente${p + 1}@ejemplo.co` : `paciente${p + 1}@ejemplo.cl`,
+        reason: 'Control',
+        ...(state ? { delivery: { state, at: later.toISOString() } } : {}),
+      },
     )
   }
   await add(

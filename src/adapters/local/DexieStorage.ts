@@ -64,9 +64,14 @@ export class DexieStorage implements StoragePort {
     return list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
   }
 
-  async listConsultationsOn(date: string) {
-    const list = await this.db.consultations.where('date').equals(date).toArray()
-    return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  async listFinishedConsultations() {
+    const list = await this.db.consultations.filter(isFinished).toArray()
+    return list.sort((a, b) => b.finishedAt!.localeCompare(a.finishedAt!))
+  }
+
+  async listSentConsultations(since: string) {
+    const list = await this.db.consultations.filter((c) => Boolean(c.sentAt && c.sentAt >= since)).toArray()
+    return list.sort((a, b) => b.sentAt!.localeCompare(a.sentAt!))
   }
 
   async listOpenConsultations() {

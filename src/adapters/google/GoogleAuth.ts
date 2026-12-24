@@ -8,6 +8,7 @@ import {
   rememberEmail,
   requestToken,
   tokenOrThrow,
+  trackingGranted,
   validToken,
 } from './gis'
 import { GmailMail } from './GmailMail'
@@ -38,6 +39,13 @@ export class GoogleAuth implements AuthPort {
   }
   async renew() {
     await requestToken('')
+  }
+  canTrack() {
+    return trackingGranted()
+  }
+  async enableTracking() {
+    await requestToken('', true)
+    return trackingGranted()
   }
   disconnect() {
     disconnect()

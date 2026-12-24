@@ -5,8 +5,7 @@ Que cada médico escriba a su manera el asunto y el mensaje con que se envía el
 paciente, la fecha y otros datos se sigan poniendo solos en cada envío.
 
 ## Cómo se ve
-- **Ajustes → Correo del informe → "Editar correo"** abre el editor a pantalla completa, igual que el del
-  diseño del PDF: a la izquierda asunto, mensaje y los botones de datos; a la derecha, cómo le llega al
+- **Correo**, en el menú (al principio estuvo en Ajustes; #123): a la izquierda asunto, mensaje y los botones de datos; a la derecha, cómo le llega al
   paciente, con datos inventados.
 - Un **dato automático** es una ficha dentro del texto ("Primer nombre"). Se agrega con un botón donde está el
   cursor y se borra entera: no se puede dejar a medio escribir.

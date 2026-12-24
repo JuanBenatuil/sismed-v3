@@ -2,11 +2,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryCloud } from '../adapters/memory/MemoryCloud'
 import { MemoryStorage } from '../adapters/memory/MemoryStorage'
 import { MemorySyncState } from '../adapters/memory/MemorySyncState'
-import { isFinished, type Consultation, type Photo } from '../domain/consultation'
+import {
+  hasUnseenPhotos,
+  isDiscarded,
+  isFinished,
+  TRASH_DAYS,
+  type Consultation,
+  type Photo,
+} from '../domain/consultation'
 import type { Patient } from '../domain/patient'
 import { fakeImage, makeConsultation, makePatient, makePhoto } from '../test/storageContract'
-import { fingerprint, queueReportPdf, runBackup, SyncingStorage } from './backup'
-import { discardConsultation, finishConsultation, saveReport, togglePhoto } from './consultations'
+import { fingerprint, queueReportMail, queueReportPdf, runBackup, SyncingStorage } from './backup'
+import {
+  addPhoto,
+  discardConsultation,
+  finishConsultation,
+  restoreConsultation,
+  saveReport,
+  togglePhoto,
+} from './consultations'
 import { runPull } from './pull'
 
 /** Un PC con la misma cuenta. `skewMs`: su reloj está adelantado o atrasado. */
@@ -31,7 +45,16 @@ function pc(shared: MemoryCloud, skewMs = 0) {
       await runBackup(ctx)
       return r
     },
-    open: async () => (await local.listOpenConsultations()).map((c) => c.id).sort(),
+    open: async () =>
+      (await local.listOpenConsultations())
+        .filter((c) => !isDiscarded(c))
+        .map((c) => c.id)
+        .sort(),
+    trash: async () => (await local.listOpenConsultations()).filter(isDiscarded).map((c) => c.id),
+    images: async (id: string) => {
+      const all = await Promise.all((await local.listPhotos(id)).map((p) => local.getPhotoImage(p.id)))
+      return all.filter(Boolean).length
+    },
   }
 }
 type Pc = ReturnType<typeof pc>
@@ -94,14 +117,9 @@ describe('los dos PCs terminan iguales (#95)', () => {
     await a.pass()
     await b.pass()
     await saveReport(b.store, c, 'Texto que quedó escribiéndose')
-    expect(await b.open()).toEqual([])
-    // Aunque una versión antigua la vuelva a guardar y subir, la marca manda.
-    await b.store.saveConsultation(c)
-    await b.push()
     await settle([a, b])
     expect(await a.open()).toEqual([])
     expect(await b.open()).toEqual([])
-    expect([...a.cloud.appFiles.keys()].filter((n) => n.startsWith('abierta-'))).toEqual([])
   })
 
   it('el mismo RUN registrado en los dos PCs no deja consultas afuera', async () => {
@@ -221,6 +239,152 @@ describe('los dos PCs terminan iguales (#95)', () => {
     expect((await b.local.getConsultation(c.id))?.finishedAt).toBeTruthy()
     expect(await (await b.local.getPhotoImage(f.id))!.text()).toBe('f')
     expect(cloud.paths()).toHaveLength(2)
+  })
+})
+
+describe('papelera (#127)', () => {
+  const fotos = async (x: Pc, id: string, n: number) => {
+    for (let i = 0; i < n; i++) await addPhoto(x.store, id, fakeImage(`f${i}`))
+  }
+  const days = (n: number) => vi.setSystemTime(Date.now() + n * 24 * 3600_000)
+
+  it('descartar no borra nada: se recupera con sus fotos desde cualquiera de los PCs', async () => {
+    const { a, b } = twoPcs()
+    const { c } = await shared(a, b, { report: 'Escrito' })
+    await fotos(a, c.id, 12)
+    await settle([a, b])
+    await discardConsultation(a.store, c.id)
+    await settle([a, b])
+    for (const x of [a, b]) {
+      expect(await x.open()).toEqual([])
+      expect(await x.trash()).toEqual([c.id])
+      expect(await x.images(c.id)).toBe(12)
+    }
+    await restoreConsultation(b.store, c.id)
+    await settle([b, a])
+    for (const x of [a, b]) {
+      expect(await x.open()).toEqual([c.id])
+      expect(await x.images(c.id)).toBe(12)
+      expect((await x.local.getConsultation(c.id))?.report).toBe('Escrito')
+      expect(await x.sync.list()).toEqual([])
+    }
+  })
+
+  it.each([true, false])(
+    'descartar en un PC lo que en el otro tiene fotos sin subir no las pierde (subió primero A: %s)',
+    async (aFirst) => {
+      const { a, b } = twoPcs()
+      const { c } = await shared(a, b)
+      await fotos(a, c.id, 12) // el permiso de A venció: no suben
+      expect(await b.images(c.id)).toBe(0)
+      await discardConsultation(b.store, c.id)
+      if (!aFirst) await b.pass()
+      const r = await a.pass()
+      if (!aFirst) expect(r.warnings.join()).toMatch(/12 fotos que ahí no se vieron/)
+      await settle([a, b])
+      for (const x of [a, b]) {
+        expect(await x.open()).toEqual([c.id])
+        expect(await x.images(c.id)).toBe(12)
+      }
+    },
+  )
+
+  it('una foto tomada mientras el otro PC descartaba saca la consulta de la papelera', async () => {
+    const { a, b } = twoPcs()
+    const { c } = await shared(a, b)
+    await fotos(a, c.id, 2)
+    await settle([a, b])
+    await discardConsultation(b.store, c.id)
+    await settle([b, a])
+    expect(await addPhoto(a.store, c.id, fakeImage('nueva'))).toMatchObject({ ok: true })
+    await settle([a, b])
+    expect(await b.open()).toEqual([c.id])
+    expect(await b.images(c.id)).toBe(3)
+  })
+
+  it('escribir en un PC no deshace el descarte del otro, y lo escrito queda', async () => {
+    const { a, b } = twoPcs()
+    const { c } = await shared(a, b)
+    await discardConsultation(a.store, c.id)
+    await saveReport(b.store, c, 'Escrito después', new Date(Date.now() + 1000))
+    await settle([a, b])
+    for (const x of [a, b]) {
+      expect(await x.trash()).toEqual([c.id])
+      expect((await x.local.getConsultation(c.id))?.report).toBe('Escrito después')
+    }
+  })
+
+  it('a los 30 días se borra en la nube y en los dos PCs, no antes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { a, b, cloud } = twoPcs()
+    const { p, c } = await shared(a, b)
+    await fotos(a, c.id, 3)
+    await discardConsultation(a.store, c.id)
+    await settle([a, b])
+    days(TRASH_DAYS - 1)
+    await a.store.savePatient(p) // actividad: la hora de Drive avanza
+    await settle([a, b], true)
+    expect(await b.images(c.id)).toBe(3)
+    days(2)
+    await a.store.savePatient(p)
+    await settle([a, b], true)
+    for (const x of [a, b]) {
+      expect(await x.local.getConsultation(c.id)).toBeUndefined()
+      expect(await x.images(c.id)).toBe(0)
+      expect(await x.sync.list()).toEqual([])
+    }
+    expect([...cloud.appFiles.keys()].filter((n) => !n.startsWith('paciente-'))).toEqual([
+      `descartada-${c.id}.json`,
+    ])
+  })
+
+  it('un PC con el reloj un año adelantado no vacía la papelera', async () => {
+    const { a, b } = twoPcs(365 * 24 * 3600_000)
+    const { c } = await shared(a, b)
+    await fotos(a, c.id, 3)
+    await discardConsultation(a.store, c.id)
+    await settle([a, b], true)
+    expect(await a.images(c.id)).toBe(3)
+    expect(await b.trash()).toEqual([c.id])
+  })
+
+  it('si se recuperó sin internet y el otro PC ya la borró, vuelve con sus fotos y sin duplicarse', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { a, b } = twoPcs()
+    const { p, c } = await shared(a, b)
+    await fotos(a, c.id, 3)
+    await discardConsultation(a.store, c.id)
+    await settle([a, b])
+    await restoreConsultation(b.store, c.id) // b queda sin internet
+    days(TRASH_DAYS + 1)
+    await a.store.savePatient(p)
+    await settle([a], true)
+    expect(await a.local.getConsultation(c.id)).toBeUndefined()
+    await settle([b, a], true)
+    for (const x of [a, b]) {
+      expect(await x.open()).toEqual([`${c.id}-r`])
+      expect(await x.images(`${c.id}-r`)).toBe(3)
+      expect(await x.sync.list()).toEqual([])
+    }
+  })
+
+  it('el correo y el PDF pendientes de una descartada no salen', async () => {
+    const { a, b, cloud } = twoPcs()
+    const { c } = await shared(a, b)
+    await queueReportPdf(a.sync, c.id, pdf())
+    await a.pass()
+    expect(cloud.files.size).toBe(1)
+    await queueReportMail(a.sync, c.id, pdf(), {
+      to: 'x@ejemplo.cl',
+      subject: '',
+      text: '',
+      fileName: 'i.pdf',
+    })
+    await discardConsultation(a.store, c.id)
+    await a.pass()
+    expect(await a.sync.list()).toEqual([])
+    expect(cloud.files.size).toBe(0)
+    expect(cloud.trash.size).toBe(1)
   })
 })
 
@@ -344,7 +508,13 @@ describe('uso al azar en tres PCs con fallas de red (#95)', () => {
       const taken: Photo[] = []
       for (let i = 0; i < 60; i++) {
         const x = pcs[rnd(3)]
-        const open = await x.local.listOpenConsultations()
+        const all = await x.local.listOpenConsultations()
+        const trashed = all.filter(isDiscarded)
+        if (trashed.length && !rnd(8)) {
+          await restoreConsultation(x.store, trashed[rnd(trashed.length)].id)
+          continue
+        }
+        const open = all.filter((o) => !isDiscarded(o))
         const c = open[rnd(open.length || 1)]
         const op = rnd(12)
         if (op === 0 || !c) {
@@ -391,10 +561,12 @@ describe('uso al azar en tres PCs con fallas de red (#95)', () => {
         for (const p of await x.local.listPatients())
           for (const c of await x.local.listConsultations(p.id)) {
             const photos = (await x.local.listPhotos(c.id)).filter((f) => !isFinished(c) || f.selected)
+            expect(hasUnseenPhotos(c, photos), `foto que nadie vio, semilla ${seed}`).toBe(false)
             rows.push([
               c.id,
               c.report,
               c.finishedAt,
+              isDiscarded(c),
               p.runBody,
               photos.map((f) => [f.id, f.selected, f.order]),
             ])
@@ -403,12 +575,11 @@ describe('uso al azar en tres PCs con fallas de red (#95)', () => {
         expect(await x.sync.list(), `bandeja, semilla ${seed}`).toEqual([])
         const here = new Set(rows.map((r) => r[0]))
         for (const id of finished) expect(here.has(id), `terminada, semilla ${seed}`).toBe(true)
-        for (const id of discarded)
-          if (!finished.has(id)) expect(here.has(id), `descartada, semilla ${seed}`).toBe(false)
+        for (const id of discarded) expect(here.has(id), `descartada, semilla ${seed}`).toBe(true)
       }
-      // Ninguna foto de una consulta abierta se pierde, y en todos los PCs está su imagen.
+      // Ninguna foto sin terminar se pierde, tampoco en la papelera, y en todos los PCs está su imagen.
       for (const f of taken) {
-        if (finished.has(f.consultationId) || discarded.has(f.consultationId)) continue
+        if (finished.has(f.consultationId)) continue
         for (const x of pcs)
           expect(await (await x.local.getPhotoImage(f.id))?.text(), `foto, semilla ${seed}`).toBe(f.id)
       }
@@ -422,7 +593,7 @@ describe('uso al azar en tres PCs con fallas de red (#95)', () => {
       expect(views[2], `semilla ${seed}`).toBe(views[0])
       // En lo oculto no queda nada de consultas cerradas, salvo fotos que nadie eligió ni descartó.
       const names = [...cloud.appFiles.keys()]
-      for (const id of [...finished, ...discarded])
+      for (const id of finished)
         expect(names, `temporal, semilla ${seed}`).not.toContain(`abierta-${id}.json`)
     }
   }, 60_000)

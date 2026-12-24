@@ -8,7 +8,10 @@ import { Icon } from './Icon'
 export function BackupStatus({ onConnect }: { onConnect: () => void }) {
   const backup = useBackup()
   const s = useBackupState()
-  const n = s.pending === 1 ? '1 cambio por subir' : `${s.pending} cambios por subir`
+  const count = (k: number, one: string, many: string) => (k === 1 ? `1 ${one}` : `${k} ${many}`)
+  const n = s.photos
+    ? count(s.photos, 'foto por subir', 'fotos por subir')
+    : count(s.pending, 'cambio por subir', 'cambios por subir')
 
   if (!s.online) {
     return (
@@ -54,13 +57,16 @@ export function BackupStatus({ onConnect }: { onConnect: () => void }) {
     return (
       <div className="backup" role="status">
         <Icon name="upload" size={16} />
-        <span>Subiendo a Drive…</span>
+        <span>
+          Subiendo a Drive…
+          {s.photos > 0 && <span className="backup__sub">{n}</span>}
+        </span>
       </div>
     )
   }
   if (s.pending) {
     return (
-      <div className={s.phase === 'error' ? 'backup backup--warn' : 'backup'} role="status">
+      <div className={s.phase === 'error' || s.stuck ? 'backup backup--warn' : 'backup'} role="status">
         <Icon name="upload" size={16} />
         <span>
           {s.phase === 'error' ? 'No se pudo subir todo' : n}

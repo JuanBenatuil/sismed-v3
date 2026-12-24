@@ -13,6 +13,7 @@ import { DexieSyncState } from '../adapters/local/DexieSyncState'
 import { MemoryCloud } from '../adapters/memory/MemoryCloud'
 import { SyncingStorage } from '../application/backup'
 import type { AuthPort } from '../ports/AuthPort'
+import type { MailPort } from '../ports/MailPort'
 import { App } from '../ui/App'
 import { applyTextSize, applyTheme, watchSystemTheme } from '../ui/appTheme'
 import { BackupController } from '../ui/backup'
@@ -22,6 +23,27 @@ import { DEMO_PROFILES, seed } from './seed'
 
 const DB = 'sismed-demo'
 const SYNC_DB = 'sismed-demo-sync'
+
+/**
+ * El correo no sale de este equipo. Para probar Enviados (#125): si la dirección dice "rebota", rebota
+ * al tiro; si dice "nada", nunca contestan; cualquier otra contesta a los 20 segundos.
+ */
+const demoMail: MailPort = {
+  async send(mail) {
+    await new Promise((done) => setTimeout(done, 700))
+    const what = /rebota/i.test(mail.to) ? 'rebote' : /nada/i.test(mail.to) ? 'nada' : 'respuesta'
+    return { threadId: `${what}-${Date.now()}` }
+  },
+  async readThread(threadId) {
+    const [what, sent] = threadId.split('-')
+    const at = (ms: number) => new Date(Number(sent) + ms).toISOString()
+    const own = { kind: 'propio' as const, at: at(0) }
+    if (what === 'rebote') return [own, { kind: 'rebote', at: at(1000) }]
+    if (what === 'respuesta' && Date.now() > Number(sent) + 20_000)
+      return [own, { kind: 'respuesta', at: at(20_000) }]
+    return [own]
+  },
+}
 
 async function start() {
   // Los perfiles viven en localStorage, que se comparte por puerto: nunca pisar los de la app real.
@@ -43,13 +65,31 @@ async function start() {
     saveProfiles(DEMO_PROFILES)
   }
 
+  // `/?sin-permiso`: como cuando vence el permiso de Google. Nada sube hasta apretar "Subir ahora" (#127).
+  let allowed = !new URLSearchParams(location.search).has('sin-permiso')
+  const cloud = new MemoryCloud()
+  const put = cloud.putAppFile.bind(cloud)
+  cloud.putAppFile = async (...args) => {
+    // Con demora, para alcanzar a ver el avance.
+    if (args[0].startsWith('foto-')) await new Promise((done) => setTimeout(done, 600))
+    return put(...args)
+  }
+
   const auth: AuthPort = {
     email: () => 'consulta@ejemplo.cl',
-    hasToken: () => true,
+    hasToken: () => allowed,
     prepare: async () => {},
-    ready: () => true,
+    // Solo "Subir ahora" devuelve el permiso; en la app real, cualquier botón lo intenta.
+    ready: () => allowed,
     connect: async () => 'consulta@ejemplo.cl',
-    renew: async () => {},
+    renew: async () => {
+      allowed = true
+    },
+    canTrack: () => localStorage.getItem('demo-seguimiento') === '1',
+    enableTracking: async () => {
+      localStorage.setItem('demo-seguimiento', '1')
+      return true
+    },
     disconnect: () => {},
     onChange: () => () => {},
   }
@@ -60,9 +100,8 @@ async function start() {
     store,
     local,
     sync,
-    cloud: new MemoryCloud(),
-    // El correo no sale de este equipo.
-    mail: { send: () => new Promise((done) => setTimeout(done, 700)) },
+    cloud,
+    mail: demoMail,
     auth,
     profiles: { list: loadProfiles, merge: () => {} },
   })

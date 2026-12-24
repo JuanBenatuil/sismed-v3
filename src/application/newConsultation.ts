@@ -1,4 +1,4 @@
-import { isFinished, type Consultation } from '../domain/consultation'
+import { isDiscarded, isFinished, type Consultation } from '../domain/consultation'
 import type { Patient } from '../domain/patient'
 import { checkRun } from '../domain/run'
 import { DEFAULT_TEMPLATES, type ReportTemplate } from '../domain/reportTemplate'
@@ -27,7 +27,7 @@ export async function lookupRun(store: StoragePort, run: string, profileId?: str
   if (!r.valid) return { kind: 'invalido', expectedDv: r.reason === 'verificador' ? r.expectedDv : undefined }
   const patient = await store.findPatientByRun(r.body, profileId)
   if (!patient) return { kind: 'nuevo' }
-  const list = await store.listConsultations(patient.id)
+  const list = (await store.listConsultations(patient.id)).filter((c) => !isDiscarded(c))
   const open = list.find((c) => !isFinished(c) && !c.imported)
   return { kind: 'existe', patient, last: list.find((c) => c !== open), open }
 }

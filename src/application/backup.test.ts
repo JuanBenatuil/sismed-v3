@@ -175,7 +175,7 @@ describe('respaldo en la nube', () => {
 describe('correo al paciente', () => {
   const mail = { to: 'paciente@ejemplo.cl', subject: 'Informe', text: 'Adjunto.', fileName: 'informe.pdf' }
 
-  async function withMail(send: (m: Mail) => Promise<void>) {
+  async function withMail(send: (m: Mail) => Promise<{ threadId?: string } | void>) {
     const s = setup()
     const p = makePatient()
     const c = makeConsultation(p.id)
@@ -196,6 +196,21 @@ describe('correo al paciente', () => {
     await runBackup(ctx)
     expect(sent).toHaveLength(1)
     expect((await store.getConsultation(c.id))?.sentTo).toBe(mail.to)
+  })
+
+  it('recuerda la conversación de cada envío y al reenviar olvida lo que se sabía (#125)', async () => {
+    let n = 0
+    const { ctx, store, sync, c } = await withMail(async () => ({ threadId: `t${++n}` }))
+    await runBackup(ctx)
+    const first = (await store.getConsultation(c.id))!
+    expect(first.mailThreads).toEqual(['t1'])
+    await store.saveConsultation({ ...first, delivery: { state: 'rebotada', at: first.sentAt! } })
+    await new Promise((r) => setTimeout(r, 5))
+    await queueReportMail(sync, c.id, new Blob(['%PDF']), mail)
+    await runBackup(ctx)
+    const again = (await store.getConsultation(c.id))!
+    expect(again.mailThreads).toEqual(['t1', 't2'])
+    expect(again.delivery).toBeUndefined()
   })
 
   it('si el envío falla, el correo queda en la bandeja para reintentar', async () => {

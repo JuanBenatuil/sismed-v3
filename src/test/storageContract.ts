@@ -125,17 +125,27 @@ export function storageContract(name: string, makeStore: () => StoragePort) {
       expect((await store.listConsultations(p.id)).map((c) => c.id)).toEqual([nueva.id, vieja.id])
     })
 
-    it('lista las consultas de un día, de todos los pacientes, más nuevas primero', async () => {
+    it('lista las terminadas de todos los días, la última en terminarse primero (#124)', async () => {
       const store = makeStore()
-      const temprano = makeConsultation('p1', { date: '2026-12-21', createdAt: '2026-12-21T12:00:00.000Z' })
-      const tarde = makeConsultation('p2', { date: '2026-12-21', createdAt: '2026-12-21T15:00:00.000Z' })
-      await store.saveConsultation(temprano)
-      await store.saveConsultation(tarde)
-      await store.saveConsultation(makeConsultation('p1', { date: '2026-12-20' }))
-      expect((await store.listConsultationsOn('2026-12-21')).map((c) => c.id)).toEqual([
-        tarde.id,
-        temprano.id,
-      ])
+      // Se terminó hoy una de hace dos días: va antes que la de ayer.
+      const antigua = makeConsultation('p1', { date: '2026-12-19', finishedAt: '2026-12-21T15:00:00.000Z' })
+      const ayer = makeConsultation('p2', { date: '2026-12-20', finishedAt: '2026-12-20T12:00:00.000Z' })
+      await store.saveConsultation(ayer)
+      await store.saveConsultation(antigua)
+      await store.saveConsultation(makeConsultation('p1'))
+      await store.saveConsultation(makeConsultation('p1', { imported: { fileName: 'a.pdf', hash: 'x' } }))
+      expect((await store.listFinishedConsultations()).map((c) => c.id)).toEqual([antigua.id, ayer.id])
+    })
+
+    it('lista los informes enviados desde una fecha, el último envío primero (#125)', async () => {
+      const store = makeStore()
+      const antes = makeConsultation('p1', { sentAt: '2026-11-01T12:00:00.000Z' })
+      const ayer = makeConsultation('p1', { sentAt: '2026-12-20T12:00:00.000Z' })
+      // Enviada aunque falte terminarla.
+      const hoy = makeConsultation('p2', { sentAt: '2026-12-21T12:00:00.000Z', date: '2026-12-01' })
+      for (const c of [antes, ayer, hoy, makeConsultation('p1')]) await store.saveConsultation(c)
+      const ids = (await store.listSentConsultations('2026-12-01T00:00:00.000Z')).map((c) => c.id)
+      expect(ids).toEqual([hoy.id, ayer.id])
     })
 
     it('lista las consultas sin terminar, de todos los días, más nuevas primero (#85)', async () => {

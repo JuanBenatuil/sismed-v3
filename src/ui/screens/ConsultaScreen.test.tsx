@@ -13,6 +13,7 @@ import type { OutgoingMail } from '../../ports/MailPort'
 import { fakeAuth } from '../../test/fakeAuth'
 import { App } from '../App'
 import { BackupController } from '../backup'
+import { loadProfiles, saveProfiles } from '../profiles'
 import { notifyDataChanged } from '../storage'
 
 /** Selecciona todo el texto del editor y lo borra. */
@@ -326,13 +327,14 @@ describe('Consulta', () => {
     expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
   })
 
-  it('descartar pide confirmación, borra la consulta y deja al paciente (#85)', async () => {
+  it('descartar pide confirmación y manda la consulta a la papelera; de ahí se recupera (#85, #127)', async () => {
     const store = new MemoryStorage()
     const { user, p } = await abrirConsulta(store)
     await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a')])
     await screen.findByText('1 tomada')
     await user.click(screen.getByRole('button', { name: 'Descartar consulta' }))
     const dialog = screen.getByRole('alertdialog', { name: '¿Descartar esta consulta?' })
+    expect(await within(dialog).findByText('su foto')).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Volver' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(await store.listConsultations(p.id)).toHaveLength(1)
@@ -342,8 +344,18 @@ describe('Consulta', () => {
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Descartar consulta' }),
     )
     expect(await screen.findByRole('heading', { level: 1, name: 'Paciente De Prueba' })).toBeInTheDocument()
-    expect(await store.listConsultations(p.id)).toEqual([])
-    expect(await store.getPatient(p.id)).toBeTruthy()
+    expect(await screen.findByText(/Todavía no tiene consultas/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Inicio' }))
+    expect(await screen.findByText('No hay consultas sin terminar.')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Papelera (1)' }))
+    expect(await screen.findByText(/1 foto · Se borra en 30 días/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Recuperar la consulta de Paciente De Prueba' }))
+    expect(await screen.findByText('La papelera está vacía.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Volver' }))
+    expect(
+      await screen.findByRole('button', { name: 'Seguir la consulta de Paciente De Prueba' }),
+    ).toBeInTheDocument()
   })
 })
 
@@ -453,6 +465,8 @@ describe('Enviar por correo', () => {
   })
 
   it('si el correo falla y se termina, se puede corregir y enviar desde la terminada (#112)', async () => {
+    const [perfil] = loadProfiles()
+    saveProfiles([{ ...perfil, letterhead: { ...perfil.letterhead, name: 'Dra. Ficticia' } }])
     const sync = new MemorySyncState()
     const local = new MemoryStorage()
     const store = new SyncingStorage(local, sync)
@@ -495,8 +509,15 @@ describe('Enviar por correo', () => {
     const correo = screen.getByLabelText('Correo del paciente')
     await user.clear(correo)
     await user.type(correo, 'bueno@ejemplo.cl')
+    // El mensaje también se puede escribir desde la terminada (#123).
+    const mensaje = screen.getByLabelText('Mensaje')
+    expect((mensaje as HTMLTextAreaElement).value).toContain('Hola Paciente:')
+    await user.clear(mensaje)
+    await user.type(mensaje, 'Se lo envío de nuevo.')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
     await waitFor(() => expect(sent.map((m) => m.to)).toEqual(['bueno@ejemplo.cl']))
+    expect(sent[0].text).toMatch(/^Se lo envío de nuevo\.\n\nDra\. Ficticia/)
+    expect(sent[0].html).toContain('Se lo envío de nuevo.')
     expect(await screen.findByText('Terminada · solo lectura')).toBeInTheDocument()
     expect(screen.getAllByText(/bueno@ejemplo\.cl/)).toHaveLength(1)
     expect(screen.getByText(/^Hoy \d\d:\d\d$/)).toBeInTheDocument()

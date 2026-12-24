@@ -44,10 +44,16 @@ export class MemoryStorage implements StoragePort {
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
       .map((c) => structuredClone(c))
   }
-  async listConsultationsOn(date: string) {
+  async listFinishedConsultations() {
     return [...this.consultations.values()]
-      .filter((c) => c.date === date)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .filter(isFinished)
+      .sort((a, b) => b.finishedAt!.localeCompare(a.finishedAt!))
+      .map((c) => structuredClone(c))
+  }
+  async listSentConsultations(since: string) {
+    return [...this.consultations.values()]
+      .filter((c) => c.sentAt && c.sentAt >= since)
+      .sort((a, b) => b.sentAt!.localeCompare(a.sentAt!))
       .map((c) => structuredClone(c))
   }
   async listOpenConsultations() {

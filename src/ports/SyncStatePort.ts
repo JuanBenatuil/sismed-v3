@@ -19,7 +19,7 @@ export interface OutboxItem {
   /** Para `pdf` y `mail`: el PDF. */
   blob?: Blob
   /** Solo para `mail`: el correo a enviar (bandeja de salida, ADR 0005). */
-  mail?: { to: string; subject: string; text: string; fileName: string }
+  mail?: { to: string; subject: string; text: string; html?: string; logo?: string; fileName: string }
 }
 
 /** Bandeja de salida y ids remotos conocidos (ADR 0004). Vive en el equipo. */

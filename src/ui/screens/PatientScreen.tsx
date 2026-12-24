@@ -1,5 +1,11 @@
 import { useState } from 'react'
-import { reportPhotos, resumeStep, type Consultation, type Photo } from '../../domain/consultation'
+import {
+  isDiscarded,
+  reportPhotos,
+  resumeStep,
+  type Consultation,
+  type Photo,
+} from '../../domain/consultation'
 import { ageOn, insuranceLabel } from '../../domain/patient'
 import { formatRun } from '../../domain/run'
 import { Icon } from '../components/Icon'
@@ -24,7 +30,10 @@ interface Props {
 export function PatientScreen({ id, onBack, onEdit, onNewConsultation, onOpenConsultation }: Props) {
   const [today] = useState(() => new Date())
   const patient = useLoad((s) => s.getPatient(id), id)
-  const consultations = useLoad((s) => s.listConsultations(id), id)
+  const consultations = useLoad(
+    (s) => s.listConsultations(id).then((all) => all.filter((c) => !isDiscarded(c))),
+    id,
+  )
   if (!patient) return <ScreenHeader title="" onBack={onBack} />
 
   const data: [string, string][] = [

@@ -1,4 +1,4 @@
-import type { Consultation, Photo } from '../domain/consultation'
+import { isDiscarded, type Consultation, type Photo } from '../domain/consultation'
 import type { Patient } from '../domain/patient'
 import { mergeProfiles, parseProfiles, type Profile } from '../domain/profile'
 import { formatRun } from '../domain/run'
@@ -69,6 +69,7 @@ export class SyncingStorage implements StoragePort {
   }
   async saveConsultation(c: Consultation) {
     await this.local.saveConsultation(c)
+    if (isDiscarded(c)) await this.dropReport(c.id)
     await this.mark('consultation', c.id)
   }
   getConsultation(id: string) {
@@ -77,8 +78,11 @@ export class SyncingStorage implements StoragePort {
   listConsultations(patientId: string) {
     return this.local.listConsultations(patientId)
   }
-  listConsultationsOn(date: string) {
-    return this.local.listConsultationsOn(date)
+  listFinishedConsultations() {
+    return this.local.listFinishedConsultations()
+  }
+  listSentConsultations(since: string) {
+    return this.local.listSentConsultations(since)
   }
   listOpenConsultations() {
     return this.local.listOpenConsultations()
@@ -116,8 +120,20 @@ export class SyncingStorage implements StoragePort {
     this.onChange()
   }
   /**
-   * Descarta una consulta (#85): se borra en el equipo, lo que faltaba subir de ella ya no sube,
-   * y en la nube queda una marca permanente para que ningún PC la conserve ni la reviva.
+   * En la papelera (#127): su correo pendiente no sale y su PDF deja de verse en Drive. Las fotos siguen
+   * subiendo. Al recuperarla, el PDF se genera de nuevo en Envío.
+   */
+  private async dropReport(id: string) {
+    for (const i of await this.sync.list())
+      if (i.key === `pdf:${id}` || i.key === `mail:${id}`) await this.sync.done(i.key, i.at)
+    const fileId = await this.sync.getRemoteId(`file:pdf:${id}`)
+    const at = new Date().toISOString()
+    if (fileId) await this.sync.enqueue({ key: `trash:pdf:${id}`, kind: 'trash', id, at, fileId })
+  }
+  /**
+   * Borra una consulta para siempre: se quita del equipo, lo que faltaba subir de ella ya no sube, y en la
+   * nube queda una marca permanente para que ningún PC la conserve ni la reviva. Las descartadas llegan
+   * aquí solo al cumplir su plazo en la papelera (#127).
    */
   async deleteConsultation(id: string) {
     const photos = await this.local.listPhotos(id)
@@ -149,6 +165,9 @@ export async function dropPending(sync: SyncStatePort, consultationId: string) {
 
 /** Deja el PDF del informe en la bandeja de salida (reemplaza al anterior de la misma consulta). */
 export async function queueReportPdf(sync: SyncStatePort, consultationId: string, pdf: Blob) {
+  // Se descartó y se recuperó (#127): el PDF anterior ya no tiene que ir a la papelera de Drive.
+  const trashed = (await sync.list()).find((i) => i.key === `trash:pdf:${consultationId}`)
+  if (trashed) await sync.done(trashed.key, trashed.at)
   await sync.enqueue({
     key: `pdf:${consultationId}`,
     kind: 'pdf',
@@ -221,6 +240,8 @@ export type BackupResult = {
 class TryAgain extends Error {}
 
 type Ctx = {
+  /** Se llama cada vez que algo terminó de subir, para mostrar cuánto falta (#127). */
+  onProgress?: () => void
   store: StoragePort
   sync: SyncStatePort
   cloud: CloudPort
@@ -356,6 +377,9 @@ export async function cleanDiscarded(cloud: CloudPort, consultationId: string) {
   }
 }
 
+/** Envíos de un mismo informe cuya conversación se recuerda (#125). */
+const MAX_THREADS = 5
+
 async function upload(ctx: Ctx, item: OutboxItem) {
   switch (item.kind) {
     case 'patient': {
@@ -380,26 +404,39 @@ async function upload(ctx: Ctx, item: OutboxItem) {
     }
     case 'photo': {
       const c = item.consultationId ? await ctx.store.getConsultation(item.consultationId) : undefined
-      // Terminada: las fotos elegidas suben a la carpeta visible junto con su ficha.
-      if (!c || isSettled(c)) return
+      if (!c) return
       const image = await ctx.store.getPhotoImage(item.id)
       const photo = (await ctx.store.listPhotos(c.id)).find((p) => p.id === item.id)
       if (!image || !photo) return
+      if (isSettled(c)) {
+        // Terminada: las fotos elegidas suben a la carpeta visible junto con su ficha, que va antes.
+        // Mientras eso no pase, esta foto sigue contando como sin copia en la nube (#127).
+        if (photo.selected && !(await ctx.sync.getRemoteId(`file:photo:${photo.id}`)))
+          throw new Error('Su consulta todavía no termina de subir')
+        return
+      }
       await ctx.cloud.putAppFile(hiddenPhotoFile(photo, image.type), image)
       return
     }
     case 'mail': {
       if (!item.blob || !item.mail) return
       if (!ctx.mail) throw new Error('Falta permiso para enviar correos')
-      const { to, subject, text, fileName } = item.mail
+      const { fileName, ...mail } = item.mail
+      const { to } = mail
       const sent = await ctx.store.getConsultation(item.id)
+      if (sent && isDiscarded(sent)) return
       // Ya salió este mismo correo (otra pestaña u otra pasada): no se repite.
       if (sent?.sentAt && sent.sentTo === to && sent.sentAt >= item.at) return
       // Se saca de la bandeja ANTES de enviar: un correo sale como máximo una vez.
       // Si el envío falla, vuelve a la bandeja para reintentarlo.
       if (!(await ctx.sync.done(item.key, item.at))) return
+      let threadId: string | undefined
       try {
-        await ctx.mail.send({ to, subject, text, attachment: { name: fileName, content: item.blob } })
+        const out = await ctx.mail.send({
+          ...mail,
+          attachment: { name: fileName, content: item.blob },
+        })
+        threadId = out?.threadId
       } catch (e) {
         const { attempts: _attempts, error: _error, ...again } = item
         await ctx.sync.enqueue(again)
@@ -410,7 +447,19 @@ async function upload(ctx: Ctx, item: OutboxItem) {
         if (!c) return
         const now = new Date().toISOString()
         const updatedAt = stampAfter(c)
-        await ctx.store.saveConsultation({ ...c, status: 'enviada', sentTo: to, sentAt: now, updatedAt })
+        // Es otro envío: lo que se sabía del anterior ya no vale, pero su conversación se sigue mirando.
+        const { delivery: _old, mailThreads: before = [], ...rest } = c
+        const mailThreads = threadId
+          ? [...before.filter((id) => id !== threadId), threadId].slice(-MAX_THREADS)
+          : undefined
+        await ctx.store.saveConsultation({
+          ...rest,
+          status: 'enviada',
+          sentTo: to,
+          sentAt: now,
+          ...(mailThreads ? { mailThreads } : {}),
+          updatedAt,
+        })
       })
       return
     }
@@ -437,7 +486,8 @@ async function upload(ctx: Ctx, item: OutboxItem) {
       return
     }
     case 'pdf': {
-      if (!item.blob || !(await ctx.store.getConsultation(item.id))) return
+      const mine = await ctx.store.getConsultation(item.id)
+      if (!item.blob || !mine || isDiscarded(mine)) return
       const { c, folderId } = await folderFor(ctx, item.id)
       await put(ctx, folderId, reportFileName(c), item.blob, `file:pdf:${item.id}`)
       // El PDF llegó después que la ficha: se vuelve a subir para anotarlo y limpiar lo temporal.
@@ -480,13 +530,18 @@ export async function runBackup(ctx: Ctx): Promise<BackupResult> {
     trash: 3,
     discard: 5,
   }
-  const rank = (i: OutboxItem) => (i.kind === 'consultation' && settled.has(i.id) ? 4 : order[i.kind])
+  const rank = (i: OutboxItem) => {
+    if (i.kind === 'consultation' && settled.has(i.id)) return 4
+    if (i.kind === 'photo' && settled.has(i.consultationId ?? '')) return 4.5
+    return order[i.kind]
+  }
   const ordered = [...items].sort((a, b) => rank(a) - rank(b))
   const one = async (item: OutboxItem) => {
     try {
       await upload(ctx, item)
       await ctx.sync.done(item.key, item.at)
       result.uploaded++
+      ctx.onProgress?.()
       if (item.kind === 'mail') result.mailed++
     } catch (e) {
       if (e instanceof NeedsReconnect) {
@@ -504,7 +559,7 @@ export async function runBackup(ctx: Ctx): Promise<BackupResult> {
   for (let i = 0; i < ordered.length && !result.needsReconnect;) {
     const batch =
       ordered[i].kind === 'photo'
-        ? ordered.slice(i, i + PHOTOS_AT_ONCE).filter((x) => x.kind === 'photo')
+        ? ordered.slice(i, i + PHOTOS_AT_ONCE).filter((x) => rank(x) === rank(ordered[i]))
         : [ordered[i]]
     await Promise.all(batch.map(one))
     i += batch.length

@@ -1,4 +1,11 @@
-import type { Consultation, Photo } from '../domain/consultation'
+import {
+  hasUnseenPhotos,
+  isDiscarded,
+  TRASH_DAYS,
+  undiscarded,
+  type Consultation,
+  type Photo,
+} from '../domain/consultation'
 import {
   mergeConsultation,
   sameConsultation,
@@ -34,13 +41,13 @@ import {
   writeBase,
   type ConsultationRecord,
 } from './cloudRecords'
-import { inOrder } from './consultations'
+import { inOrder, stampAfter } from './consultations'
 
 /**
  * Deja este PC igual a la nube (ADR 0016). No pregunta "qué cambió desde la última vez" con el reloj
  * del PC: compara la lista completa de consultas abiertas, así lo que se saltó una pasada se corrige
- * en la siguiente. Que algo falte en la nube nunca borra nada aquí: solo una marca de descarte o una
- * ficha terminada lo hace.
+ * en la siguiente. Que algo falte en la nube nunca borra nada aquí: solo una ficha terminada, o la marca
+ * de una consulta que también aquí estaba en la papelera (ADR 0020).
  */
 type Ctx = {
   /** Almacenamiento local directo: lo que se trae no vuelve a la bandeja de salida. */
@@ -191,7 +198,11 @@ async function checkLocalOpen(ctx: Ctx, c: Consultation, index: Index, done: Set
     if (f) return pullSettled(ctx, f, r)
   }
   if (index.discarded.has(c.id)) {
-    await inOrder(c.id, () => ctx.local.deleteConsultation(c.id))
+    await inOrder(c.id, async () => {
+      const mine = await ctx.local.getConsultation(c.id)
+      if (mine && !isDiscarded(mine)) await rescue(ctx, mine, r)
+      await ctx.local.deleteConsultation(c.id)
+    })
     await dropPending(ctx.sync, c.id)
     r.consultations++
     return
@@ -207,6 +218,75 @@ async function checkLocalOpen(ctx: Ctx, c: Consultation, index: Index, done: Set
   for (const p of photos)
     if (!index.photos.has(p.id) && !queued.has(`photo:${p.id}`))
       await ctx.sync.enqueue({ key: `photo:${p.id}`, kind: 'photo', id: p.id, consultationId: c.id, at })
+  if (index.full) await emptyTrash(ctx, c, index, r)
+}
+
+const DAY_MS = 24 * 3600_000
+
+/**
+ * Cumplió su plazo en la papelera (#127): se borra para siempre, aquí y en los otros PCs. El plazo se mide
+ * con la hora de Drive, no solo con la del PC: un reloj mal puesto no puede vaciar la papelera. Y solo si
+ * la nube tiene lo mismo que este PC.
+ */
+async function emptyTrash(ctx: Ctx, c: Consultation, index: Index, r: PullResult) {
+  if (!isDiscarded(c)) return
+  const old = (from: string, to: number) => to - Date.parse(from) > TRASH_DAYS * DAY_MS
+  const files = index.open.get(c.id) ?? []
+  const now = (ctx.now?.() ?? new Date()).getTime()
+  if (!files.length || !old(c.discardedAt!, now)) return
+  if (!files.every((f) => old(f.modifiedTime, Date.parse(index.newest)))) return
+  await inOrder(c.id, async () => {
+    // Se relee: pudo recuperarse recién.
+    const consultation = await ctx.local.getConsultation(c.id)
+    const photos = await ctx.local.listPhotos(c.id)
+    const base = await readBase(ctx.sync, c.id)
+    if (!consultation || !isDiscarded(consultation) || !base) return
+    if (!contains(base, { consultation, photos }) || base.photos.length !== photos.length) return
+    await ctx.local.deleteConsultation(c.id)
+    await dropPending(ctx.sync, c.id)
+    await ctx.sync.enqueue({
+      key: `discard:${c.id}`,
+      kind: 'discard',
+      id: c.id,
+      at: new Date().toISOString(),
+    })
+    r.consultations++
+  })
+}
+
+/**
+ * Otro PC la borró para siempre, pero aquí no estaba en la papelera: se recuperó sin internet, o la descartó
+ * una versión anterior de la app. Sus fotos no se borran: pasan a una consulta nueva, porque la marca de la
+ * original es permanente. El id sale del original, así dos PCs no crean dos copias.
+ */
+async function rescue(ctx: Ctx, c: Consultation, r: PullResult) {
+  const photos = await ctx.local.listPhotos(c.id)
+  if (!photos.length) return
+  const id = `${c.id}-r`
+  const at = new Date().toISOString()
+  await ctx.local.saveConsultation({ ...c, id, updatedAt: stampAfter(c) })
+  await ctx.sync.enqueue({ key: `consultation:${id}`, kind: 'consultation', id, at })
+  for (const p of photos) {
+    const image = await ctx.local.getPhotoImage(p.id)
+    if (!image) continue
+    const copy = { ...p, id: `${p.id}-r`, consultationId: id }
+    await ctx.local.addPhoto(copy, image)
+    await ctx.sync.enqueue({
+      key: `photo:${copy.id}`,
+      kind: 'photo',
+      id: copy.id,
+      consultationId: id,
+      at,
+    })
+  }
+  r.warnings.push(await backNotice(ctx, c, photos.length))
+}
+
+/** Aviso de una consulta descartada que vuelve por sus fotos. */
+async function backNotice(ctx: Ctx, c: Consultation, photos: number) {
+  const name = (await ctx.local.getPatient(c.patientId))?.name ?? 'un paciente'
+  const n = photos === 1 ? 'una foto' : `${photos} fotos`
+  return `La consulta de ${name} se había descartado en otro computador, pero tiene ${n} que ahí no se vieron. Volvió a "Sin terminar".`
 }
 
 /** La nube ya tiene todo lo de aquí (puede tener además fotos que todavía no bajan). */
@@ -297,15 +377,17 @@ async function applyRemote(
     const pending = await pendingAt(ctx.sync, key)
     const consultation = await ctx.local.getConsultation(id)
     if (!consultation) {
-      await ctx.local.saveConsultation(remote.consultation)
-      return { merged: remote, changed: true, pending }
+      const merged = await keepUnseen(ctx, remote, r)
+      await ctx.local.saveConsultation(merged.consultation)
+      return { merged, changed: true, pending }
     }
     const local = { consultation, photos: await ctx.local.listPhotos(id) }
     // Un archivo antiguo no comparte base con lo que ya está en la carpeta oculta.
     const known = await readBase(ctx.sync, id)
     const untouched = !known && (await sameAsOldSync(ctx.sync, local))
     const base = untouched ? local : legacy ? undefined : known
-    const { loser, ...merged } = mergeConsultation(local, remote, base, legacy ? 'local' : 'remote')
+    const { loser, ...joined } = mergeConsultation(local, remote, base, legacy ? 'local' : 'remote')
+    const merged = await keepUnseen(ctx, joined, r)
     const changed = !sameConsultation(merged.consultation, consultation)
     if (changed)
       await ctx.local.saveConsultation({ ...merged.consultation, patientId: consultation.patientId })
@@ -351,6 +433,18 @@ async function applyRemote(
   if (changed) r.consultations++
   if (!complete) r.incomplete = true
   return { remote, complete }
+}
+
+/**
+ * La descartaron sin ver todas sus fotos (seguían en otro PC, sin subir): sale de la papelera, para que
+ * nadie pierda fotos que no sabía que existían (#127).
+ */
+async function keepUnseen(ctx: Ctx, s: ConsultationState, r: PullResult): Promise<ConsultationState> {
+  const { consultation: c, photos } = s
+  if (!hasUnseenPhotos(c, photos)) return s
+  const seen = new Set(c.discardedPhotoIds)
+  r.warnings.push(await backNotice(ctx, c, photos.filter((p) => !seen.has(p.id)).length))
+  return { photos, consultation: { ...undiscarded(c), updatedAt: stampAfter(c) } }
 }
 
 /** Con la versión anterior de la app, lo de este PC no cambió desde su última sincronización. */
