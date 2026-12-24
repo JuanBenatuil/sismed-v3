@@ -146,17 +146,19 @@ export function MailFormatEditor({ profile, onClose }: { profile: Profile; onClo
                   {n}
                 </p>
               ))}
+              {!isDefaultMail(format) && (
+                <div>
+                  <button type="button" className="link small" onClick={() => keep(DEFAULT_MAIL)}>
+                    Volver al original
+                  </button>
+                </div>
+              )}
             </div>
             <div className="send-card__foot">
               <div className="actions">
                 <button type="button" className="btn" onClick={save}>
                   Guardar correo
                 </button>
-                {!isDefaultMail(format) && (
-                  <button type="button" className="btn btn--secondary" onClick={() => keep(DEFAULT_MAIL)}>
-                    Volver al original
-                  </button>
-                )}
                 {draft && (
                   <>
                     <button type="button" className="btn btn--secondary" onClick={() => keep()}>
