@@ -11,6 +11,7 @@ export const MAIL_LIMITS = {
   text: 4000,
   formatSubject: 150,
   formatMessage: 2000,
+  reviewLink: 500,
   /** Tope al leer un formato guardado, con sus llaves. */
   stored: 8000,
 } as const
@@ -42,6 +43,8 @@ export interface MailFormat {
   message: string
   /** false: sin la firma al pie (#126). Si falta, va con firma. */
   signature?: false
+  /** Dirección para opinar sobre la atención (#137): con ella, el correo lleva un botón. */
+  reviewLink?: string
 }
 
 export const DEFAULT_MAIL: MailFormat = {
@@ -158,14 +161,27 @@ export function mailValues(
 export const isDefaultMail = (f: MailFormat) =>
   f.subject === DEFAULT_MAIL.subject && f.message === DEFAULT_MAIL.message && f.signature !== false
 
+/** La dirección pegada, lista para el botón (#137); undefined si no es una dirección web. */
+export function reviewUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const url = raw.trim().replace(/^www\./i, 'https://www.')
+  return /^https?:\/\/[^\s<>"]+\.[^\s<>"]+$/i.test(url) && url.length <= MAIL_LIMITS.reviewLink
+    ? url
+    : undefined
+}
+
 /** Formato que viene de afuera (equipo o Drive). Sin forma válida, o igual al de la app, no se guarda. */
 export function cleanMail(raw: unknown): MailFormat | undefined {
-  const { subject, message, signature } = (raw ?? {}) as Partial<Record<keyof MailFormat, unknown>>
+  const { subject, message, signature, reviewLink } = (raw ?? {}) as Partial<
+    Record<keyof MailFormat, unknown>
+  >
   if (typeof subject !== 'string' || typeof message !== 'string') return undefined
+  const link = reviewUrl(reviewLink)
   const clean = {
     subject: subject.replace(/\s+/g, ' ').trim().slice(0, MAIL_LIMITS.stored),
     message: message.replace(/\r\n?/g, '\n').trim().slice(0, MAIL_LIMITS.stored),
     ...(signature === false ? { signature: false as const } : {}),
+    ...(link ? { reviewLink: link } : {}),
   }
-  return clean.subject && clean.message && !isDefaultMail(clean) ? clean : undefined
+  return clean.subject && clean.message && (link || !isDefaultMail(clean)) ? clean : undefined
 }
