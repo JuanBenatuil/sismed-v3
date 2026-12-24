@@ -134,6 +134,50 @@ describe('Consulta', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Ampliar foto 2' })).toHaveFocus())
   })
 
+  it('desde el orden en el informe se ve la foto en grande y se le escribe el rótulo', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b')])
+    await screen.findByText('2 tomadas')
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
+    await user.click(await screen.findByRole('button', { name: 'Ver en grande la foto 1 del informe' }))
+    const visor = screen.getByRole('dialog', { name: 'Foto 1 de 2' })
+    await user.type(within(visor).getByRole('textbox'), 'Cuerda vocal{ArrowLeft}')
+    // Las flechas dentro del rótulo no cambian de foto; pasar con el botón lo guarda.
+    expect(screen.getByRole('dialog', { name: 'Foto 1 de 2' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Foto siguiente' }))
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'Epiglotis')
+    // Escape cierra sin pasar por `blur`: igual se guarda.
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByDisplayValue('Cuerda vocal')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('Epiglotis')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Ver en grande la foto 2 del informe' })).toHaveFocus(),
+    )
+  })
+
+  it('al rotular, Enter pasa a la foto siguiente sin soltar el teclado', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b')])
+    await screen.findByText('2 tomadas')
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
+    await user.click(await screen.findByRole('button', { name: 'Ver en grande la foto 1 del informe' }))
+    // El cursor ya está en el rótulo.
+    await user.keyboard('Uno{Enter}Dos')
+    expect(screen.getByRole('dialog', { name: 'Foto 2 de 2' })).toBeInTheDocument()
+    await user.keyboard('{Shift>}{Enter}{/Shift}')
+    expect(within(screen.getByRole('dialog')).getByRole('textbox')).toHaveValue('Uno')
+    await user.keyboard('{Enter}')
+    expect(within(screen.getByRole('dialog')).getByRole('textbox')).toHaveValue('Dos')
+    // En la última, Enter guarda y cierra.
+    await user.keyboard('{Enter}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByDisplayValue('Uno')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('Dos')).toBeInTheDocument()
+  })
+
   it('sin fotos se puede seguir directo al informe', async () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)
@@ -365,6 +409,14 @@ describe('Enviar por correo', () => {
         .compareDocumentPosition(screen.getByLabelText('Mensaje')) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect((screen.getByLabelText('Mensaje') as HTMLTextAreaElement).value).toContain('Hola Paciente:')
+    // El asunto se ve y se puede cambiar para este envío, pero no dejar vacío (#120).
+    const asunto = screen.getByLabelText('Asunto')
+    expect((asunto as HTMLInputElement).value).toMatch(/^Informe de Nasofibroscopía del/)
+    await user.clear(asunto)
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    expect(screen.getByText('Escribe el asunto.')).toBeInTheDocument()
+    expect(asunto).toHaveFocus()
+    await user.type(asunto, 'Informe de Nasofibroscopía del control')
     await user.clear(screen.getByLabelText('Correo del paciente'))
     await user.type(screen.getByLabelText('Correo del paciente'), 'no-es-correo')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))

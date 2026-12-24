@@ -12,12 +12,24 @@ const mail = {
 
 const decode = (b: string) => new TextDecoder().decode(Uint8Array.from(atob(b), (c) => c.charCodeAt(0)))
 
+/** Asunto tal como lo arma el programa de correo: une los trozos codificados. */
+const subjectOf = (raw: string) =>
+  [...raw.match(/Subject: (.+(?:\r\n .+)*)/)![1].matchAll(/=\?UTF-8\?B\?(.+?)\?=/g)]
+    .map((m) => decode(m[1]))
+    .join('')
+
 describe('correo MIME', () => {
+  it('parte un asunto largo en trozos cortos sin romper letras (#120)', async () => {
+    const subject = 'Informe de su examen 🩺 ñandú, '.repeat(6).trim()
+    const raw = await buildMime({ ...mail, subject }, 'B')
+    expect(subjectOf(raw)).toBe(subject)
+    for (const line of raw.split('\r\n').slice(1, 8)) expect(line.length).toBeLessThanOrEqual(90)
+  })
+
   it('lleva texto y PDF adjunto, con tildes bien codificadas', async () => {
     const raw = await buildMime(mail, 'B')
     expect(raw).toContain('To: paciente@ejemplo.cl\r\n')
-    const subject = raw.match(/Subject: =\?UTF-8\?B\?(.+)\?=/)![1]
-    expect(decode(subject)).toBe('Informe de Nasofibroscopía')
+    expect(subjectOf(raw)).toBe('Informe de Nasofibroscopía')
     expect(raw).toContain('Content-Disposition: attachment; filename="=?UTF-8?B?')
     const parts = raw.split('--B')
     expect(decode(parts[1].split('\r\n\r\n')[1].replace(/\r\n/g, ''))).toBe('Hola:\r\nAdjunto el informe.')

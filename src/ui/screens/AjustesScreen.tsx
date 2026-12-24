@@ -11,10 +11,11 @@ import { PROFILE_LIMITS, SIGNATURE_MAX_CHARS, type Profile } from '../../domain/
 import { useBackup, useBackupState } from '../backup'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DesignEditor } from '../components/DesignEditor'
+import { MailFormatEditor } from '../components/MailFormatEditor'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { SettingsColumn } from '../components/SettingsColumn'
-import { loadDraft, saveDraft } from '../drafts'
+import { draftKeys, loadDraft, saveDraft } from '../drafts'
 import { imageToDataUrl } from '../images'
 import { useProfiles } from '../profiles'
 import { loadTextSize, loadTheme, saveTextSize, saveTheme, type TextSize, type Theme } from '../appTheme'
@@ -47,6 +48,10 @@ export function AjustesScreen({ onImport }: { onImport?: () => void }) {
     saveDraft(designKey, design)
     setEditing(design)
   }
+
+  // Con un borrador a medias (se cerró la app) se vuelve directo al editor.
+  const [mail, setMail] = useState(() => Boolean(loadDraft(draftKeys.mail(active?.id))))
+  if (active && mail) return <MailFormatEditor profile={active} onClose={() => setMail(false)} />
 
   if (active && editing) {
     return (
@@ -82,6 +87,17 @@ export function AjustesScreen({ onImport }: { onImport?: () => void }) {
             <AppearanceCard />
             <AccountCard />
             {active && <DesignCard profile={active} onEdit={edit} />}
+            {active && (
+              <section className="card form-card empty">
+                <h2 className="card__title">Correo del informe</h2>
+                <p className="muted" style={{ margin: 0 }}>
+                  El asunto y el mensaje que recibe el paciente junto con el PDF.
+                </p>
+                <button type="button" className="btn btn--secondary" onClick={() => setMail(true)}>
+                  Editar correo
+                </button>
+              </section>
+            )}
             {active && onImport && (
               <section className="card form-card empty">
                 <h2 className="card__title">Informes antiguos</h2>

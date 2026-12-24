@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Profile } from '../../domain/profile'
+import { parseReport, serializeReport } from '../../domain/reportDoc'
 import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
@@ -25,6 +26,10 @@ type Draft = { list: ReportTemplate[]; selected: string }
 
 const draftKey = (profileId: string) => `sismed.templatesDraft.${profileId}`
 
+/** El editor reescribe el texto a su manera ("1." vuelve como "1. "): eso no es un cambio. */
+const comparable = (list: ReportTemplate[]) =>
+  JSON.stringify(list.map((t) => ({ ...t, text: serializeReport(parseReport(t.text)) })))
+
 /** Plantillas del informe del perfil activo (#35). El nombre es el examen de la consulta. */
 function TemplatesCard({ profile }: { profile: Profile }) {
   const { update } = useProfiles()
@@ -38,7 +43,7 @@ function TemplatesCard({ profile }: { profile: Profile }) {
 
   /** `next` undefined, o igual a lo guardado, borra el borrador. */
   const keep = (next?: ReportTemplate[], nextSelected = current.id) => {
-    const changed = next && JSON.stringify(next) !== JSON.stringify(profile.templates)
+    const changed = next && comparable(next) !== comparable(profile.templates)
     const d = changed ? { list: next, selected: nextSelected } : undefined
     saveDraft(draftKey(profile.id), d)
     setDraft(d)
@@ -126,6 +131,7 @@ function TemplatesCard({ profile }: { profile: Profile }) {
             maxChars={TEMPLATE_LIMITS.chars}
             onChange={(text) => edit({ text })}
             minimal
+            history
           />
         </div>
       </div>
