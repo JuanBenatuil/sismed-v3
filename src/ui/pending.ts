@@ -22,7 +22,8 @@ export function missing(s: BackupState) {
 
 /** "63 de 150 importados · unos 8 min". */
 export function importProgress({ imports: { left, total, minutes } }: BackupState) {
-  const time = minutes === undefined ? '' : minutes <= 1 ? ' · 1\u00a0min' : ` · unos\u00a0${minutes}\u00a0min`
+  const time =
+    minutes === undefined ? '' : minutes <= 1 ? ' · 1\u00a0min' : ` · unos\u00a0${minutes}\u00a0min`
   return `${total - left} de ${total} importados${time}`
 }
 
