@@ -40,6 +40,28 @@ export function CorreoScreen() {
   )
 }
 
+/**
+ * El correo dibujado, sin permitir scripts. Se escribe directo en el marco: con `srcDoc`, dos cambios seguidos
+ * (el texto y luego el logo) a veces dejaban a la vista el primero.
+ */
+function MailHtml({ html }: { html: string }) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  useEffect(() => {
+    const doc = frame.current?.contentDocument
+    doc?.open()
+    doc?.write(html)
+    doc?.close()
+  }, [html])
+  return (
+    <iframe
+      ref={frame}
+      className="mail-preview__html"
+      title="Correo de ejemplo"
+      sandbox="allow-same-origin"
+    />
+  )
+}
+
 function MailFormatEditor({ profile }: { profile: Profile }) {
   const { update } = useProfiles()
   const stored = profile.mail ?? DEFAULT_MAIL
@@ -220,11 +242,7 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
       >
         <h2 className="card__title">Así le llega al paciente</h2>
         <p className="mail-preview__subject">{preview.subject}</p>
-        {html ? (
-          <iframe className="mail-preview__html" title="Correo de ejemplo" sandbox="" srcDoc={html} />
-        ) : (
-          <p className="mail-preview__text">{preview.text}</p>
-        )}
+        {html ? <MailHtml html={html} /> : <p className="mail-preview__text">{preview.text}</p>}
         <div className="mail-sign">
           <label className="mail-sign__check">
             <input
