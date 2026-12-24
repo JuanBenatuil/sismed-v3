@@ -47,7 +47,7 @@ import { inOrder, stampAfter } from './consultations'
  * Deja este PC igual a la nube (ADR 0016). No pregunta "qué cambió desde la última vez" con el reloj
  * del PC: compara la lista completa de consultas abiertas, así lo que se saltó una pasada se corrige
  * en la siguiente. Que algo falte en la nube nunca borra nada aquí: solo una ficha terminada, o la marca
- * de una consulta que también aquí estaba en la papelera (ADR 0018).
+ * de una consulta que también aquí estaba en la papelera (ADR 0020).
  */
 type Ctx = {
   /** Almacenamiento local directo: lo que se trae no vuelve a la bandeja de salida. */

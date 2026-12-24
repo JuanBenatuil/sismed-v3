@@ -1,4 +1,4 @@
-# 0018. Descartar manda a una papelera de 30 días; nunca se borran fotos que nadie vio
+# 0020. Descartar manda a una papelera de 30 días; nunca se borran fotos que nadie vio
 
 - **Estado:** Aceptada
 - **Fecha:** 2026-12-24
