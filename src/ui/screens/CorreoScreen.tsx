@@ -10,7 +10,6 @@ import {
   mailValues,
   type MailFormat,
 } from '../../domain/mail'
-import { NEUTRAL_SALUTATION, type Salutation } from '../../domain/patient'
 import { composeMail, LOGO_CID, type MailLogo } from '../../domain/mailSignature'
 import { activeDesign } from '../../domain/pdfDesign'
 import type { Profile } from '../../domain/profile'
@@ -27,13 +26,6 @@ import { ScreenHeader } from '../components/ScreenHeader'
 type MailText = 'subject' | 'message'
 
 const GROUPS = [...new Set(MAIL_FIELDS.map((f) => f.group))]
-
-/** Pacientes inventados de la vista previa: uno por cada saludo posible (#131). */
-const EXAMPLES: { label: string; name: string; salutation?: Salutation }[] = [
-  { label: 'Estimada', name: 'Marcela Fuentes Araya', salutation: 'Estimada' },
-  { label: 'Estimado', name: 'Pedro Fuentes Araya', salutation: 'Estimado' },
-  { label: 'Sin elegir', name: 'Alexis Fuentes Araya' },
-]
 
 /** Sección propia del menú (#123) para el asunto y el mensaje con que se envía el informe (#120). */
 export function CorreoScreen() {
@@ -57,7 +49,7 @@ function MailHtml({ html }: { html: string }) {
   useEffect(() => {
     const doc = frame.current?.contentDocument
     doc?.open()
-    doc?.write(html)
+    doc?.write(html.replace('<head>', '<head><base target="_blank">'))
     doc?.close()
   }, [html])
   return (
@@ -65,7 +57,8 @@ function MailHtml({ html }: { html: string }) {
       ref={frame}
       className="mail-preview__html"
       title="Correo de ejemplo"
-      sandbox="allow-same-origin"
+      // Sin scripts; los enlaces se pueden probar y se abren aparte.
+      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
     />
   )
 }
@@ -124,9 +117,8 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
   const [today] = useState(() => localDate(new Date()))
   const used = mailFieldsIn(format)
   const uses = (...keys: string[]) => used.some((f) => keys.includes(f.key))
-  const [example, setExample] = useState(EXAMPLES[0])
   const values = mailValues(
-    { name: example.name, salutation: example.salutation, runBody: 11111111 },
+    { name: 'Marcela Fuentes Araya', runBody: 11111111 },
     { kind: profile.templates[0]?.name ?? 'Nasofibroscopía', reason: 'Control' },
     profile.letterhead,
     { short: formatDate(today), long: formatLongDate(today) },
@@ -152,13 +144,10 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
   }, [design])
   const signed = format.signature !== false
   // El mismo HTML que se envía; aquí el logo va incrustado porque no hay correo que lo traiga.
-  const html = signed
-    ? composeMail(preview.text, {
-        letterhead: profile.letterhead,
-        colors: design.colors,
-        logo,
-      }).html?.replace(`cid:${LOGO_CID}`, logo?.dataUrl ?? '')
-    : undefined
+  const html = composeMail(
+    preview.text,
+    signed ? { letterhead: profile.letterhead, colors: design.colors, logo } : undefined,
+  ).html?.replace(`cid:${LOGO_CID}`, logo?.dataUrl ?? '')
 
   const editor = (field: MailText, label: string, maxChars: number) => (
     <div className={`field mail-format__${field}`}>
@@ -250,22 +239,6 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
         aria-label="Vista previa del correo"
       >
         <h2 className="card__title">Así le llega al paciente</h2>
-        {uses('saludo') && (
-          <div className="salutation" role="group" aria-label="Paciente de ejemplo">
-            {EXAMPLES.map((e) => (
-              <button
-                key={e.label}
-                type="button"
-                className="btn btn--secondary btn--sm salutation__option"
-                aria-pressed={example === e}
-                title={`${e.salutation ?? NEUTRAL_SALUTATION}: así queda con ${e.name}`}
-                onClick={() => setExample(e)}
-              >
-                {e.label}
-              </button>
-            ))}
-          </div>
-        )}
         <p className="mail-preview__subject">{preview.subject}</p>
         {html ? <MailHtml html={html} /> : <p className="mail-preview__text">{preview.text}</p>}
         <div className="mail-sign">

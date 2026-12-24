@@ -44,11 +44,12 @@ describe('formato del correo (#120)', () => {
     expect(message('{medico} · {telefono} · {run}')).toBe('Dra. Ana Pérez · 11.111.111-1')
   })
 
-  it('saluda según la ficha y, sin elegir, con «Estimado/a» (#131)', () => {
-    expect(message('{saludo} {nombre}:')).toBe('Estimado/a Marcela:')
-    const paciente = { name: 'Pedro Soto', runBody: 11111111, salutation: 'Estimado' as const }
-    const elegido = mailValues(paciente, { kind: 'Examen' }, EMPTY_LETTERHEAD, dates)
-    expect(message('{saludo} {nombre}:', elegido)).toBe('Estimado Pedro:')
+  it('pone solo «Estimada» o «Estimado» según el nombre (#131)', () => {
+    expect(message('{saludo} {nombre}:')).toBe('Estimada Marcela:')
+    const de = (name: string) =>
+      mailValues({ name, runBody: 11111111 }, { kind: 'Examen' }, EMPTY_LETTERHEAD, dates)
+    expect(message('{saludo} {nombre}:', de('Pedro Soto'))).toBe('Estimado Pedro:')
+    expect(message('{saludo} {nombre}:', de('Alexis Soto'))).toBe('Estimado/a Alexis:')
   })
 
   it('dice qué datos usa', () => {

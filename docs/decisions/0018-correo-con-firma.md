@@ -16,6 +16,8 @@ El correo con el informe salía en texto plano. JuanDi quería que se viera más
 - El logo se dibuja sobre el fondo para el que fue hecho (franja de color o blanco).
 - Va activada por defecto; cada médico la puede quitar en Correo (`mail.signature: false`).
 - Lo que el mensaje ya dice al final (el nombre, por ejemplo) no se repite.
+- Las direcciones web escritas en el mensaje salen como enlaces. Por eso, sin firma, un mensaje con enlace
+  también lleva HTML (JuanDi, 2026-12-24).
 
 ## Consecuencias
 - Cada correo pesa un poco más por el logo (unos KB).

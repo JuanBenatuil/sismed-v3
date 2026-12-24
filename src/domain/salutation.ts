@@ -1,8 +1,8 @@
-import { normalizeText, type Salutation } from './patient'
+import { normalizeText } from './patient'
 
 /**
  * Primeros nombres comunes en Chile, sin tildes. Los que sirven para ambos (Alexis, Noa, Ariel, Cris…)
- * se dejan fuera a propósito: ante la duda no se sugiere nada (#131).
+ * se dejan fuera a propósito: con ellos sale 'Estimado/a' (#131).
  */
 const FEMALE = `
 abigail adela adelaida adriana africa agata agustina aida ailin aileen ailyn aime ainara ainhoa aitana
@@ -66,7 +66,7 @@ tobias tomas ulises uriel valentin valeriano vicente victor vladimir waldo walte
 wilfredo william wilson yerko yonathan zacarias
 `
 
-const BY_NAME = new Map<string, Salutation>([
+const BY_NAME = new Map<string, 'Estimada' | 'Estimado'>([
   ...FEMALE.trim()
     .split(/\s+/)
     .map((n) => [n, 'Estimada'] as const),
@@ -75,8 +75,11 @@ const BY_NAME = new Map<string, Salutation>([
     .map((n) => [n, 'Estimado'] as const),
 ])
 
-/** Saludo que sugiere el primer nombre; undefined si no se reconoce. El médico siempre lo confirma. */
-export function suggestSalutation(name: string): Salutation | undefined {
+/**
+ * Saludo del correo según el primer nombre. Se calcula al escribir cada correo, sin preguntar ni guardar;
+ * si no se reconoce, 'Estimado/a' (el médico puede corregirlo en el texto antes de enviar).
+ */
+export function salutationFor(name: string): 'Estimada' | 'Estimado' | 'Estimado/a' {
   const first = normalizeText(name).split(/[ -]/)[0].replace(/\.$/, '')
-  return BY_NAME.get(first)
+  return BY_NAME.get(first) ?? 'Estimado/a'
 }

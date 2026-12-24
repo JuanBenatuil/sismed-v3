@@ -21,6 +21,22 @@ describe('firma al pie del correo (#126)', () => {
     expect(composeMail(mensaje, { letterhead: EMPTY_LETTERHEAD, colors })).toEqual({ text: mensaje })
   })
 
+  it('un enlace escrito en el mensaje llega como enlace, con firma y sin ella', () => {
+    const url = 'https://share.google/abcDEF123?a=1&b=2'
+    const escrito = `Pinche el siguiente Link ${url} para opinar. Más en www.ejemplo.cl.`
+    for (const firma of [{ letterhead, colors }, undefined]) {
+      const { html, text } = composeMail(escrito, firma)
+      expect(html).toContain(
+        '<a href="https://share.google/abcDEF123?a=1&amp;b=2">https://share.google/abcDEF123?a=1&amp;b=2</a> para',
+      )
+      expect(html).toContain('<a href="https://www.ejemplo.cl">www.ejemplo.cl</a>.')
+      expect(text.startsWith(escrito)).toBe(true)
+    }
+    // Lo demás sigue como texto aunque parezca HTML.
+    expect(composeMail(`"<b>" (${url}), gracias`).html).toContain('&quot;&lt;b&gt;&quot; (<a href=')
+    expect(composeMail(`(${url}), gracias`).html).toContain('b=2</a>), gracias')
+  })
+
   it('no repite el nombre ni los datos con que cierra el mensaje', () => {
     expect(withoutClosing(mensaje, letterhead)).toMatch(/Saludos cordiales,$/)
     expect(withoutClosing(`${mensaje}\nOtorrinolaringología · +56 2 2345 6789\n`, letterhead)).toMatch(

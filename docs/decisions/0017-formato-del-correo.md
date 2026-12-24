@@ -23,11 +23,11 @@ del paciente ni la fecha, y más adelante mandar un correo con diseño.
   al actualizarse la app sola.
 
 ## Saludo del paciente (#131)
-- El dato `{saludo}` sale de `Patient.salutation` ("Estimada" o "Estimado"); sin elegir, "Estimado/a".
-- La app sugiere por el primer nombre, con una lista local (`src/domain/salutation.ts`) sin los nombres que
-  sirven para ambos. Solo se guarda lo que el médico ve marcado o elige; nunca se envía una sugerencia sin confirmar.
-- El formato de la app no cambió: el médico pone la ficha "Estimado/a" en su correo.
-- Una versión anterior de la app no conoce `{saludo}` y lo dejaría escrito tal cual: hay que actualizarla.
+- El dato `{saludo}` sale solo del primer nombre, con una lista local (`src/domain/salutation.ts`): "Estimada",
+  "Estimado" o, si no está o sirve para ambos, "Estimado/a". No se pregunta ni se guarda en la ficha.
+- Si sale mal, el médico lo corrige en el mensaje antes de enviar.
+- En la v35 había botones para confirmarlo y un `salutation` en el paciente. JuanDi pidió quitar ese paso
+  (2026-12-24); lo que se haya guardado ya no se lee.
 
 ## Alternativas descartadas
 - Guardar HTML: riesgo de XSS y difícil de editar.
