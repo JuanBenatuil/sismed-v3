@@ -50,6 +50,12 @@ export class MemoryStorage implements StoragePort {
       .sort((a, b) => b.finishedAt!.localeCompare(a.finishedAt!))
       .map((c) => structuredClone(c))
   }
+  async listSentConsultations(since: string) {
+    return [...this.consultations.values()]
+      .filter((c) => c.sentAt && c.sentAt >= since)
+      .sort((a, b) => b.sentAt!.localeCompare(a.sentAt!))
+      .map((c) => structuredClone(c))
+  }
   async listOpenConsultations() {
     return [...this.consultations.values()]
       .filter((c) => !isFinished(c) && !c.imported)

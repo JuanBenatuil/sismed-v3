@@ -19,6 +19,8 @@ export interface StoragePort {
   listConsultations(patientId: string): Promise<Consultation[]>
   /** Consultas terminadas, de todos los pacientes y fechas; la última en terminarse primero (#124). */
   listFinishedConsultations(): Promise<Consultation[]>
+  /** Consultas con un informe enviado desde `since` (ISO), de todos los pacientes; el último envío primero (#125). */
+  listSentConsultations(since: string): Promise<Consultation[]>
   /** Consultas sin terminar (ni importadas), de todos los pacientes y fechas; más nuevas primero (#85). */
   listOpenConsultations(): Promise<Consultation[]>
 

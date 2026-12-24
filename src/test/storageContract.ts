@@ -137,6 +137,17 @@ export function storageContract(name: string, makeStore: () => StoragePort) {
       expect((await store.listFinishedConsultations()).map((c) => c.id)).toEqual([antigua.id, ayer.id])
     })
 
+    it('lista los informes enviados desde una fecha, el último envío primero (#125)', async () => {
+      const store = makeStore()
+      const antes = makeConsultation('p1', { sentAt: '2026-11-01T12:00:00.000Z' })
+      const ayer = makeConsultation('p1', { sentAt: '2026-12-20T12:00:00.000Z' })
+      // Enviada aunque falte terminarla.
+      const hoy = makeConsultation('p2', { sentAt: '2026-12-21T12:00:00.000Z', date: '2026-12-01' })
+      for (const c of [antes, ayer, hoy, makeConsultation('p1')]) await store.saveConsultation(c)
+      const ids = (await store.listSentConsultations('2026-12-01T00:00:00.000Z')).map((c) => c.id)
+      expect(ids).toEqual([hoy.id, ayer.id])
+    })
+
     it('lista las consultas sin terminar, de todos los días, más nuevas primero (#85)', async () => {
       const store = makeStore()
       const ayer = makeConsultation('p1', { date: '2026-12-20', createdAt: '2026-12-20T12:00:00.000Z' })

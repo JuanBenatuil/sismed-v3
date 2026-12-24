@@ -3,6 +3,7 @@ import { folderFor, queueReportMail, queueReportPdf, runBackup, syncProfiles } f
 import { doneFile } from '../application/cloudRecords'
 import { addAttachment, removeAttachment } from '../application/consultations'
 import { runPull } from '../application/pull'
+import { checkDeliveries } from '../application/tracking'
 import { notifyDataChanged } from './storage'
 import { Uploads } from './uploads'
 import type { Profile } from '../domain/profile'
@@ -27,6 +28,10 @@ export type BackupState = {
   closing: boolean
   /** Aviso de la última vez que se trajeron datos de otro PC (conflicto, RUN repetido). */
   notice?: string
+  /** Seguimiento de los informes enviados (#125): activado, última revisión y si la última falló. */
+  tracking: boolean
+  trackedAt?: string
+  trackFailed?: boolean
 }
 
 const OFF: BackupState = {
@@ -37,6 +42,7 @@ const OFF: BackupState = {
   photos: 0,
   stuck: false,
   closing: false,
+  tracking: false,
 }
 
 type Deps = {
@@ -59,6 +65,10 @@ export const PULL_VISIBLE_MS = 10_000
 export const PULL_HIDDEN_MS = 60_000
 /** Cada cuánto se revisa todo (terminadas, pacientes y archivos antiguos), no solo las abiertas. */
 const FULL_EVERY_MS = 5 * 60_000
+/** Cada cuánto se buscan respuestas y rebotes de los informes enviados (#125). */
+export const TRACK_EVERY_MS = 5 * 60_000
+/** Al abrir Enviados se revisa de inmediato, salvo que se acabe de hacer. */
+const TRACK_AGAIN_MS = 30_000
 
 /**
  * Coordina el respaldo: sube la bandeja de salida cuando hay red y acceso, y renueva el acceso
@@ -79,10 +89,17 @@ export class BackupController {
   private leaving = false
   private lastRenew = 0
   private lastFull = -Infinity
+  private lastTrack = -Infinity
+  private tracked = new Map<string, number>()
 
   constructor(deps: Deps) {
     this.deps = deps
-    this.state = { ...OFF, email: deps.auth.email(), online: navigator.onLine }
+    this.state = {
+      ...OFF,
+      email: deps.auth.email(),
+      online: navigator.onLine,
+      tracking: deps.auth.canTrack(),
+    }
   }
 
   /** Arranca: escucha la red, renueva en clics y sube lo pendiente. Devuelve cómo detenerlo. */
@@ -101,7 +118,9 @@ export class BackupController {
     window.addEventListener('focus', onVisible)
     document.addEventListener('visibilitychange', onVisible)
     document.addEventListener('click', onClick, true)
-    const offAuth = this.deps.auth.onChange(() => this.set({ email: this.deps.auth.email() }))
+    const offAuth = this.deps.auth.onChange(() =>
+      this.set({ email: this.deps.auth.email(), tracking: this.deps.auth.canTrack() }),
+    )
     this.uploads.resume()
     let ticks = 0
     const tick = setInterval(() => {
@@ -231,11 +250,48 @@ export class BackupController {
         error: left.find((i) => i.error)?.error,
       })
       if (r.retry) this.schedule()
+      if (!r.needsReconnect) await this.track()
     } catch (e) {
       const stuck = this.state.pending > 0
       if (e instanceof NeedsReconnect) return this.set({ phase: 'needsClick', stuck })
       this.set({ stuck, phase: 'error', error: e instanceof Error ? e.message : String(e) })
     }
+  }
+
+  /** Busca respuestas y rebotes. Si falla, el respaldo no se ve afectado: se reintenta solo. */
+  private async track() {
+    const { mail, store, auth } = this.deps
+    if (!mail || !auth.canTrack() || performance.now() - this.lastTrack < TRACK_EVERY_MS) return
+    this.lastTrack = performance.now()
+    try {
+      const found = await checkDeliveries(store, mail, this.tracked)
+      this.set({ trackedAt: new Date().toISOString(), trackFailed: false })
+      if (found) notifyDataChanged()
+    } catch (e) {
+      if (e instanceof NeedsReconnect) {
+        this.lastTrack = -Infinity
+        throw e
+      }
+      this.set({ trackFailed: true })
+    }
+  }
+
+  /** Al abrir Enviados: revisa ya, sin esperar los 5 minutos. */
+  trackSoon() {
+    if (!this.state.tracking || performance.now() - this.lastTrack < TRACK_AGAIN_MS) return
+    this.lastTrack = -Infinity
+    this.schedule(0)
+  }
+
+  /** Pide el permiso de seguimiento. Llamar dentro de un clic. Devuelve si el médico lo dio. */
+  async enableTracking() {
+    const tracking = await this.deps.auth.enableTracking()
+    this.set({ tracking })
+    if (tracking) {
+      this.lastTrack = -Infinity
+      this.schedule(0)
+    }
+    return tracking
   }
 
   private profileName = (id?: string) =>
@@ -341,7 +397,7 @@ export class BackupController {
   disconnect() {
     this.deps.auth.disconnect()
     this.uploads.clear()
-    this.set({ email: null, phase: 'idle', error: undefined })
+    this.set({ email: null, phase: 'idle', error: undefined, tracking: false, trackedAt: undefined })
   }
 
   /**

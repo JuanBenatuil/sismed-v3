@@ -13,7 +13,7 @@ export interface OpenItem extends ConsultationItem {
 }
 
 /** Agrega el paciente y deja solo las del perfil activo. */
-async function withPatients(store: StoragePort, list: Consultation[], profileId?: string) {
+export async function withPatients(store: StoragePort, list: Consultation[], profileId?: string) {
   // Todos los pacientes de una vez: el historial crece y no conviene pedirlos uno por uno.
   const patients = new Map((await store.listPatients()).map((p) => [p.id, p]))
   const items: ConsultationItem[] = []

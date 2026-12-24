@@ -81,6 +81,9 @@ export class SyncingStorage implements StoragePort {
   listFinishedConsultations() {
     return this.local.listFinishedConsultations()
   }
+  listSentConsultations(since: string) {
+    return this.local.listSentConsultations(since)
+  }
   listOpenConsultations() {
     return this.local.listOpenConsultations()
   }
@@ -374,6 +377,9 @@ export async function cleanDiscarded(cloud: CloudPort, consultationId: string) {
   }
 }
 
+/** Envíos de un mismo informe cuya conversación se recuerda (#125). */
+const MAX_THREADS = 5
+
 async function upload(ctx: Ctx, item: OutboxItem) {
   switch (item.kind) {
     case 'patient': {
@@ -424,8 +430,13 @@ async function upload(ctx: Ctx, item: OutboxItem) {
       // Se saca de la bandeja ANTES de enviar: un correo sale como máximo una vez.
       // Si el envío falla, vuelve a la bandeja para reintentarlo.
       if (!(await ctx.sync.done(item.key, item.at))) return
+      let threadId: string | undefined
       try {
-        await ctx.mail.send({ ...mail, attachment: { name: fileName, content: item.blob } })
+        const out = await ctx.mail.send({
+          ...mail,
+          attachment: { name: fileName, content: item.blob },
+        })
+        threadId = out?.threadId
       } catch (e) {
         const { attempts: _attempts, error: _error, ...again } = item
         await ctx.sync.enqueue(again)
@@ -436,7 +447,19 @@ async function upload(ctx: Ctx, item: OutboxItem) {
         if (!c) return
         const now = new Date().toISOString()
         const updatedAt = stampAfter(c)
-        await ctx.store.saveConsultation({ ...c, status: 'enviada', sentTo: to, sentAt: now, updatedAt })
+        // Es otro envío: lo que se sabía del anterior ya no vale, pero su conversación se sigue mirando.
+        const { delivery: _old, mailThreads: before = [], ...rest } = c
+        const mailThreads = threadId
+          ? [...before.filter((id) => id !== threadId), threadId].slice(-MAX_THREADS)
+          : undefined
+        await ctx.store.saveConsultation({
+          ...rest,
+          status: 'enviada',
+          sentTo: to,
+          sentAt: now,
+          ...(mailThreads ? { mailThreads } : {}),
+          updatedAt,
+        })
       })
       return
     }

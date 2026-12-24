@@ -1,3 +1,5 @@
+import type { ThreadMessage } from '../domain/delivery'
+
 export interface OutgoingMail {
   to: string
   subject: string
@@ -11,5 +13,8 @@ export interface OutgoingMail {
 
 /** Envío de correo desde la cuenta del médico (ADR 0005). */
 export interface MailPort {
-  send(mail: OutgoingMail): Promise<void>
+  /** Devuelve la conversación donde quedó el correo, para saber después si lo respondieron (ADR 0019). */
+  send(mail: OutgoingMail): Promise<{ threadId?: string } | void>
+  /** Mensajes de una conversación, sin su texto. Vacío si ya no existe. Necesita el permiso de seguimiento. */
+  readThread?(threadId: string): Promise<ThreadMessage[]>
 }

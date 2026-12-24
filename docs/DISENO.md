@@ -69,6 +69,7 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 │          │ (banner "Sin conexión" si aplica)             │
 │ Inicio   │                                              │
 │ Pacientes│   Contenido en tarjetas blancas               │
+│ Enviados │                                              │
 │Plantillas│   ancho según la pantalla (§9)               │
 │ Correo   │                                              │
 │ Ajustes  │                                              │
@@ -78,7 +79,7 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 ```
 
 - **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto (la activa es una franja de borde a borde, sin esquinas redondeadas), y abajo el **estado del respaldo** y el perfil activo ("Cambiar perfil"). Es una app de computador; en ventanas chicas y celular se adapta (§9) sin cambiar su contenido.
-- **Menú**: Inicio, Pacientes, Plantillas, Correo y Ajustes (#85, #100, #123). No hay ítem "Consulta": las consultas se abren desde Inicio (sin terminar) o desde la ficha, y el menú marca la sección de donde se abrió.
+- **Menú**: Inicio, Pacientes, Enviados, Plantillas, Correo y Ajustes (#85, #100, #123, #125). No hay ítem "Consulta": las consultas se abren desde Inicio (sin terminar) o desde la ficha, y el menú marca la sección de donde se abrió.
 - **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px **solo si aporta** (nunca "SisMed" ni repetir la sección) y título en 20 px. Mide 72 px de alto con o sin contexto y botones, para que el contenido no salte entre pantallas (crece con la letra grande). A la derecha, acciones secundarias de la pantalla si hacen falta (ej. "Descartar consulta").
 - **Cabecera de la consulta** (#116): el título es el **nombre del paciente**, porque lo que no se puede confundir es de quién es la consulta; debajo, en 13 px, RUN · examen · fecha. Los pasos y "Guardado en este equipo" van en la misma línea, a la derecha, y ese alto lo gana la cámara. Si no caben (ventana angosta, letra Muy grande) bajan a su propia fila. "Datos del paciente" usa la misma cabecera. Bajo ella, los márgenes y separaciones son de 16.
 - **Contenido**: tarjetas blancas con borde de 1 px sobre `--bg`. Máximo ~3 tarjetas visibles por fila.
@@ -122,8 +123,9 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal (pasa por Datos del paciente con su RUN puesto), consultas anteriores en filas: examen y fecha, motivo, hasta 4 miniaturas de las fotos del informe ("+3" si hay más) y estado, con las mismas palabras que Inicio ("Quedó en Informe"). Las importadas y las sin fotos no llevan miniaturas.
 5. **Consulta** — 4 pasos: Fotos, Elegir fotos, Informe y Envío (ver "Pasos de consulta"). Mientras no esté terminada, "Descartar consulta" en la cabecera.
 6. **Plantillas** (#100) — textos de informe por examen: elegir, editar, agregar y eliminar. El diseño del PDF no va aquí, sigue en Ajustes.
-7. **Correo** (#120, #123) — asunto y mensaje con que se envía el informe a la izquierda, y cómo le llega al paciente a la derecha: el mismo HTML que se envía, siempre en claro, con la casilla para quitar la **firma al pie** (#126: logo del diseño del PDF, línea del color de acento, nombre y contacto).
-8. **Ajustes** — perfil (con "Dirección, teléfono y correo" aparte, que van al pie del PDF) a la izquierda; apariencia (tema y tamaño de letra), cuenta y respaldo, diseño del PDF e informes antiguos a la derecha. Cada columna se desplaza sola y, mientras quede algo más abajo, lo dice una franja al pie: "Más opciones abajo" (`SettingsColumn`), que al hacer clic baja (#116).
+7. **Enviados** (#125) — informes de los últimos 30 días. A la izquierda, "Por confirmar": primero los que rebotaron ("No llegó: el correo rebotó" en `--danger` con el triángulo, y "Corregir correo", que abre la consulta), después los que llevan días sin respuesta, con "Marcar recibido". A la derecha, "Recibidos": los que el paciente respondió y los marcados a mano, que se pueden quitar. Arriba, cuándo se revisó Gmail o, si falta el permiso, un aviso con "Activar seguimiento".
+8. **Correo** (#120, #123) — asunto y mensaje con que se envía el informe a la izquierda, y cómo le llega al paciente a la derecha: el mismo HTML que se envía, siempre en claro, con la casilla para quitar la **firma al pie** (#126: logo del diseño del PDF, línea del color de acento, nombre y contacto).
+9. **Ajustes** — perfil (con "Dirección, teléfono y correo" aparte, que van al pie del PDF) a la izquierda; apariencia (tema y tamaño de letra), cuenta y respaldo, diseño del PDF e informes antiguos a la derecha. Cada columna se desplaza sola y, mientras quede algo más abajo, lo dice una franja al pie: "Más opciones abajo" (`SettingsColumn`), que al hacer clic baja (#116).
 
 ## 5. Reglas para mantenerlo limpio (checklist de PR con UI)
 
