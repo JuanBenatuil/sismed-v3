@@ -134,6 +134,29 @@ describe('Consulta', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Ampliar foto 2' })).toHaveFocus())
   })
 
+  it('desde el orden en el informe se ve la foto en grande y se le escribe el rótulo', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b')])
+    await screen.findByText('2 tomadas')
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
+    await user.click(await screen.findByRole('button', { name: 'Ver en grande la foto 1 del informe' }))
+    const visor = screen.getByRole('dialog', { name: 'Foto 1 de 2' })
+    await user.type(within(visor).getByRole('textbox'), 'Cuerda vocal{ArrowLeft}')
+    // Las flechas dentro del rótulo no cambian de foto; pasar con el botón lo guarda.
+    expect(screen.getByRole('dialog', { name: 'Foto 1 de 2' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Foto siguiente' }))
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'Epiglotis')
+    // Escape cierra sin pasar por `blur`: igual se guarda.
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await screen.findByDisplayValue('Cuerda vocal')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('Epiglotis')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Ver en grande la foto 2 del informe' })).toHaveFocus(),
+    )
+  })
+
   it('sin fotos se puede seguir directo al informe', async () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)

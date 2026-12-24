@@ -196,6 +196,8 @@ function ConsultaEditor({
   const [keptText, setKeptText] = useState<ReportTemplate>()
   /** Foto abierta en grande desde "Elegir fotos". */
   const [zoomId, setZoomId] = useState<string>()
+  // La foto que se está mirando en grande para ponerle rótulo, desde «Orden en el informe».
+  const [captionId, setCaptionId] = useState<string>()
   /** El envío ya no está pendiente: "Terminar consulta" pasa a ser el botón principal. */
   const [readyToFinish, setReadyToFinish] = useState<boolean>()
   const profile = useProfiles().active
@@ -247,6 +249,7 @@ function ConsultaEditor({
   const inReport = reportPhotos(photos)
   const pickGrid = usePhotoColumns(photos.length)
   const zoomAt = photos.findIndex((p) => p.id === zoomId)
+  const captionAt = inReport.findIndex((p) => p.id === captionId)
   const toggle = async (p: Photo) => {
     await togglePhoto(store, p, photos)
     refresh()
@@ -477,6 +480,7 @@ function ConsultaEditor({
                       n={i + 1}
                       first={i === 0}
                       last={i === inReport.length - 1}
+                      onZoom={() => setCaptionId(p.id)}
                       onMove={async (dir) => {
                         await movePhoto(store, p, inReport, dir)
                         refresh()
@@ -504,6 +508,23 @@ function ConsultaEditor({
               setZoomId(undefined)
               // El foco vuelve a la foto que se estaba mirando.
               setTimeout(() => document.getElementById(`ampliar-${zoomId}`)?.focus(), 0)
+            }}
+          />
+        )}
+
+        {step === 2 && captionAt >= 0 && (
+          <PhotoViewer
+            photo={inReport[captionAt]}
+            n={captionAt + 1}
+            total={inReport.length}
+            onStep={(dir) => setCaptionId(inReport[captionAt + dir]?.id)}
+            onLabel={async (label) => {
+              await labelPhoto(store, inReport[captionAt], label)
+              refresh()
+            }}
+            onClose={() => {
+              setCaptionId(undefined)
+              setTimeout(() => document.getElementById(`rotular-${captionId}`)?.focus(), 0)
             }}
           />
         )}
@@ -1003,6 +1024,7 @@ function ReportPhotoRow({
   n,
   first,
   last,
+  onZoom,
   onMove,
   onLabel,
 }: {
@@ -1010,14 +1032,33 @@ function ReportPhotoRow({
   n: number
   first: boolean
   last: boolean
+  onZoom: () => void
   onMove: (dir: -1 | 1) => void
   onLabel: (label: string) => void
 }) {
   const url = usePhotoUrl(photo.id)
   const [label, setLabel] = useState(photo.label ?? '')
+  // El rótulo también se escribe desde la foto en grande: al cambiar allá, se ve acá.
+  const [stored, setStored] = useState(photo.label)
+  if (photo.label !== stored) {
+    setStored(photo.label)
+    setLabel(photo.label ?? '')
+  }
   return (
     <li className="report-photo">
-      <span className="report-photo__img">{url && <img src={url} alt="" />}</span>
+      <button
+        type="button"
+        id={`rotular-${photo.id}`}
+        className="report-photo__img"
+        aria-label={`Ver en grande la foto ${n} del informe`}
+        title="Ver en grande"
+        onClick={onZoom}
+      >
+        {url && <img src={url} alt="" />}
+        <span className="report-photo__zoom" aria-hidden="true">
+          <Icon name="zoom" />
+        </span>
+      </button>
       <label className="field report-photo__label">
         <span className="sr-only">Rótulo de la foto {n}</span>
         <input
