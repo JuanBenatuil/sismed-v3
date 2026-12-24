@@ -1,6 +1,6 @@
 # 0017. El formato del correo es texto con datos entre llaves, guardado en el perfil
 
-- **Estado:** Propuesta
+- **Estado:** Aceptada (JuanDi probó la función y pidió publicarla, 2026-12-24)
 - **Fecha:** 2026-12-24
 - **Decide:** JuanDi
 - **Issue:** #120
