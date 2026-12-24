@@ -74,6 +74,14 @@ async function start() {
     if (args[0].startsWith('foto-')) await new Promise((done) => setTimeout(done, 600))
     return put(...args)
   }
+  // `/?drive-lleno`: ningún PDF entra, para ver el aviso de que la subida no avanza (#133).
+  const full = new URLSearchParams(location.search).has('drive-lleno')
+  const putPdf = cloud.putFile.bind(cloud)
+  cloud.putFile = async (...args) => {
+    await new Promise((done) => setTimeout(done, 600))
+    if (full) throw new Error('El Google Drive está lleno. Libera espacio.')
+    return putPdf(...args)
+  }
 
   const auth: AuthPort = {
     email: () => 'consulta@ejemplo.cl',

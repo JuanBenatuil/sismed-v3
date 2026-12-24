@@ -9,6 +9,7 @@ import {
 } from '../../domain/pdfDesign'
 import { PROFILE_LIMITS, SIGNATURE_MAX_CHARS, type Profile } from '../../domain/profile'
 import { useBackup, useBackupState } from '../backup'
+import { importProgress, missing, onlyImports } from '../pending'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DesignEditor } from '../components/DesignEditor'
 import { Icon } from '../components/Icon'
@@ -586,10 +587,12 @@ export function AccountCard({ intro }: { intro?: string }) {
 }
 
 function describe(s: ReturnType<typeof useBackupState>) {
-  const n = s.pending === 1 ? '1 cambio' : `${s.pending} cambios`
-  if (!s.online) return s.pending ? `Sin internet: ${n} por subir al volver.` : 'Sin internet.'
-  if (s.phase === 'uploading' && s.pending) return 'Subiendo a Drive…'
-  if (s.phase === 'error') return `No se pudo subir todo (${s.error ?? 'error de Drive'}). Se reintenta solo.`
-  if (s.pending) return `${n} por subir. Se sube al usar la app o con "Subir ahora".`
-  return 'Copia en Drive al día.'
+  if (!s.pending) return s.online ? 'Copia en Drive al día.' : 'Sin internet.'
+  const reports = onlyImports(s)
+  const n = reports ? `Informes: ${importProgress(s)}` : missing(s)
+  if (!s.online) return `Sin internet. ${n}. Sigue al volver.`
+  if (s.phase !== 'needsClick' && (s.phase === 'error' || s.stuck))
+    return `La subida no avanza. ${s.error ?? 'Drive no la aceptó.'} ${n}. Se reintenta sola.`
+  if (s.phase === 'uploading') return `Subiendo a Drive… ${n}.`
+  return `${n}. Se sube al usar la app o con "Subir ahora".`
 }

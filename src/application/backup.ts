@@ -2,7 +2,7 @@ import { isDiscarded, type Consultation, type Photo } from '../domain/consultati
 import type { Patient } from '../domain/patient'
 import { mergeProfiles, parseProfiles, type Profile } from '../domain/profile'
 import { formatRun } from '../domain/run'
-import { NeedsReconnect, type CloudPort } from '../ports/CloudPort'
+import { CloudUnavailable, NeedsReconnect, type CloudPort } from '../ports/CloudPort'
 import type { MailPort } from '../ports/MailPort'
 import type { StoragePort } from '../ports/StoragePort'
 import type { OutboxItem, SyncStatePort } from '../ports/SyncStatePort'
@@ -230,6 +230,10 @@ export type BackupResult = {
   /** Correos que salieron: la consulta cambió a "Enviada". */
   mailed: number
   failed: number
+  /** De las que fallaron, las que no son de una importación (#133). */
+  urgentFailed: number
+  /** Se dejó la importación para después: hay algo nuevo que subir o traer antes (#133). */
+  interrupted: boolean
   /** El token venció: la subida espera un clic del médico. */
   needsReconnect: boolean
   /** Algo quedó esperando otra pasada (otro PC cambió lo mismo recién, o falta subir el PDF antes). */
@@ -241,7 +245,9 @@ class TryAgain extends Error {}
 
 type Ctx = {
   /** Se llama cada vez que algo terminó de subir, para mostrar cuánto falta (#127). */
-  onProgress?: () => void
+  onProgress?: (item: OutboxItem) => void
+  /** Entre un grupo de informes importados y otro: ¿hay que parar para atender algo más urgente? (#133) */
+  shouldYield?: () => boolean
   store: StoragePort
   sync: SyncStatePort
   cloud: CloudPort
@@ -338,7 +344,8 @@ async function uploadSettled(ctx: Ctx, id: string) {
   else if (pdfId) await ctx.sync.setRemoteId(`file:pdf:${id}`, '') // se borró a mano en Drive
   const record: ConsultationRecord = { version: 2, consultation: c, patient, photos, visible }
   await putRecord(ctx, doneFile(id), record)
-  await cleanTemporary(ctx.cloud, record)
+  // Una importada nunca estuvo abierta: no tiene nada temporal que limpiar.
+  if (!c.imported) await cleanTemporary(ctx.cloud, record)
   // La ficha antigua (visible) ya no hace falta.
   const legacy = await ctx.sync.getRemoteId(`file:consulta:${id}`)
   if (legacy) await ctx.cloud.trashFile(legacy)
@@ -386,7 +393,10 @@ async function upload(ctx: Ctx, item: OutboxItem) {
       const p = await ctx.store.getPatient(item.id)
       if (!p) return
       const text = JSON.stringify(p)
-      await ctx.cloud.writeAppFile(`${PATIENT}${p.id}.json`, text)
+      const file = new Blob([text], { type: 'application/json' })
+      const saved = await ctx.cloud.putAppFile(`${PATIENT}${p.id}.json`, file)
+      // Es lo mismo que hay aquí: no hace falta bajarlo en la próxima pasada (#133).
+      await remember(ctx.sync, saved.id, saved.modifiedTime)
       await ctx.sync.setRemoteId(`synced:patient:${p.id}`, fingerprint(text))
       return
     }
@@ -505,16 +515,72 @@ async function upload(ctx: Ctx, item: OutboxItem) {
 
 /** Fotos que se suben a la vez: varias en paralelo llegan antes al otro PC (#75). */
 const PHOTOS_AT_ONCE = 4
+/** Informes importados que se suben a la vez (#133). */
+export const IMPORTS_AT_ONCE = 4
 
 /**
- * Sube la bandeja de salida. Primero los datos (pacientes, consultas abiertas), para que el otro PC
- * sepa enseguida qué fotos vienen; después las fotos, varias a la vez, luego PDFs y correos, y al
- * final las consultas terminadas (necesitan su PDF arriba) y los descartes.
- * Un error en un elemento no frena a los demás; si el token venció, se detiene y espera un clic.
+ * ¿Es de una importación (#62) y nadie lo ha tocado desde entonces? Sube al final y no frena el cierre: los
+ * PDF originales siguen en su carpeta y la subida continúa al volver a abrir la app (#133).
+ */
+export async function isImport(store: StoragePort, item: OutboxItem) {
+  if (item.kind === 'patient') {
+    const p = await store.getPatient(item.id)
+    if (!p || p.updatedAt !== p.createdAt) return false
+    const all = await store.listConsultations(p.id)
+    return all.length > 0 && all.every((c) => c.imported)
+  }
+  if (item.kind !== 'consultation' && item.kind !== 'pdf') return false
+  const c = await store.getConsultation(item.id)
+  return Boolean(c?.imported) && c!.updatedAt === c!.createdAt
+}
+
+/**
+ * Lo importado, por informe: ficha del paciente, PDF y ficha de la consulta. Así cada informe queda completo
+ * antes de seguir con otro. Los que ya fallaron van al final, para que no frenen al resto.
+ */
+async function importGroups(store: StoragePort, items: OutboxItem[]) {
+  const patients = new Map(items.filter((i) => i.kind === 'patient').map((i) => [i.id, i]))
+  const groups = new Map<string, OutboxItem[]>()
+  for (const i of items) {
+    if (i.kind === 'patient') continue
+    const group = groups.get(i.id) ?? []
+    if (!group.length) {
+      const patientId = (await store.getConsultation(i.id))?.patientId ?? ''
+      const patient = patients.get(patientId)
+      if (patient) group.push(patient)
+      patients.delete(patientId)
+    }
+    group.push(i)
+    groups.set(i.id, group)
+  }
+  const step: Partial<Record<OutboxItem['kind'], number>> = { patient: 0, pdf: 1, consultation: 2 }
+  const all = [...groups.values(), ...[...patients.values()].map((p) => [p])]
+  const attempts = (g: OutboxItem[]) => Math.max(...g.map((i) => i.attempts))
+  return all
+    .map((g) => g.sort((a, b) => step[a.kind]! - step[b.kind]!))
+    .sort((a, b) => attempts(a) - attempts(b))
+}
+
+/**
+ * Sube la bandeja de salida. Primero lo del día: los datos (pacientes, consultas abiertas), para que el otro
+ * PC sepa enseguida qué fotos vienen; después las fotos, varias a la vez, luego PDFs y correos, y las
+ * consultas terminadas (necesitan su PDF arriba) y los descartes. Al final, lo importado (#133), que se deja
+ * a medias si aparece algo más urgente.
+ * Un error en un elemento no frena a los demás; si el token venció o la nube no responde, se detiene.
  */
 export async function runBackup(ctx: Ctx): Promise<BackupResult> {
-  const result: BackupResult = { uploaded: 0, mailed: 0, failed: 0, needsReconnect: false, retry: false }
-  const items = await ctx.sync.list()
+  const result: BackupResult = {
+    uploaded: 0,
+    mailed: 0,
+    failed: 0,
+    urgentFailed: 0,
+    interrupted: false,
+    needsReconnect: false,
+    retry: false,
+  }
+  const items: OutboxItem[] = []
+  const imported: OutboxItem[] = []
+  for (const i of await ctx.sync.list()) ((await isImport(ctx.store, i)) ? imported : items).push(i)
   const settled = new Set<string>()
   for (const i of items) {
     if (i.kind !== 'consultation') continue
@@ -536,33 +602,56 @@ export async function runBackup(ctx: Ctx): Promise<BackupResult> {
     return order[i.kind]
   }
   const ordered = [...items].sort((a, b) => rank(a) - rank(b))
+  let stopped = false
+  /** Devuelve si subió. */
   const one = async (item: OutboxItem) => {
     try {
       await upload(ctx, item)
       await ctx.sync.done(item.key, item.at)
       result.uploaded++
-      ctx.onProgress?.()
+      ctx.onProgress?.(item)
       if (item.kind === 'mail') result.mailed++
+      return true
     } catch (e) {
       if (e instanceof NeedsReconnect) {
         result.needsReconnect = true
-        return
+        stopped = true
+        return false
       }
       if (e instanceof TryAgain) {
         result.retry = true
-        return
+        return false
       }
+      if (e instanceof CloudUnavailable) stopped = true
       await ctx.sync.failed(item.key, e instanceof Error ? e.message : String(e))
       result.failed++
+      return false
     }
   }
-  for (let i = 0; i < ordered.length && !result.needsReconnect;) {
+  for (let i = 0; i < ordered.length && !stopped;) {
     const batch =
       ordered[i].kind === 'photo'
         ? ordered.slice(i, i + PHOTOS_AT_ONCE).filter((x) => rank(x) === rank(ordered[i]))
         : [ordered[i]]
     await Promise.all(batch.map(one))
     i += batch.length
+  }
+  result.urgentFailed = result.failed
+
+  const groups = stopped || !imported.length ? [] : await importGroups(ctx.store, imported)
+  for (let i = 0; i < groups.length && !stopped; i += IMPORTS_AT_ONCE) {
+    if (i && ctx.shouldYield?.()) {
+      result.interrupted = true
+      break
+    }
+    const report = async (group: OutboxItem[]) => {
+      // Sin su PDF arriba, la ficha del informe espera a la próxima pasada.
+      for (const item of group) if (stopped || !(await one(item))) return false
+      return true
+    }
+    const done = await Promise.all(groups.slice(i, i + IMPORTS_AT_ONCE).map(report))
+    // Ninguno subió (por ejemplo, el Drive está lleno): no se insiste con todos los demás.
+    if (!done.some(Boolean)) break
   }
   return result
 }

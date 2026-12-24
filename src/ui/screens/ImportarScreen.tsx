@@ -406,7 +406,8 @@ function Done({ result, onDone }: { result: ImportResult; onDone: () => void }) 
       <p style={{ margin: 0 }} role="status">
         Se importaron {plural(result.reports, 'informe', 'informes')}
         {result.patients > 0 && ` y ${plural(result.patients, 'paciente nuevo', 'pacientes nuevos')}`}. Quedan
-        guardados en este equipo y se suben a la nube solos.
+        guardados en este equipo y se suben a la nube solos: el avance se ve al pie del menú. Puedes seguir
+        trabajando o cerrar la app; la subida continúa al volver a abrirla.
       </p>
       {result.errors.length > 0 && (
         <ul className="field__hint field__hint--error" style={{ margin: 0, paddingLeft: '1.2em' }}>

@@ -22,6 +22,10 @@ const THREAD_QUERY = new URLSearchParams([
   ...HEADERS.map((h) => ['metadataHeaders', h]),
 ]).toString()
 
+/** Sin respuesta en este tiempo se da por perdida (#133). Amplio: el PDF va dentro del correo. */
+const SEND_MS = 5 * 60_000
+const READ_MS = 60_000
+
 type GmailMessage = {
   internalDate: string
   labelIds?: string[]
@@ -78,6 +82,9 @@ export class GmailMail implements MailPort {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.token()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ raw: base64url(await buildMime(mail)) }),
+      signal: AbortSignal.timeout(SEND_MS),
+    }).catch(() => {
+      throw new Error('Gmail no responde. Revisa la conexión a internet.')
     })
     if (res.status === 401) {
       this.onUnauthorized()
@@ -96,6 +103,7 @@ export class GmailMail implements MailPort {
   async readThread(threadId: string): Promise<ThreadMessage[]> {
     const res = await this.fetch(`${API}/threads/${encodeURIComponent(threadId)}?${THREAD_QUERY}`, {
       headers: { Authorization: `Bearer ${this.token()}` },
+      signal: AbortSignal.timeout(READ_MS),
     })
     if (res.status === 401) {
       this.onUnauthorized()

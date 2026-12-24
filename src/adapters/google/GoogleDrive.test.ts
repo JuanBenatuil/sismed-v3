@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { NeedsReconnect } from '../../ports/CloudPort'
-import { escapeQ, GoogleDrive } from './GoogleDrive'
+import { describe, expect, it, vi } from 'vitest'
+import { CloudUnavailable, NeedsReconnect } from '../../ports/CloudPort'
+import { ANSWER_MS, escapeQ, GoogleDrive } from './GoogleDrive'
 
 /** Drive falso a nivel HTTP: registra las llamadas y responde lo mínimo. */
 function fakeFetch(status = 200) {
@@ -140,5 +140,60 @@ describe('GoogleDrive', () => {
 
   it('escapa comillas en las búsquedas', () => {
     expect(escapeQ("O'Higgins")).toBe("O\\'Higgins")
+  })
+
+  it('dos subidas a la vez no crean la misma carpeta dos veces (#133)', async () => {
+    localStorage.clear()
+    const { f, calls } = fakeFetch()
+    const drive = new GoogleDrive(
+      () => 'tok',
+      () => {},
+      f,
+    )
+    const [a, b, c] = await Promise.all([
+      drive.ensureFolder(['SisMed', 'Ana', 'Uno']),
+      drive.ensureFolder(['SisMed', 'Ana', 'Uno']),
+      drive.ensureFolder(['SisMed', 'Ana', 'Dos']),
+    ])
+    expect(a).toBe(b)
+    expect(c).not.toBe(a)
+    expect(calls.filter((x) => x.method === 'POST')).toHaveLength(4)
+    calls.length = 0
+    await drive.ensureFolder(['SisMed', 'Ana', 'Dos'])
+    expect(calls).toHaveLength(0)
+  })
+
+  it('una petición sin respuesta no deja la subida pegada, y un Drive lleno se dice así (#133)', async () => {
+    const limits: number[] = []
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      limits.push(ms)
+      return AbortSignal.abort()
+    })
+    const hung = ((_: string, init: RequestInit) =>
+      new Promise((_ok, fail) => {
+        if (init.signal?.aborted) fail(init.signal.reason)
+      })) as typeof fetch
+    const drive = (f: typeof fetch) =>
+      new GoogleDrive(
+        () => 'tok',
+        () => {},
+        f,
+      )
+    await expect(drive(hung).fileInfo('x')).rejects.toBeInstanceOf(CloudUnavailable)
+    // Un archivo grande tiene más tiempo: no se corta a una conexión lenta.
+    const big = new Blob([new Uint8Array(3_000_001)])
+    await expect(drive(hung).putFile('c', 'a.pdf', big)).rejects.toBeInstanceOf(CloudUnavailable)
+    expect(limits).toEqual([ANSWER_MS, ANSWER_MS + 120_001])
+    timeout.mockRestore()
+
+    const says = (status: number, reason: string) =>
+      (async () =>
+        new Response(JSON.stringify({ error: { errors: [{ reason }] } }), {
+          status,
+        })) as unknown as typeof fetch
+    await expect(drive(says(403, 'storageQuotaExceeded')).fileInfo('x')).rejects.toThrow('está lleno')
+    await expect(drive(says(403, 'userRateLimitExceeded')).fileInfo('x')).rejects.toBeInstanceOf(
+      CloudUnavailable,
+    )
   })
 })
