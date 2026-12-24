@@ -40,6 +40,8 @@ describe('respaldo en la nube', () => {
       uploaded: 3,
       mailed: 0,
       failed: 0,
+      urgentFailed: 0,
+      interrupted: false,
       needsReconnect: false,
       retry: false,
     })
@@ -152,6 +154,8 @@ describe('respaldo en la nube', () => {
       uploaded: 0,
       mailed: 0,
       failed: 0,
+      urgentFailed: 0,
+      interrupted: false,
       needsReconnect: true,
       retry: false,
     })
@@ -166,7 +170,7 @@ describe('respaldo en la nube', () => {
     await store.saveConsultation(makeConsultation('no-existe'))
     await store.savePatient(makePatient())
     const r = await runBackup(ctx)
-    expect(r).toEqual({ uploaded: 1, mailed: 0, failed: 1, needsReconnect: false, retry: false })
+    expect(r).toMatchObject({ uploaded: 1, mailed: 0, failed: 1, needsReconnect: false, retry: false })
     const [left] = await sync.list()
     expect(left).toMatchObject({ kind: 'consultation', attempts: 1 })
   })

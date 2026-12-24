@@ -14,7 +14,7 @@ import {
   type ConsultationState,
 } from '../domain/mergeConsultation'
 import type { Patient } from '../domain/patient'
-import { NeedsReconnect, type CloudPort, type RemoteFile } from '../ports/CloudPort'
+import { CloudUnavailable, NeedsReconnect, type CloudPort, type RemoteFile } from '../ports/CloudPort'
 import type { StoragePort } from '../ports/StoragePort'
 import type { SyncStatePort } from '../ports/SyncStatePort'
 import {
@@ -133,7 +133,7 @@ export async function runPull(ctx: Ctx): Promise<PullResult> {
     try {
       await work()
     } catch (e) {
-      if (e instanceof NeedsReconnect) throw e
+      if (e instanceof NeedsReconnect || e instanceof CloudUnavailable) throw e
       r.warnings.push(warning)
       r.incomplete = true
     }

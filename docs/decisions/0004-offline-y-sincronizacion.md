@@ -12,6 +12,8 @@ La consulta no puede detenerse porque se cayó internet, y nunca se puede perder
 - Al volver la red, la cola se sube sola al proveedor conectado.
 - La UI muestra siempre el estado: en línea / sin conexión / pendientes por subir / sin nube vinculada.
 - Correos y subidas pendientes quedan en "bandeja de salida" visible.
+- La cola sube **primero lo del día** (fotos, consultas, correos). Una importación va al final, cuatro informes a
+  la vez, y se deja a medias si aparece algo más urgente; no frena el cierre de la app (#133, 2026-12-24).
 - Service worker para que la app abra sin red.
 
 ## Consecuencias

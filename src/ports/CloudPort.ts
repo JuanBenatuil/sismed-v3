@@ -68,6 +68,17 @@ export interface RemoteFile {
   modifiedTime: string
 }
 
+/**
+ * La nube no responde o pidió ir más lento (#133): lo que sigue fallaría igual, así que la pasada se corta y
+ * se reintenta en la próxima.
+ */
+export class CloudUnavailable extends Error {
+  constructor(reason = 'Drive no responde. Revisa la conexión a internet.') {
+    super(reason)
+    this.name = 'CloudUnavailable'
+  }
+}
+
 /** La cuenta necesita un clic del médico para renovar el acceso (token vencido). */
 export class NeedsReconnect extends Error {
   constructor() {
