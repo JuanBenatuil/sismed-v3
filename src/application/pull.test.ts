@@ -109,7 +109,7 @@ describe('traer de otro PC', () => {
     expect(await b.sync.list()).toEqual([])
   })
 
-  it('una consulta descartada sale de la nube y de los dos PCs (#85)', async () => {
+  it('una consulta borrada para siempre sale de la nube y de los dos PCs (#85, #127)', async () => {
     const { a, b, cloud } = twoPcs()
     const p = makePatient()
     const c = makeConsultation(p.id)
@@ -122,8 +122,8 @@ describe('traer de otro PC', () => {
     await b.pull()
     expect(await b.local.getConsultation(c.id)).toBeTruthy()
 
-    // B tenía un cambio sin subir de esa consulta: igual se descarta, y no vuelve a subir.
-    await b.store.saveConsultation({ ...c, reason: 'Cambio en B' })
+    // También en B estaba en la papelera, con un cambio sin subir: igual se borra y no vuelve a subir.
+    await b.store.saveConsultation({ ...c, reason: 'Cambio en B', discardedAt: c.updatedAt })
     await a.store.deleteConsultation(c.id)
     expect(await a.local.getConsultation(c.id)).toBeUndefined()
     await a.push()

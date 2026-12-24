@@ -6,6 +6,7 @@ import {
   finishConsultation,
   labelPhoto,
   movePhoto,
+  restoreConsultation,
   saveLastStep,
   saveReason,
   saveReport,
@@ -15,6 +16,7 @@ import {
 import {
   CONSULTATION_LIMITS,
   formatSize,
+  isDiscarded,
   isFinished,
   isUnsent,
   reportPhotos,
@@ -103,13 +105,14 @@ export function ConsultaScreen({
           <section className="card empty">
             <h2 className="card__title">Esta consulta ya no existe</h2>
             <p className="muted" style={{ margin: 0 }}>
-              Se descartó en otro computador. Los datos del paciente siguen en su ficha.
+              Se borró en otro computador. Los datos del paciente siguen en su ficha.
             </p>
           </section>
         </div>
       </>
     )
   if (!consultation || hasPhotos === undefined) return <ScreenHeader title="" onBack={onBack} />
+  if (isDiscarded(consultation)) return <DiscardedConsultation consultation={consultation} onBack={onBack} />
   if (consultation.imported) return <ImportedReport consultation={consultation} onBack={onBack} />
   return (
     <ConsultaEditor
@@ -120,6 +123,37 @@ export function ConsultaScreen({
       onDiscarded={onDiscarded}
       onNew={onNew}
     />
+  )
+}
+
+/** La descartaron en otro PC mientras estaba abierta aquí (#127): está en la papelera, con sus fotos. */
+function DiscardedConsultation({
+  consultation: c,
+  onBack,
+}: {
+  consultation: Consultation
+  onBack?: () => void
+}) {
+  const store = useStorage()
+  return (
+    <>
+      <ScreenHeader title="Consulta" onBack={onBack} />
+      <div className="content">
+        <section className="card empty">
+          <h2 className="card__title">Esta consulta está en la papelera</h2>
+          <p className="muted" style={{ margin: 0 }}>
+            Se descartó en otro computador. Sus fotos y lo escrito siguen guardados.
+          </p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void restoreConsultation(store, c.id).then(notifyDataChanged)}
+          >
+            Recuperar consulta
+          </button>
+        </section>
+      </div>
+    </>
   )
 }
 

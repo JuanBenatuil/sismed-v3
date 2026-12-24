@@ -1,4 +1,4 @@
-import type { Consultation, Photo } from './consultation'
+import { undiscarded, type Consultation, type Photo } from './consultation'
 
 /** Una consulta con los datos de sus fotos: lo que se compara entre PCs. */
 export interface ConsultationState {
@@ -62,7 +62,7 @@ export function mergeConsultation(
     winner = l.updatedAt === r.updatedAt ? tie : l.updatedAt > r.updatedAt ? 'local' : 'remote'
     both = true
   }
-  const consultation = winner === 'local' ? l : r
+  const consultation = mergeDiscard(winner === 'local' ? l : r, l, r, base?.consultation)
   const photos = consultation.finishedAt
     ? (winner === 'local' ? local : remote).photos
     : mergePhotos(local.photos, remote.photos, base?.photos ?? [], winner)
@@ -71,6 +71,21 @@ export function mergeConsultation(
     photos,
     ...(both && written(l) !== written(r) ? { loser: winner === 'local' ? 'remote' : 'local' } : {}),
   }
+}
+
+/**
+ * Descartar o recuperar (#127) se une aparte de lo escrito: escribir en un PC no deshace el descarte del
+ * otro, ni al revés. Si los dos lo cambiaron, vale el de la versión que ganó.
+ */
+function mergeDiscard(winner: Consultation, l: Consultation, r: Consultation, base?: Consultation) {
+  if (winner.finishedAt) return undiscarded(winner)
+  const mark = ({ discardedAt, discardedPhotoIds }: Consultation) => ({
+    ...(discardedAt ? { discardedAt } : {}),
+    ...(discardedPhotoIds ? { discardedPhotoIds } : {}),
+  })
+  const changed = (c: Consultation) => base && stable(mark(c)) !== stable(mark(base))
+  const from = changed(l) && !changed(r) ? l : changed(r) && !changed(l) ? r : winner
+  return from === winner ? winner : { ...undiscarded(winner), ...mark(from) }
 }
 
 function mergePhotos(local: Photo[], remote: Photo[], base: Photo[], winner: 'local' | 'remote') {

@@ -43,13 +43,26 @@ async function start() {
     saveProfiles(DEMO_PROFILES)
   }
 
+  // `/?sin-permiso`: como cuando vence el permiso de Google. Nada sube hasta apretar "Subir ahora" (#127).
+  let allowed = !new URLSearchParams(location.search).has('sin-permiso')
+  const cloud = new MemoryCloud()
+  const put = cloud.putAppFile.bind(cloud)
+  cloud.putAppFile = async (...args) => {
+    // Con demora, para alcanzar a ver el avance.
+    if (args[0].startsWith('foto-')) await new Promise((done) => setTimeout(done, 600))
+    return put(...args)
+  }
+
   const auth: AuthPort = {
     email: () => 'consulta@ejemplo.cl',
-    hasToken: () => true,
+    hasToken: () => allowed,
     prepare: async () => {},
-    ready: () => true,
+    // Solo "Subir ahora" devuelve el permiso; en la app real, cualquier botón lo intenta.
+    ready: () => allowed,
     connect: async () => 'consulta@ejemplo.cl',
-    renew: async () => {},
+    renew: async () => {
+      allowed = true
+    },
     disconnect: () => {},
     onChange: () => () => {},
   }
@@ -60,7 +73,7 @@ async function start() {
     store,
     local,
     sync,
-    cloud: new MemoryCloud(),
+    cloud,
     // El correo no sale de este equipo.
     mail: { send: () => new Promise((done) => setTimeout(done, 700)) },
     auth,

@@ -217,6 +217,18 @@ textarea {
   gap: var(--space-2);
   align-items: center;
 }
+.banner svg {
+  flex: none;
+}
+/* Pide hacer algo (#127): más visible que el aviso de "Sin conexión". */
+.banner--action {
+  border: 1px solid var(--warn-border);
+  font-size: var(--fs-base);
+}
+.banner--action > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .btn {
   height: 44px;
   padding: 0 18px;
@@ -1831,6 +1843,12 @@ button.picker__card:focus-visible {
   justify-content: space-between;
   align-items: baseline;
   margin-top: var(--space-6);
+}
+.home__trash {
+  margin-right: var(--space-3);
+}
+.trash__intro {
+  margin: 0;
 }
 .home__empty {
   margin: var(--space-1) 0 var(--space-2);

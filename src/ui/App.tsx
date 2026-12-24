@@ -2,8 +2,9 @@ import { useCallback, useState } from 'react'
 import { APP_VERSION, useAppUpdate } from './appUpdate'
 import { assignPatientOwners } from '../application/patients'
 import type { StoragePort } from '../ports/StoragePort'
-import { BackupProvider, type BackupController } from './backup'
+import { BackupProvider, useBackup, type BackupController } from './backup'
 import { BackupStatus } from './components/BackupStatus'
+import { CloseGuard } from './components/CloseGuard'
 import { Icon, type IconName } from './components/Icon'
 import { draftKeys, loadDraft } from './drafts'
 import { AjustesScreen } from './screens/AjustesScreen'
@@ -12,6 +13,7 @@ import { ImportarScreen } from './screens/ImportarScreen'
 import { InicioScreen } from './screens/InicioScreen'
 import { NuevaConsultaScreen } from './screens/NuevaConsultaScreen'
 import { PacientesScreen } from './screens/PacientesScreen'
+import { PapeleraScreen } from './screens/PapeleraScreen'
 import { PatientFormScreen } from './screens/PatientFormScreen'
 import { PatientScreen } from './screens/PatientScreen'
 import { PlantillasScreen } from './screens/PlantillasScreen'
@@ -24,6 +26,7 @@ type Section = 'inicio' | 'pacientes' | 'plantillas' | 'ajustes'
 
 type View =
   | { s: 'inicio' }
+  | { s: 'papelera' }
   | { s: 'pacientes' }
   | { s: 'nuevo'; run: string }
   | { s: 'paciente'; id: string }
@@ -45,7 +48,7 @@ const sections: { id: Section; label: string; icon: IconName }[] = [
 
 // Una consulta pertenece a la sección desde donde se abrió; "Consulta" ya no está en el menú (#85).
 function sectionOf(v: View): Section {
-  if (v.s === 'inicio' || v.s === 'nueva') return 'inicio'
+  if (v.s === 'inicio' || v.s === 'nueva' || v.s === 'papelera') return 'inicio'
   if (v.s === 'consulta') return v.from === 'inicio' ? 'inicio' : 'pacientes'
   if (v.s === 'plantillas') return 'plantillas'
   return v.s === 'ajustes' || v.s === 'importar' ? 'ajustes' : 'pacientes'
@@ -65,6 +68,7 @@ export function App({ store, backup = null }: { store: StoragePort; backup?: Bac
       <BackupProvider value={backup}>
         <ProfilesProvider>
           <ProfileGate />
+          <CloseGuard />
         </ProfilesProvider>
       </BackupProvider>
     </StorageContext.Provider>
@@ -93,6 +97,7 @@ function Shell() {
   const [view, setView] = useState<View>({ s: 'inicio' })
   const section = sectionOf(view)
   const update = useAppUpdate()
+  const backup = useBackup()
   const leave = useLeave()
   const goHome = useCallback(() => setView({ s: 'inicio' }), [])
   const newConsultation = useCallback(() => setView({ s: 'nueva' }), [])
@@ -139,7 +144,16 @@ function Shell() {
         {update && (
           <div className="sidebar__update" role="status">
             <span>Hay una versión nueva.</span>
-            <button type="button" className="btn btn--sm" onClick={() => leave(update)}>
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() =>
+                leave(() => {
+                  backup?.letReload()
+                  update()
+                })
+              }
+            >
               Actualizar
             </button>
           </div>
@@ -153,6 +167,7 @@ function Shell() {
         {view.s === 'inicio' && (
           <InicioScreen
             onNew={newConsultation}
+            onTrash={() => setView({ s: 'papelera' })}
             onOpenConsultation={(id, patientId) => setView({ s: 'consulta', id, patientId, from: 'inicio' })}
           />
         )}
@@ -165,6 +180,7 @@ function Shell() {
             onCancel={() => setView(view.from ?? { s: 'inicio' })}
           />
         )}
+        {view.s === 'papelera' && <PapeleraScreen onBack={goHome} />}
         {view.s === 'pacientes' && (
           <PacientesScreen
             onOpen={(id) => setView({ s: 'paciente', id })}

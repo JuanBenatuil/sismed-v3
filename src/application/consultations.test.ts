@@ -10,6 +10,7 @@ import {
   startConsultation,
   addPhoto,
   discardConsultation,
+  restoreConsultation,
   finishConsultation,
   labelPhoto,
   movePhoto,
@@ -141,7 +142,7 @@ describe('terminar consulta (#82)', () => {
 })
 
 describe('descartar consulta (#85)', () => {
-  it('borra una sin terminar con sus fotos, pero no una terminada', async () => {
+  it('manda a la papelera una sin terminar, con sus fotos, pero no una terminada (#127)', async () => {
     const { store, c, photos } = await setup(2)
     const otra = await setup(0)
     await finishConsultation(otra.store, otra.c)
@@ -149,8 +150,19 @@ describe('descartar consulta (#85)', () => {
     expect(await otra.store.getConsultation(otra.c.id)).toBeTruthy()
 
     expect(await discardConsultation(store, c.id)).toBe(true)
-    expect(await store.getConsultation(c.id)).toBeUndefined()
-    expect(await photos()).toEqual([])
+    const ids = (await photos()).map((p) => p.id)
+    expect(ids).toHaveLength(2)
+    expect(await store.getConsultation(c.id)).toMatchObject({
+      discardedAt: expect.any(String),
+      discardedPhotoIds: ids,
+    })
+    // En la papelera no se edita; al recuperarla queda como estaba.
+    await saveReport(store, c, 'No se guarda')
+    expect(await restoreConsultation(store, c.id)).toBe(true)
+    const { updatedAt: _u, ...antes } = c
+    const { updatedAt: _v, ...ahora } = (await store.getConsultation(c.id))!
+    expect(ahora).toEqual(antes)
+    expect(await photos()).toHaveLength(2)
   })
 })
 

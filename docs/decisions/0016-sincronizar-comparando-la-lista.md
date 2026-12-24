@@ -1,6 +1,6 @@
 # 0016. Sincronizar comparando la lista completa; lo abierto va oculto
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada. Descartar (punto 3): reemplazado por [0018](0018-papelera-de-consultas.md)
 - **Fecha:** 2026-12-21
 - **Decide:** JuanDi
 - **Issue:** #95
@@ -37,7 +37,7 @@ vista en Drive, y JuanDi quiere ver ahí solo lo terminado.
 - El PDF se ve en Drive desde que se entra al paso Envío (igual que antes); lo demás, al terminar.
 - La carpeta oculta **no tiene papelera** y Google la borra si alguien desconecta SisMed desde Drive.
   Queda la copia de cada PC, que vuelve a subir lo abierto. Las terminadas conservan sus archivos visibles.
-- Descartar no se puede deshacer.
+- Descartar no se podía deshacer; desde el ADR 0018 pasa por una papelera de 30 días.
 - Consultas de la v23 o anteriores: las abiertas se traspasan solas y lo visible antiguo va a la papelera
   de Drive cuando lo oculto ya está completo. Las terminadas quedan como están (`consulta.json` visible).
 - Los dos PCs deben usar la versión nueva: una anterior no ve las consultas abiertas nuevas.

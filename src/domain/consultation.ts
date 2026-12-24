@@ -26,6 +26,10 @@ export interface Consultation {
   finishedAt?: string
   /** Fotos que el médico no eligió al terminar: los otros PCs también las borran. */
   droppedPhotoIds?: string[]
+  /** Cuándo se descartó (#127): está en la papelera, con sus fotos, hasta que se recupera o se borra sola. */
+  discardedAt?: string
+  /** Fotos que tenía a la vista quien la descartó. Si aparece otra, no la vio: la consulta vuelve. */
+  discardedPhotoIds?: string[]
   /** Archivos que van con el correo como enlace (#83): video del celular u otro archivo. */
   attachments?: Attachment[]
   /**
@@ -87,6 +91,26 @@ const STATUS_LABEL: Record<ConsultationStatus, string> = {
 /** Terminada con el botón "Terminar consulta" (#82): solo lectura. */
 export function isFinished(c: Consultation) {
   return Boolean(c.finishedAt)
+}
+
+/** Está en la papelera (#127). Si en otro PC se terminó, vale la terminada. */
+export function isDiscarded(c: Consultation) {
+  return Boolean(c.discardedAt) && !isFinished(c)
+}
+
+/** Días que una consulta descartada se puede recuperar. */
+export const TRASH_DAYS = 30
+
+/** La misma consulta, fuera de la papelera. */
+export function undiscarded(c: Consultation): Consultation {
+  const { discardedAt: _at, discardedPhotoIds: _ids, ...rest } = c
+  return rest
+}
+
+/** Hay fotos que quien la descartó no vio (se tomaron en otro PC y no habían llegado). */
+export function hasUnseenPhotos(c: Consultation, photos: Photo[]) {
+  const seen = new Set(c.discardedPhotoIds ?? [])
+  return isDiscarded(c) && photos.some((p) => !seen.has(p.id))
 }
 
 /** Se terminó y el informe no ha salido por correo: se advierte donde se vea la consulta. */

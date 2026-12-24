@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
-import { finishedToday, unfinishedConsultations, type ConsultationItem } from '../../application/inicio'
+import {
+  discardedConsultations,
+  finishedToday,
+  unfinishedConsultations,
+  type ConsultationItem,
+} from '../../application/inicio'
 import { stageLabel } from '../../domain/consultation'
 import { DiscardDialog } from '../components/DiscardDialog'
 import { Icon } from '../components/Icon'
@@ -22,14 +27,18 @@ function typing(t: EventTarget | null) {
 export function InicioScreen({
   onNew,
   onOpenConsultation,
+  onTrash,
 }: {
   onNew: () => void
+  /** Ver las consultas descartadas (#127). */
+  onTrash: () => void
   onOpenConsultation: (consultationId: string, patientId: string) => void
 }) {
   const profileId = useProfiles().active?.id
   const [today] = useState(() => new Date())
   const [discard, setDiscard] = useState<ConsultationItem>()
   const open = useLoad((s) => unfinishedConsultations(s, profileId), profileId ?? '')
+  const trash = useLoad((s) => discardedConsultations(s, profileId), profileId ?? '')
   const done = useLoad((s) => finishedToday(s, profileId, today), profileId ?? '')
 
   useEffect(() => {
@@ -70,6 +79,11 @@ export function InicioScreen({
             <div className="home__head">
               <h2 className="card__title">Sin terminar</h2>
               <span className="muted small num">
+                {trash && trash.length > 0 && (
+                  <button type="button" className="link small home__trash" onClick={onTrash}>
+                    Papelera ({trash.length})
+                  </button>
+                )}
                 {open?.length ?? 0} {open?.length === 1 ? 'consulta' : 'consultas'}
               </span>
             </div>

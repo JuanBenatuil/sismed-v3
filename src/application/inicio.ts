@@ -1,4 +1,10 @@
-import { isFinished, resumeStep, type Consultation, type ConsultationStep } from '../domain/consultation'
+import {
+  isDiscarded,
+  isFinished,
+  resumeStep,
+  type Consultation,
+  type ConsultationStep,
+} from '../domain/consultation'
 import type { Patient } from '../domain/patient'
 import type { StoragePort } from '../ports/StoragePort'
 import { localDate } from './consultations'
@@ -50,7 +56,8 @@ export async function unfinishedConsultations(
   store: StoragePort,
   profileId: string | undefined,
 ): Promise<OpenItem[]> {
-  const items = await withPatients(store, await store.listOpenConsultations(), profileId)
+  const list = (await store.listOpenConsultations()).filter((c) => !isDiscarded(c))
+  const items = await withPatients(store, list, profileId)
   return Promise.all(
     items.map(async (item) => {
       const c = item.consultation
@@ -59,4 +66,21 @@ export async function unfinishedConsultations(
       return { ...item, step: resumeStep(c, hasPhotos) }
     }),
   )
+}
+
+export interface TrashItem extends ConsultationItem {
+  photos: number
+}
+
+/** Consultas del perfil en la papelera, la última descartada primero (#127). */
+export async function discardedConsultations(
+  store: StoragePort,
+  profileId: string | undefined,
+): Promise<TrashItem[]> {
+  const list = (await store.listOpenConsultations()).filter(isDiscarded)
+  const items = await withPatients(store, list, profileId)
+  const out = await Promise.all(
+    items.map(async (i) => ({ ...i, photos: (await store.listPhotos(i.consultation.id)).length })),
+  )
+  return out.sort((a, b) => b.consultation.discardedAt!.localeCompare(a.consultation.discardedAt!))
 }
