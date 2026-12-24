@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import type { ConsultationItem } from '../../application/inicio'
 import { confirmReceived, sentReports, TRACK_DAYS, undoReceived } from '../../application/tracking'
 import type { Consultation } from '../../domain/consultation'
 import { daysSince, isReceived } from '../../domain/delivery'
 import { useBackup, useBackupState } from '../backup'
 import { Icon } from '../components/Icon'
+import { ReplyDialog } from '../components/ReplyDialog'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { formatMoment, formatTime } from '../format'
 import { useProfiles } from '../profiles'
@@ -25,8 +27,9 @@ export function EnviadosScreen({
   const store = useStorage()
   const profileId = useProfiles().active?.id
   const backup = useBackup()
-  const { tracking } = useBackupState()
+  const { tracking, email } = useBackupState()
   const [now] = useState(() => new Date())
+  const [reply, setReply] = useState<ConsultationItem>()
   const sent = useLoad((s) => sentReports(s, profileId, now), profileId ?? '')
 
   useEffect(() => backup?.trackSoon(), [backup, tracking])
@@ -144,6 +147,17 @@ export function EnviadosScreen({
                       {formatMoment(c.delivery!.at, now)}
                     </span>
                   </span>
+                  {c.delivery!.state === 'respondida' && email && (
+                    <button
+                      type="button"
+                      className="link small"
+                      data-no-renew
+                      onClick={() => setReply({ consultation: c, patient: p })}
+                      aria-label={`Ver la respuesta de ${p.name}`}
+                    >
+                      Ver respuesta
+                    </button>
+                  )}
                   {c.delivery!.state === 'confirmada' && (
                     <button
                       type="button"
@@ -161,6 +175,13 @@ export function EnviadosScreen({
           </section>
         </div>
       </div>
+      {reply && (
+        <ReplyDialog
+          consultation={reply.consultation}
+          patientName={reply.patient.name}
+          onClose={() => setReply(undefined)}
+        />
+      )}
     </>
   )
 }

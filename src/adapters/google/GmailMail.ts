@@ -1,7 +1,8 @@
 import { NeedsReconnect } from '../../ports/CloudPort'
 import type { MailPort, OutgoingMail } from '../../ports/MailPort'
-import type { ThreadMessage } from '../../domain/delivery'
+import type { Reply, ThreadMessage } from '../../domain/delivery'
 import { buildMime } from './mime'
+import { replyText, type MailPart } from './replyText'
 
 // El endpoint /upload no acepta llamadas desde el navegador (sin CORS): se usa el de JSON con `raw`.
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
@@ -27,18 +28,25 @@ const SEND_MS = 5 * 60_000
 const READ_MS = 60_000
 
 type GmailMessage = {
+  id?: string
+  threadId?: string
   internalDate: string
   labelIds?: string[]
-  payload?: { headers?: { name: string; value: string }[] }
+  payload?: MailPart
 }
+
+const headersOf = (m: GmailMessage) =>
+  new Map((m.payload?.headers ?? []).map((h) => [h.name.toLowerCase(), h.value]))
+/** La dirección de "Nombre <correo>". */
+const addressOf = (from: string) => (from.match(/<([^>]*)>\s*$/)?.[1] ?? from).trim()
+const timeOf = (m: GmailMessage) => new Date(Number(m.internalDate)).toISOString()
 
 /** Qué es un mensaje de la conversación, mirando solo etiquetas y encabezados. */
 export function kindOf(m: GmailMessage): ThreadMessage['kind'] {
   if (m.labelIds?.some((l) => l === 'SENT' || l === 'DRAFT')) return 'propio'
-  const headers = new Map((m.payload?.headers ?? []).map((h) => [h.name.toLowerCase(), h.value]))
+  const headers = headersOf(m)
   const get = (name: string) => headers.get(name) ?? ''
-  const from = get('from')
-  const address = (from.match(/<([^>]*)>\s*$/)?.[1] ?? from).trim()
+  const address = addressOf(get('from'))
   const failed =
     headers.has('x-failed-recipients') ||
     /^(mailer-daemon|postmaster)@/i.test(address) ||
@@ -101,7 +109,27 @@ export class GmailMail implements MailPort {
 
   /** Con el permiso `gmail.metadata` (ADR 0019): Gmail no entrega el texto de los mensajes. */
   async readThread(threadId: string): Promise<ThreadMessage[]> {
-    const res = await this.fetch(`${API}/threads/${encodeURIComponent(threadId)}?${THREAD_QUERY}`, {
+    const thread = await this.read<{ messages?: GmailMessage[] }>(
+      `threads/${encodeURIComponent(threadId)}?${THREAD_QUERY}`,
+    )
+    return (thread?.messages ?? []).map((m) => ({ id: m.id, at: timeOf(m), kind: kindOf(m) }))
+  }
+
+  /** Con el permiso `gmail.readonly` y sin `gmail.metadata` en el mismo acceso (ADR 0021). */
+  async readReply(messageId: string): Promise<Reply | undefined> {
+    const m = await this.read<GmailMessage>(`messages/${encodeURIComponent(messageId)}?format=full`)
+    if (!m) return undefined
+    const from = addressOf(headersOf(m).get('from') ?? '')
+    return { thread: m.threadId ?? '', at: timeOf(m), from, ...replyText(m.payload ?? {}) }
+  }
+
+  threadUrl(threadId: string, email: string) {
+    return `https://mail.google.com/mail/?authuser=${encodeURIComponent(email)}#all/${encodeURIComponent(threadId)}`
+  }
+
+  /** Lee de Gmail; nada si ya no existe: lo borró el médico o es de otra cuenta. */
+  private async read<T>(path: string): Promise<T | undefined> {
+    const res = await this.fetch(`${API}/${path}`, {
       headers: { Authorization: `Bearer ${this.token()}` },
       signal: AbortSignal.timeout(READ_MS),
     })
@@ -109,9 +137,8 @@ export class GmailMail implements MailPort {
       this.onUnauthorized()
       throw new NeedsReconnect()
     }
-    if (res.status === 404) return [] // la borró el médico o es de otra cuenta
+    if (res.status === 404) return undefined
     if (!res.ok) throw new Error(`Gmail respondió ${res.status}`)
-    const { messages = [] } = (await res.json()) as { messages?: GmailMessage[] }
-    return messages.map((m) => ({ at: new Date(Number(m.internalDate)).toISOString(), kind: kindOf(m) }))
+    return (await res.json()) as T
   }
 }

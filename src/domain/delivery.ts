@@ -12,10 +12,24 @@ export interface Delivery {
 
 /** Un mensaje de la conversación del informe, sin su texto. */
 export interface ThreadMessage {
+  /** Para pedir después el texto de una respuesta (#139). */
+  id?: string
   /** Hora de Gmail (ISO). */
   at: string
   /** automatico: "fuera de la oficina", aviso de demora y similares; no prueba que alguien lo leyó. */
   kind: 'propio' | 'respuesta' | 'rebote' | 'automatico'
+}
+
+/** Lo que contestó el paciente (ADR 0021). Se muestra y no se guarda. */
+export interface Reply {
+  /** Conversación donde está, para abrirla en Gmail. */
+  thread: string
+  at: string
+  /** Dirección desde donde contestó. */
+  from: string
+  /** Texto escrito por alguien de afuera: nunca mostrarlo como HTML. */
+  text: string
+  attachments: number
 }
 
 /**

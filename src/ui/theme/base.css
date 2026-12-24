@@ -2166,6 +2166,31 @@ button.picker__card:focus-visible {
 .sent-row > svg {
   color: var(--success-text);
 }
+/* Lo que contestó el paciente (#139): el texto se desplaza dentro de la ventana. */
+.replies {
+  max-height: min(360px, 45vh);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.replies li + li {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.replies__from {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.replies__from .num {
+  flex: none;
+}
+.replies__text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 
 /* Editor del informe con formato (#68) */
 .rich__wrap {

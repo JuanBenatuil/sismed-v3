@@ -217,6 +217,7 @@ export async function seed(store: StoragePort, now = new Date()) {
         sentTo: state === 'rebotada' ? `paciente${p + 1}@ejemplo.co` : `paciente${p + 1}@ejemplo.cl`,
         reason: 'Control',
         ...(state ? { delivery: { state, at: later.toISOString() } } : {}),
+        ...(state === 'respondida' ? { mailThreads: [`respuesta-${Date.parse(more.sentAt!)}`] } : {}),
       },
     )
   }

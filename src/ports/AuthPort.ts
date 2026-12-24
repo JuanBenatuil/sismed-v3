@@ -16,6 +16,10 @@ export interface AuthPort {
   canTrack(): boolean
   /** Pide ese permiso. Llamar dentro de un clic. Devuelve si lo dio. */
   enableTracking(): Promise<boolean>
+  /** El médico dio el permiso para leer en la app lo que contestaron (ADR 0021). */
+  canRead(): boolean
+  /** Pide ese permiso. Llamar dentro de un clic. Si no lo da, el seguimiento sigue igual. */
+  enableReading(): Promise<boolean>
   disconnect(): void
   onChange(fn: () => void): () => void
 }

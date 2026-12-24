@@ -20,6 +20,7 @@ async function setup(threads: Record<string, ThreadMessage[]> = {}) {
   const sync = new MemorySyncState()
   const store = new SyncingStorage(local, sync)
   const auth = fakeAuth()
+  const broken = { on: false }
   await auth.connect()
   const add = async (name: string, thread: string) => {
     const p = makePatient({ name, email: `${thread}@ejemplo.cl` })
@@ -35,14 +36,22 @@ async function setup(threads: Record<string, ThreadMessage[]> = {}) {
     local,
     sync,
     cloud: new MemoryCloud(),
-    mail: { send: async () => {}, readThread: async (id) => threads[id] ?? [] },
+    mail: {
+      send: async () => {},
+      readThread: async (id) => threads[id] ?? [],
+      readReply: async (id) => {
+        if (broken.on) throw new Error('Gmail respondió 500')
+        return { thread: 'a', at: at(40), from: 'ana@ejemplo.cl', text: `<b>${id}</b>`, attachments: 1 }
+      },
+      threadUrl: (id) => `https://correo.ejemplo/${id}`,
+    },
     auth,
     profiles: { list: () => [], merge: () => {} },
   })
   const user = userEvent.setup()
   render(<App store={store} backup={backup} />)
   await user.click(await screen.findByRole('button', { name: 'Enviados' }))
-  return { user, auth, backup, store }
+  return { user, auth, backup, store, broken }
 }
 
 describe('Enviados (#125)', () => {
@@ -85,5 +94,45 @@ describe('Enviados (#125)', () => {
     expect(
       await screen.findByRole('button', { name: 'Marcar recibido el informe de Carla Callada' }),
     ).toBeVisible()
+  })
+
+  it('muestra lo que respondió como texto, pidiendo antes el permiso (#139)', async () => {
+    const own: ThreadMessage = { kind: 'propio', at: at(50) }
+    const { user, auth, store, broken } = await setup({
+      a: [own, { kind: 'respuesta', at: at(40), id: 'gracias' }],
+    })
+    await user.click(await screen.findByRole('button', { name: 'Activar seguimiento' }))
+    const see = await screen.findByRole('button', { name: 'Ver la respuesta de Ana Contesta' })
+
+    // Sin el permiso: se explica, y si no lo da el seguimiento sigue.
+    const enable = auth.enableReading
+    auth.enableReading = async () => false
+    await user.click(see)
+    const dialog = screen.getByRole('dialog', { name: 'Respuesta de Ana Contesta' })
+    expect(within(dialog).getByRole('link', { name: 'Abrir en Gmail' })).toHaveAttribute(
+      'href',
+      'https://correo.ejemplo/a',
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Permitir leerla aquí' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Google no dio el permiso')
+    expect(auth.canTrack()).toBe(true)
+
+    // Con el permiso: un fallo se puede reintentar, y el HTML se ve como texto.
+    auth.enableReading = enable
+    broken.on = true
+    await user.click(within(dialog).getByRole('button', { name: 'Permitir leerla aquí' }))
+    expect(await within(dialog).findByText('No se pudo leer la respuesta en Gmail.')).toBeVisible()
+    broken.on = false
+    auth.token = false
+    await user.click(within(dialog).getByRole('button', { name: 'Reintentar' }))
+    expect(await within(dialog).findByText('<b>gracias</b>')).toBeVisible()
+    expect(auth.renewals).toBe(1)
+    expect(dialog).toHaveTextContent('ana@ejemplo.cl')
+    expect(dialog).toHaveTextContent('Trae un archivo adjunto')
+
+    // No queda guardado en ninguna parte.
+    expect(JSON.stringify(await store.listSentConsultations(at(100)))).not.toContain('gracias')
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

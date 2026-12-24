@@ -1,5 +1,5 @@
 import { isDiscarded, type Consultation } from '../domain/consultation'
-import { deliveryOf } from '../domain/delivery'
+import { deliveryOf, type Reply } from '../domain/delivery'
 import type { MailPort } from '../ports/MailPort'
 import type { StoragePort } from '../ports/StoragePort'
 import { inOrder } from './consultations'
@@ -74,4 +74,22 @@ export async function checkDeliveries(
   }
   for (let i = 0; i < waiting.length; i += AT_ONCE) await Promise.all(waiting.slice(i, i + AT_ONCE).map(one))
   return found
+}
+
+/** Respuestas que se muestran de un informe. */
+const REPLIES_MAX = 10
+
+/**
+ * Lo que contestó el paciente, lo último primero (ADR 0021). El permiso deja leer todo el correo: aquí solo
+ * se pide el texto de las respuestas a este informe, nunca el de otros mensajes.
+ */
+export async function readReplies(mail: MailPort, c: Consultation): Promise<Reply[]> {
+  const threads = await Promise.all((c.mailThreads ?? []).map((id) => mail.readThread!(id)))
+  const replies = threads
+    .flat()
+    .filter((m) => m.kind === 'respuesta' && m.id)
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, REPLIES_MAX)
+  const read = await Promise.all(replies.map((m) => mail.readReply!(m.id!)))
+  return read.filter((r) => r !== undefined)
 }
