@@ -192,6 +192,9 @@ textarea {
 .status--warn {
   color: var(--warn-text);
 }
+.status--danger {
+  color: var(--danger);
+}
 .status--unsent {
   display: inline-flex;
   align-items: center;
@@ -2076,6 +2079,48 @@ button.picker__card:focus-visible {
 }
 .quick-today__row:hover {
   background: var(--primary-soft);
+}
+
+/* Informes enviados (#125) */
+.home__head--first {
+  margin-top: 0;
+}
+.sent-checked {
+  margin: 0 0 var(--space-3);
+}
+.sent-name {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.sent-name:hover {
+  text-decoration: underline;
+}
+.sent-foot {
+  margin: auto 0 0;
+  padding-top: var(--space-3);
+}
+.sent-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sent-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border);
+}
+.sent-row > svg {
+  color: var(--success-text);
 }
 
 /* Editor del informe con formato (#68) */

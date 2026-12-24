@@ -9,6 +9,7 @@ import { draftKeys, loadDraft } from './drafts'
 import { AjustesScreen } from './screens/AjustesScreen'
 import { ConsultaScreen } from './screens/ConsultaScreen'
 import { CorreoScreen } from './screens/CorreoScreen'
+import { EnviadosScreen } from './screens/EnviadosScreen'
 import { ImportarScreen } from './screens/ImportarScreen'
 import { InicioScreen } from './screens/InicioScreen'
 import { NuevaConsultaScreen } from './screens/NuevaConsultaScreen'
@@ -21,7 +22,7 @@ import { ProfilesProvider, useProfiles } from './profiles'
 import { notifyDataChanged, StorageContext, useLoad } from './storage'
 import { UnsavedProvider, useLeave } from './unsaved'
 
-type Section = 'inicio' | 'pacientes' | 'plantillas' | 'correo' | 'ajustes'
+type Section = 'inicio' | 'pacientes' | 'enviados' | 'plantillas' | 'correo' | 'ajustes'
 
 type View =
   | { s: 'inicio' }
@@ -31,8 +32,9 @@ type View =
   | { s: 'editar'; id: string }
   /** Datos del paciente antes de las fotos (#85). `from`: a dónde vuelve "Cancelar". */
   | { s: 'nueva'; run?: string; from?: View }
-  /** `from`: pantalla a la que vuelve la flecha (Inicio o la ficha). */
-  | { s: 'consulta'; id: string; patientId: string; from: 'inicio' | 'paciente' }
+  /** `from`: pantalla a la que vuelve la flecha (Inicio, la ficha o Enviados). */
+  | { s: 'consulta'; id: string; patientId: string; from: 'inicio' | 'paciente' | 'enviados' }
+  | { s: 'enviados' }
   | { s: 'plantillas' }
   | { s: 'correo' }
   | { s: 'ajustes' }
@@ -41,6 +43,7 @@ type View =
 const sections: { id: Section; label: string; icon: IconName }[] = [
   { id: 'inicio', label: 'Inicio', icon: 'home' },
   { id: 'pacientes', label: 'Pacientes', icon: 'users' },
+  { id: 'enviados', label: 'Enviados', icon: 'send' },
   { id: 'plantillas', label: 'Plantillas', icon: 'file' },
   { id: 'correo', label: 'Correo', icon: 'mail' },
   { id: 'ajustes', label: 'Ajustes', icon: 'settings' },
@@ -49,13 +52,17 @@ const sections: { id: Section; label: string; icon: IconName }[] = [
 // Una consulta pertenece a la sección desde donde se abrió; "Consulta" ya no está en el menú (#85).
 function sectionOf(v: View): Section {
   if (v.s === 'inicio' || v.s === 'nueva') return 'inicio'
-  if (v.s === 'consulta') return v.from === 'inicio' ? 'inicio' : 'pacientes'
-  if (v.s === 'plantillas' || v.s === 'correo') return v.s
+  if (v.s === 'consulta') return v.from === 'paciente' ? 'pacientes' : v.from
+  if (v.s === 'enviados' || v.s === 'plantillas' || v.s === 'correo') return v.s
   return v.s === 'ajustes' || v.s === 'importar' ? 'ajustes' : 'pacientes'
 }
 
 /** Desde la ficha, la consulta vuelve a la ficha; si no, a Inicio. */
 const fromOf = (v: Extract<View, { s: 'nueva' }>) => (v.from?.s === 'paciente' ? 'paciente' : 'inicio')
+
+/** A dónde vuelve la flecha de una consulta. */
+const backFrom = (v: Extract<View, { s: 'consulta' }>): View =>
+  v.from === 'paciente' ? { s: 'paciente', id: v.patientId } : { s: v.from }
 
 /** Si lo buscado parece un RUN, se usa para prellenar el formulario de paciente nuevo. */
 function runFromQuery(q: string) {
@@ -97,7 +104,6 @@ function Shell() {
   const section = sectionOf(view)
   const update = useAppUpdate()
   const leave = useLeave()
-  const goHome = useCallback(() => setView({ s: 'inicio' }), [])
   const newConsultation = useCallback(() => setView({ s: 'nueva' }), [])
 
   // Un formulario de paciente a medias queda ahí: el menú vuelve a él hasta "Cancelar".
@@ -199,9 +205,14 @@ function Shell() {
             key={view.id}
             consultationId={view.id}
             onNew={newConsultation}
-            onBack={view.from === 'inicio' ? goHome : () => setView({ s: 'paciente', id: view.patientId })}
-            onDiscarded={
-              view.from === 'inicio' ? goHome : () => setView({ s: 'paciente', id: view.patientId })
+            onBack={() => setView(backFrom(view))}
+            onDiscarded={() => setView(backFrom(view))}
+          />
+        )}
+        {view.s === 'enviados' && (
+          <EnviadosScreen
+            onOpenConsultation={(id, patientId) =>
+              setView({ s: 'consulta', id, patientId, from: 'enviados' })
             }
           />
         )}

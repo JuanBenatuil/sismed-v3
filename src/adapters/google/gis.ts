@@ -15,13 +15,21 @@ export const SCOPES = [
   'https://www.googleapis.com/auth/gmail.send',
 ]
 
+/**
+ * Seguimiento de informes enviados (ADR 0018): remitente, fecha y encabezados de los correos, nunca su
+ * texto. Se pide aparte, solo a quien lo activa: sin él, todo lo demás funciona igual.
+ */
+export const TRACK_SCOPE = 'https://www.googleapis.com/auth/gmail.metadata'
+const TRACK_KEY = 'sismed.google.seguimiento'
+export const trackingGranted = () => localStorage.getItem(TRACK_KEY) === '1'
+
 const TOKEN_KEY = 'sismed.google.token'
 const EMAIL_KEY = 'sismed.google.email'
 const MARGIN_MS = 5 * 60 * 1000
 
 type Token = { accessToken: string; expiresAt: number }
-type TokenResponse = { access_token: string; expires_in: number | string; error?: string }
-type TokenClient = { requestAccessToken(o: { prompt: string; login_hint?: string }): void }
+type TokenResponse = { access_token: string; expires_in: number | string; scope?: string; error?: string }
+type TokenClient = { requestAccessToken(o: { prompt: string; scope: string; login_hint?: string }): void }
 type Gis = {
   accounts: {
     oauth2: {
@@ -105,6 +113,9 @@ function getClient(g: Gis) {
       if (r.error || !r.access_token) return p?.fail(new Error(r.error || 'Google no entregó acceso'))
       const t: Token = { accessToken: r.access_token, expiresAt: Date.now() + Number(r.expires_in) * 1000 }
       localStorage.setItem(TOKEN_KEY, JSON.stringify(t))
+      // Google deja aceptar unos permisos y otros no. Si no dio este, no se vuelve a pedir solo.
+      if (r.scope?.split(' ').includes(TRACK_SCOPE)) localStorage.setItem(TRACK_KEY, '1')
+      else localStorage.removeItem(TRACK_KEY)
       notify()
       p?.ok(t.accessToken)
     },
@@ -121,14 +132,18 @@ function getClient(g: Gis) {
  * Pide un token a Google. Debe llamarse dentro de un clic y sin `await` antes,
  * o el navegador bloquea la ventanita. El script ya debe estar cargado (ver `loadGis`).
  */
-export function requestToken(prompt: '' | 'consent' | 'select_account'): Promise<string> {
+export function requestToken(
+  prompt: '' | 'consent' | 'select_account',
+  tracking = trackingGranted(),
+): Promise<string> {
   const w = window as unknown as { google?: Gis }
   if (!w.google) return Promise.reject(new Error('Google aún no está listo, intenta de nuevo'))
   pending?.fail(new Error('reemplazado'))
   return new Promise((ok, fail) => {
     pending = { ok, fail }
     const email = connectedEmail()
-    getClient(w.google!).requestAccessToken({ prompt, ...(email ? { login_hint: email } : {}) })
+    const scope = [...SCOPES, ...(tracking ? [TRACK_SCOPE] : [])].join(' ')
+    getClient(w.google!).requestAccessToken({ prompt, scope, ...(email ? { login_hint: email } : {}) })
   })
 }
 
@@ -145,5 +160,6 @@ export function disconnect() {
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(EMAIL_KEY)
   localStorage.removeItem('sismed.google.folders')
+  localStorage.removeItem(TRACK_KEY)
   notify()
 }

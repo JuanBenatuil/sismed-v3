@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NeedsReconnect } from '../../ports/CloudPort'
-import { GmailMail } from './GmailMail'
+import { GmailMail, kindOf } from './GmailMail'
 import { buildMime } from './mime'
 
 const mail = {
@@ -65,5 +65,56 @@ describe('GmailMail', () => {
     expect(atob(raw.replace(/-/g, '+').replace(/_/g, '/'))).toContain('To: paciente@ejemplo.cl')
     status = 401
     await expect(gmail.send(mail)).rejects.toBeInstanceOf(NeedsReconnect)
+  })
+})
+
+describe('seguimiento en Gmail (#125)', () => {
+  const message = (headers: Record<string, string>, labelIds = ['INBOX']) => ({
+    internalDate: '1797806300000',
+    labelIds,
+    payload: { headers: Object.entries(headers).map(([name, value]) => ({ name, value })) },
+  })
+  const gmail = (status: number, body: unknown, urls: string[] = []) =>
+    new GmailMail(
+      () => 'tok',
+      () => {},
+      (async (url: string) => {
+        urls.push(url)
+        return new Response(JSON.stringify(body), { status })
+      }) as typeof fetch,
+    )
+
+  it('al enviar devuelve la conversación', async () => {
+    expect(await gmail(200, { id: 'm1', threadId: 't1' }).send(mail)).toEqual({ threadId: 't1' })
+  })
+
+  it('distingue respuesta, rebote, aviso de demora y correo automático', () => {
+    expect(kindOf(message({}, ['SENT']))).toBe('propio')
+    expect(kindOf(message({ From: 'Ana <ana@ejemplo.cl>', Subject: 'Re: Informe' }))).toBe('respuesta')
+    const daemon = 'Mail Delivery Subsystem <mailer-daemon@googlemail.com>'
+    const failure = 'Delivery Status Notification (Failure)'
+    expect(kindOf(message({ From: daemon, Subject: failure }))).toBe('rebote')
+    expect(kindOf(message({ From: 'x@ejemplo.cl', 'X-Failed-Recipients': 'a@ejemplo.co' }))).toBe('rebote')
+    expect(kindOf(message({ From: daemon, Subject: 'Delivery Status Notification (Delay)' }))).toBe(
+      'automatico',
+    )
+    expect(kindOf(message({ From: 'ana@ejemplo.cl', 'Auto-Submitted': 'auto-replied' }))).toBe('automatico')
+    expect(kindOf(message({ From: 'ana@ejemplo.cl', 'auto-submitted': 'no' }))).toBe('respuesta')
+  })
+
+  it('lee la conversación sin pedir el texto', async () => {
+    const urls: string[] = []
+    const messages = [message({}, ['SENT']), message({ From: 'ana@ejemplo.cl' })]
+    expect(await gmail(200, { messages }, urls).readThread('t1')).toEqual([
+      { at: '2026-12-20T22:38:20.000Z', kind: 'propio' },
+      { at: '2026-12-20T22:38:20.000Z', kind: 'respuesta' },
+    ])
+    expect(urls[0]).toContain('/threads/t1?format=metadata&metadataHeaders=From')
+  })
+
+  it('una conversación borrada no es un error; sin acceso pide reconectar', async () => {
+    expect(await gmail(404, {}).readThread('t1')).toEqual([])
+    await expect(gmail(401, {}).readThread('t1')).rejects.toBeInstanceOf(NeedsReconnect)
+    await expect(gmail(403, {}).readThread('t1')).rejects.toThrow('403')
   })
 })

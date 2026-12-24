@@ -1,3 +1,5 @@
+import type { Delivery } from './delivery'
+
 export type ConsultationStatus = 'borrador' | 'terminada' | 'enviada'
 
 export type ConsultationStep = 1 | 2 | 3 | 4
@@ -19,6 +21,10 @@ export interface Consultation {
   /** Último envío por correo al paciente (#15). */
   sentTo?: string
   sentAt?: string
+  /** Conversaciones de Gmail de sus envíos, la del último al final (#125). Las antiguas no la tienen. */
+  mailThreads?: string[]
+  /** Qué se supo del último envío: respondida, rebotada o confirmada a mano (#125). */
+  delivery?: Delivery
   /**
    * Cuándo se terminó (#82). Desde ahí la consulta es solo lectura y ya no tiene fotos
    * no elegidas. Las antiguas no lo tienen y siguen editables.
