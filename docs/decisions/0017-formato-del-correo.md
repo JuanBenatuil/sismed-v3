@@ -22,6 +22,13 @@ del paciente ni la fecha, y más adelante mandar un correo con diseño.
 - Un computador que aún tenga una versión anterior ignora `mail` y, si guarda el perfil, lo borra. Se resuelve
   al actualizarse la app sola.
 
+## Saludo del paciente (#131)
+- El dato `{saludo}` sale solo del primer nombre, con una lista local (`src/domain/salutation.ts`): "Estimada",
+  "Estimado" o, si no está o sirve para ambos, "Estimado/a". No se pregunta ni se guarda en la ficha.
+- Si sale mal, el médico lo corrige en el mensaje antes de enviar.
+- En la v35 había botones para confirmarlo y un `salutation` en el paciente. JuanDi pidió quitar ese paso
+  (2026-12-24); lo que se haya guardado ya no se lee.
+
 ## Alternativas descartadas
 - Guardar HTML: riesgo de XSS y difícil de editar.
 - Guardar el JSON del editor: ata los datos a TipTap.

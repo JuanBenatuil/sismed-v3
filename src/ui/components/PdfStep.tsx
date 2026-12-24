@@ -8,7 +8,7 @@ import { activeDesign, type PdfDesign } from '../../domain/pdfDesign'
 import { DEFAULT_MAIL, fillMail, MAIL_LIMITS, mailValues } from '../../domain/mail'
 import { isValidEmail } from '../../domain/patient'
 import { unfilledParts } from '../../domain/reportDoc'
-import { composeMail, hasSignature } from '../../domain/mailSignature'
+import { composeMail, hasSignature, REVIEW_LABEL } from '../../domain/mailSignature'
 import { mailLogo } from '../images'
 import { useBackup, useBackupState } from '../backup'
 import { Attachments } from './Attachments'
@@ -179,13 +179,16 @@ export function PdfStep({
     profile?.mail?.signature !== false &&
     hasSignature({ letterhead: letterhead ?? EMPTY_LETTERHEAD, hasLogo: Boolean(design.logo) })
   /** El correo que sale: el mensaje, la firma al pie (#126) y los enlaces de los adjuntos (#83). */
+  const reviewLink = profile?.mail?.reviewLink
+  const review = reviewLink ? { link: reviewLink, color: design.colors.primary } : undefined
   const compose = async (text: string, attachments?: Attachment[]) => {
-    if (!signed) return composeMail(text, undefined, attachments)
+    if (!signed) return composeMail(text, undefined, attachments, review)
     const logo = await mailLogo(design)
     const mail = composeMail(
       text,
       { letterhead: letterhead ?? EMPTY_LETTERHEAD, colors: design.colors, logo },
       attachments,
+      review,
     )
     return { ...mail, logo: mail.html && logo?.dataUrl }
   }
@@ -210,6 +213,7 @@ export function PdfStep({
           fileName={fileName(patient, consultation)}
           mail={mail}
           signed={signed}
+          review={Boolean(review)}
           compose={compose}
           notes={[
             ...(noLetterhead && !readOnly ? ['El PDF va sin membrete. Complétalo en Ajustes.'] : []),
@@ -250,6 +254,7 @@ function SendCard({
   fileName,
   mail,
   signed,
+  review,
   compose,
   notes,
   readOnly,
@@ -264,6 +269,8 @@ function SendCard({
   mail: { subject: string; text: string }
   /** El correo lleva la firma al pie. */
   signed: boolean
+  /** El correo lleva el botón para opinar (#137). */
+  review: boolean
   compose: (
     text: string,
     attachments?: Attachment[],
@@ -431,6 +438,7 @@ function SendCard({
                 maxLength={MAIL_LIMITS.text}
                 onChange={(e) => setText(e.target.value)}
               />
+              {review && <span className="field__hint">Lleva el botón “{REVIEW_LABEL}”.</span>}
               {signed && (
                 <span className="field__hint">
                   Al final va tu firma, con el logo y tus datos de contacto.

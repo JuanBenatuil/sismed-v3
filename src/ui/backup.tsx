@@ -1,5 +1,12 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import { folderFor, queueReportMail, queueReportPdf, runBackup, syncProfiles } from '../application/backup'
+import {
+  folderFor,
+  isImport,
+  queueReportMail,
+  queueReportPdf,
+  runBackup,
+  syncProfiles,
+} from '../application/backup'
 import { doneFile } from '../application/cloudRecords'
 import { addAttachment, removeAttachment } from '../application/consultations'
 import { runPull } from '../application/pull'
@@ -22,6 +29,12 @@ export type BackupState = {
   error?: string
   /** Fotos que todavía no tienen copia en la nube (#127). */
   photos: number
+  /** Correos que esperan salir. */
+  mails: number
+  /** De lo pendiente, lo que no es de una importación: es lo que frena el cierre (#133). */
+  urgent: number
+  /** Informes importados: cuántos faltan, de cuántos, y los minutos que quedan si ya se puede calcular. */
+  imports: { left: number; total: number; minutes?: number }
   /** Queda algo por subir y no está avanzando: sin red, falta un clic o Drive falló. */
   stuck: boolean
   /** Se intentó cerrar la app con cosas por subir y el médico se quedó. */
@@ -40,6 +53,9 @@ const OFF: BackupState = {
   pending: 0,
   phase: 'idle',
   photos: 0,
+  mails: 0,
+  urgent: 0,
+  imports: { left: 0, total: 0 },
   stuck: false,
   closing: false,
   tracking: false,
@@ -69,6 +85,12 @@ const FULL_EVERY_MS = 5 * 60_000
 export const TRACK_EVERY_MS = 5 * 60_000
 /** Al abrir Enviados se revisa de inmediato, salvo que se acabe de hacer. */
 const TRACK_AGAIN_MS = 30_000
+/** Con algo pendiente y sin que nada suba en este tiempo, se avisa que la subida no avanza (#133). */
+export const STALL_MS = 60_000
+/** Desde cuántos informes subidos se calcula cuánto falta. */
+const PACE_AFTER = 5
+/** De cuántos informes era la importación, para que el avance siga igual al volver a abrir la app. */
+const IMPORT_KEY = 'sismed.importacion'
 
 /**
  * Coordina el respaldo: sube la bandeja de salida cuando hay red y acceso, y renueva el acceso
@@ -88,6 +110,14 @@ export class BackupController {
   private again = false
   private leaving = false
   private lastRenew = 0
+  private counts = 0
+  private counted = 0
+  /** Lo que ya se sabe que es de una importación, para no volver a mirarlo en cada conteo. */
+  private known = new Set<string>()
+  /** Desde cuándo se mide el ritmo de la importación. */
+  private pace?: { at: number; left: number }
+  /** Desde cuándo hay algo pendiente y nada sube. */
+  private idleSince?: number
   private lastFull = -Infinity
   private lastTrack = -Infinity
   private tracked = new Map<string, number>()
@@ -163,16 +193,58 @@ export class BackupController {
 
   /** Cuánto falta por subir, siempre al día: al cerrar la ventana no hay tiempo de averiguarlo (#127). */
   private async count() {
+    const turn = ++this.counts
     const list = await this.deps.sync.list()
-    const photos = list.filter((i) => i.kind === 'photo').length
-    if (list.length !== this.state.pending || photos !== this.state.photos)
-      this.set({ pending: list.length, photos, ...(list.length ? {} : { stuck: false }) })
+    const reports = new Set<string>()
+    let urgent = 0
+    for (const i of list) {
+      const id = `${i.key} ${i.at}`
+      const imported = this.known.has(id) || (await isImport(this.deps.store, i))
+      if (imported) this.known.add(id)
+      else urgent++
+      if (imported && i.kind !== 'patient') reports.add(i.id)
+    }
+    // Un conteo que empezó después ya terminó: ese manda.
+    if (turn < this.counted) return list
+    this.counted = turn
+    if (!list.length) this.known.clear()
+    this.set({
+      pending: list.length,
+      photos: list.filter((i) => i.kind === 'photo').length,
+      mails: list.filter((i) => i.kind === 'mail').length,
+      urgent,
+      imports: this.importProgress(reports.size),
+      ...(list.length ? {} : { stuck: false }),
+    })
     return list
   }
 
-  /** ¿Hay que frenar el cierre? Solo con una cuenta conectada: sin ella no hay copia que esperar. */
+  private importProgress(left: number): BackupState['imports'] {
+    const saved = localStorage.getItem(IMPORT_KEY)
+    const was = saved ? (JSON.parse(saved) as { left: number; total: number }) : { left: 0, total: 0 }
+    if (!left) {
+      if (saved) localStorage.removeItem(IMPORT_KEY)
+      this.pace = undefined
+      return { left: 0, total: 0 }
+    }
+    // Si aparecen más (otra carpeta importada), se suman al total.
+    const total = was.total + Math.max(0, left - was.left)
+    if (left !== was.left || total !== was.total)
+      localStorage.setItem(IMPORT_KEY, JSON.stringify({ left, total }))
+    const now = performance.now()
+    // Detenida no cuenta: el ritmo se mide desde que vuelve a avanzar.
+    if (!this.pace || left > this.pace.left || this.state.stuck) this.pace = { at: now, left }
+    const done = this.pace.left - left
+    if (done < PACE_AFTER) return { left, total }
+    return { left, total, minutes: Math.ceil((((now - this.pace.at) / done) * left) / 60_000) }
+  }
+
+  /**
+   * ¿Hay que frenar el cierre? Solo con una cuenta conectada: sin ella no hay copia que esperar. Una
+   * importación no frena: sigue subiendo al volver a abrir la app (#133).
+   */
   holdClose() {
-    return Boolean(this.state.email) && this.state.pending > 0 && !this.leaving
+    return Boolean(this.state.email) && this.state.urgent > 0 && !this.leaving
   }
   /** El médico eligió no cerrar: se le muestra cuánto falta y se sigue subiendo. */
   stayed() {
@@ -217,7 +289,8 @@ export class BackupController {
       const stuck = pending > 0
       if (!this.state.email || !navigator.onLine) return this.set({ phase: 'idle', stuck })
       if (!auth.hasToken()) return this.set({ phase: pending ? 'needsClick' : 'idle', stuck })
-      this.set({ phase: 'uploading', error: undefined })
+      // Si venía sin avanzar, se sigue diciendo por qué hasta que algo suba (#133).
+      this.set({ phase: 'uploading', ...(this.state.stuck ? {} : { error: undefined }) })
       this.deps.profiles.merge(await syncProfiles(this.deps.cloud, this.deps.profiles.list()))
       const full = performance.now() - this.lastFull > FULL_EVERY_MS
       const pulled = await runPull({ ...this.deps, full })
@@ -236,18 +309,32 @@ export class BackupController {
       const r = await runBackup({
         ...this.deps,
         profileName: this.profileName,
-        onProgress: () => {
-          if (this.state.stuck) this.set({ stuck: false })
+        onProgress: (item) => {
+          // Que entre la ficha de un paciente no dice que los archivos ya pasen (Drive lleno).
+          if (this.state.stuck && item.kind !== 'patient') this.set({ stuck: false, error: undefined })
           void this.count()
         },
+        // Llegó algo nuevo, o toca traer lo del otro PC: la importación espera (#133).
+        shouldYield: () => this.again,
       })
       // La pantalla abierta debe saber que el informe ya se envió.
       if (r.mailed) notifyDataChanged()
       const left = await this.count()
+      if (!left.length || r.uploaded) this.idleSince = undefined
+      else this.idleSince ??= performance.now()
+      const stalled = this.idleSince !== undefined && performance.now() - this.idleSince > STALL_MS
+      // Un informe importado que falló no es alarma mientras los demás sigan subiendo.
+      const failed = r.interrupted ? r.urgentFailed > 0 : r.failed > 0
       this.set({
-        stuck: left.length > 0 && (r.needsReconnect || r.failed > 0),
-        phase: r.needsReconnect ? 'needsClick' : r.failed ? 'error' : 'idle',
-        error: left.find((i) => i.error)?.error,
+        stuck: left.length > 0 && (r.needsReconnect || failed || stalled),
+        phase: r.needsReconnect
+          ? 'needsClick'
+          : failed || stalled
+            ? 'error'
+            : r.interrupted
+              ? 'uploading'
+              : 'idle',
+        error: failed || stalled ? left.find((i) => i.error)?.error : undefined,
       })
       if (r.retry) this.schedule()
       if (!r.needsReconnect) await this.track()

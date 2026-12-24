@@ -78,6 +78,22 @@ describe('Formato del correo (#120)', () => {
     expect(loadProfiles()[0].mail).toBeUndefined()
   })
 
+  it('con un enlace para opiniones, el correo lleva el botón (#137)', async () => {
+    const user = userEvent.setup()
+    const preview = await abrirCorreo(user)
+    const campo = screen.getByRole('textbox', { name: 'Enlace para opiniones (opcional)' })
+    await user.type(campo, 'opiniones')
+    await user.click(screen.getByRole('button', { name: 'Guardar correo' }))
+    expect(screen.getByText(/^Pega la dirección completa/)).toBeInTheDocument()
+    await user.clear(campo)
+    await user.type(campo, 'https://ejemplo.cl/opinar')
+    const marco = preview.getByTitle('Correo de ejemplo') as HTMLIFrameElement
+    expect(marco.contentDocument!.body.innerHTML).toContain('href="https://ejemplo.cl/opinar"')
+    await user.click(screen.getByRole('button', { name: 'Guardar correo' }))
+    // Con el texto de fábrica, el enlace igual se guarda.
+    expect(loadProfiles()[0].mail?.reviewLink).toBe('https://ejemplo.cl/opinar')
+  })
+
   it('avisa si faltan el nombre, la fecha o datos del perfil', async () => {
     saveProfiles([{ ...loadProfiles()[0], mail: { subject: 'Informe', message: 'Fono: {telefono}' } }])
     await abrirCorreo(userEvent.setup())

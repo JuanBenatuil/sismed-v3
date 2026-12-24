@@ -464,6 +464,52 @@ describe('Enviar por correo', () => {
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('¿Terminar la consulta?')
   })
 
+  it('el saludo sale solo al enviar y un enlace del mensaje va como enlace (#131)', async () => {
+    const [perfil] = loadProfiles()
+    saveProfiles([
+      {
+        ...perfil,
+        mail: {
+          subject: 'Informe',
+          message: '{saludo} {nombre}:\nOpine en https://ejemplo.cl/resena gracias.',
+          signature: false,
+        },
+      },
+    ])
+    const sync = new MemorySyncState()
+    const local = new MemoryStorage()
+    const store = new SyncingStorage(local, sync)
+    const auth = fakeAuth()
+    await auth.connect()
+    const sent: OutgoingMail[] = []
+    const backup = new BackupController({
+      store,
+      local,
+      sync,
+      cloud: new MemoryCloud(),
+      mail: { send: async (m) => void sent.push(m) },
+      auth,
+      profiles: { list: () => [], merge: () => {} },
+    })
+    const user = userEvent.setup()
+    await local.savePatient(makePatient({ name: 'María De Prueba', email: 'maria@ejemplo.cl' }))
+    render(<App store={store} backup={backup} />)
+    await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
+    await user.click(await screen.findByText('María De Prueba'))
+    await empezarDesdeFicha(user)
+    await irAlEnvio(user)
+    await screen.findByTitle('Vista previa del PDF')
+    expect((screen.getByLabelText('Mensaje') as HTMLTextAreaElement).value).toBe(
+      'Estimada María:\nOpine en https://ejemplo.cl/resena gracias.',
+    )
+    expect(screen.queryByRole('button', { name: 'Estimada' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar así' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar sin adjuntos' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0].html).toContain('<a href="https://ejemplo.cl/resena">https://ejemplo.cl/resena</a>')
+  })
+
   it('si el correo falla y se termina, se puede corregir y enviar desde la terminada (#112)', async () => {
     const [perfil] = loadProfiles()
     saveProfiles([{ ...perfil, letterhead: { ...perfil.letterhead, name: 'Dra. Ficticia' } }])

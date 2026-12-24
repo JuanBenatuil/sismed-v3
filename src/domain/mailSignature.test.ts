@@ -21,6 +21,22 @@ describe('firma al pie del correo (#126)', () => {
     expect(composeMail(mensaje, { letterhead: EMPTY_LETTERHEAD, colors })).toEqual({ text: mensaje })
   })
 
+  it('un enlace escrito en el mensaje llega como enlace, con firma y sin ella', () => {
+    const url = 'https://share.google/abcDEF123?a=1&b=2'
+    const escrito = `Pinche el siguiente Link ${url} para opinar. Más en www.ejemplo.cl.`
+    for (const firma of [{ letterhead, colors }, undefined]) {
+      const { html, text } = composeMail(escrito, firma)
+      expect(html).toContain(
+        '<a href="https://share.google/abcDEF123?a=1&amp;b=2">https://share.google/abcDEF123?a=1&amp;b=2</a> para',
+      )
+      expect(html).toContain('<a href="https://www.ejemplo.cl">www.ejemplo.cl</a>.')
+      expect(text.startsWith(escrito)).toBe(true)
+    }
+    // Lo demás sigue como texto aunque parezca HTML.
+    expect(composeMail(`"<b>" (${url}), gracias`).html).toContain('&quot;&lt;b&gt;&quot; (<a href=')
+    expect(composeMail(`(${url}), gracias`).html).toContain('b=2</a>), gracias')
+  })
+
   it('no repite el nombre ni los datos con que cierra el mensaje', () => {
     expect(withoutClosing(mensaje, letterhead)).toMatch(/Saludos cordiales,$/)
     expect(withoutClosing(`${mensaje}\nOtorrinolaringología · +56 2 2345 6789\n`, letterhead)).toMatch(
@@ -52,5 +68,26 @@ describe('firma al pie del correo (#126)', () => {
     expect(html).toContain('<a href="https://drive.ficticio/f?a=1&amp;b=2">Video &lt;1&gt;</a>')
     expect(html).not.toContain('href="javascript')
     expect(text).toContain('\n\nAdjuntos:\n- Video <1>: https://drive.ficticio/f?a=1&b=2')
+  })
+})
+
+describe('botón para opinar (#137)', () => {
+  const review = { link: 'https://ejemplo.cl/opinar?a=1&b=2', color: '#123456' }
+
+  it('va antes de la despedida, con y sin firma', () => {
+    for (const firma of [{ letterhead, colors }, undefined]) {
+      const { html, text } = composeMail(mensaje, firma, [], review)
+      expect(html).toContain('<a href="https://ejemplo.cl/opinar?a=1&amp;b=2" style=')
+      expect(html!.indexOf('Deje su opinión')).toBeGreaterThan(html!.indexOf('Adjunto su informe.'))
+      expect(html!.indexOf('Deje su opinión')).toBeLessThan(html!.indexOf('Saludos cordiales'))
+      expect(text).toContain(`informe.\n\nDeje su opinión: ${review.link}\n\nSaludos cordiales,\n`)
+      expect(text.match(/Dra\. Ana Pérez/g)).toHaveLength(1)
+    }
+  })
+
+  it('sin despedida, va al final del mensaje', () => {
+    const { text, html } = composeMail('Adjunto su informe.', undefined, [], review)
+    expect(text).toBe(`Adjunto su informe.\n\nDeje su opinión: ${review.link}`)
+    expect(html).toContain('Adjunto su informe.<table')
   })
 })

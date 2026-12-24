@@ -8,9 +8,10 @@ import {
   MAIL_LIMITS,
   mailFieldsIn,
   mailValues,
+  reviewUrl,
   type MailFormat,
 } from '../../domain/mail'
-import { composeMail, LOGO_CID, type MailLogo } from '../../domain/mailSignature'
+import { composeMail, LOGO_CID, REVIEW_LABEL, type MailLogo } from '../../domain/mailSignature'
 import { activeDesign } from '../../domain/pdfDesign'
 import type { Profile } from '../../domain/profile'
 import { localDate } from '../../application/consultations'
@@ -23,7 +24,7 @@ import { useUnsaved } from '../unsaved'
 import { MailTextEditor, type InsertField } from '../components/MailTextEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 
-type MailText = 'subject' | 'message'
+type MailText = 'subject' | 'message' | 'reviewLink'
 
 const GROUPS = [...new Set(MAIL_FIELDS.map((f) => f.group))]
 
@@ -49,7 +50,7 @@ function MailHtml({ html }: { html: string }) {
   useEffect(() => {
     const doc = frame.current?.contentDocument
     doc?.open()
-    doc?.write(html)
+    doc?.write(html.replace('<head>', '<head><base target="_blank">'))
     doc?.close()
   }, [html])
   return (
@@ -57,7 +58,8 @@ function MailHtml({ html }: { html: string }) {
       ref={frame}
       className="mail-preview__html"
       title="Correo de ejemplo"
-      sandbox="allow-same-origin"
+      // Sin scripts; los enlaces se pueden probar y se abren aparte.
+      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
     />
   )
 }
@@ -80,7 +82,8 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
       next &&
       (next.subject !== stored.subject ||
         next.message !== stored.message ||
-        next.signature !== stored.signature)
+        next.signature !== stored.signature ||
+        (next.reviewLink ?? '') !== (stored.reviewLink ?? ''))
         ? next
         : undefined
     saveDraft(draftKeys.mail(profile.id), changed)
@@ -97,6 +100,10 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
       setError({ field: 'message', text: 'Escribe el mensaje.' })
       return false
     }
+    if (format.reviewLink?.trim() && !reviewUrl(format.reviewLink)) {
+      setError({ field: 'reviewLink', text: 'Pega la dirección completa, que empiece con https://' })
+      return false
+    }
     // Con el formato de la app no queda nada propio que guardar.
     update(profile.id, { mail: cleanMail(format) ?? DEFAULT_MAIL })
     keep()
@@ -107,8 +114,8 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
 
   /** Agrega un dato donde quedó el cursor; sin haber tocado nada, no hay dónde. */
   const insert = useRef<InsertField>(undefined)
-  const [target, setTarget] = useState<MailText>()
-  const focused = (field: MailText) => (fn: InsertField) => {
+  const [target, setTarget] = useState<'subject' | 'message'>()
+  const focused = (field: 'subject' | 'message') => (fn: InsertField) => {
     insert.current = fn
     setTarget(field)
   }
@@ -142,16 +149,16 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
     }
   }, [design])
   const signed = format.signature !== false
+  const link = reviewUrl(format.reviewLink)
   // El mismo HTML que se envía; aquí el logo va incrustado porque no hay correo que lo traiga.
-  const html = signed
-    ? composeMail(preview.text, {
-        letterhead: profile.letterhead,
-        colors: design.colors,
-        logo,
-      }).html?.replace(`cid:${LOGO_CID}`, logo?.dataUrl ?? '')
-    : undefined
+  const html = composeMail(
+    preview.text,
+    signed ? { letterhead: profile.letterhead, colors: design.colors, logo } : undefined,
+    [],
+    link ? { link, color: design.colors.primary } : undefined,
+  ).html?.replace(`cid:${LOGO_CID}`, logo?.dataUrl ?? '')
 
-  const editor = (field: MailText, label: string, maxChars: number) => (
+  const editor = (field: 'subject' | 'message', label: string, maxChars: number) => (
     <div className={`field mail-format__${field}`}>
       <span className="field__label">{label}</span>
       <MailTextEditor
@@ -200,6 +207,22 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
               </div>
             ))}
           </div>
+          <div className="field">
+            <label htmlFor="mf-reviewLink">Enlace para opiniones (opcional)</label>
+            <input
+              id="mf-reviewLink"
+              type="url"
+              value={format.reviewLink ?? ''}
+              maxLength={MAIL_LIMITS.reviewLink}
+              aria-invalid={error?.field === 'reviewLink' ? true : undefined}
+              onChange={(e) => keep({ ...format, reviewLink: e.target.value || undefined })}
+            />
+            {error?.field === 'reviewLink' ? (
+              <span className="field__hint field__hint--error">{error.text}</span>
+            ) : (
+              <span className="field__hint">Con un enlace, el correo lleva el botón “{REVIEW_LABEL}”.</span>
+            )}
+          </div>
           {notes.map((n) => (
             <p key={n} className="field__hint field__hint--warn" role="status" style={{ margin: 0 }}>
               {n}
@@ -207,7 +230,11 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
           ))}
           {!isDefaultMail(format) && (
             <div>
-              <button type="button" className="link small" onClick={() => keep(DEFAULT_MAIL)}>
+              <button
+                type="button"
+                className="link small"
+                onClick={() => keep({ ...DEFAULT_MAIL, reviewLink: format.reviewLink })}
+              >
                 Volver al original
               </button>
             </div>

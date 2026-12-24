@@ -2858,6 +2858,14 @@ button.picker__card:focus-visible {
   .step-nav__hint > .truncate {
     white-space: nowrap;
   }
+  /* Con seis secciones, el avance de la subida (#133) también cabe sin desplazar la página. */
+  .sidebar__brand {
+    padding-bottom: 10px;
+  }
+  .nav-item {
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
   .pick-panel .pick-grid {
     grid-template-columns: var(--pick-columns, repeat(auto-fill, minmax(130px, 1fr)));
   }

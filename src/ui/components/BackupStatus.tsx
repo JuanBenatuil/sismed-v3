@@ -1,4 +1,5 @@
 import { useBackup, useBackupState } from '../backup'
+import { importProgress, missing, onlyImports } from '../pending'
 import { Icon } from './Icon'
 
 /**
@@ -8,10 +9,12 @@ import { Icon } from './Icon'
 export function BackupStatus({ onConnect }: { onConnect: () => void }) {
   const backup = useBackup()
   const s = useBackupState()
-  const count = (k: number, one: string, many: string) => (k === 1 ? `1 ${one}` : `${k} ${many}`)
-  const n = s.photos
-    ? count(s.photos, 'foto por subir', 'fotos por subir')
-    : count(s.pending, 'cambio por subir', 'cambios por subir')
+  const reports = onlyImports(s)
+  const n = reports
+    ? s.imports.left === 1
+      ? '1 informe importado por subir'
+      : `${s.imports.left} informes importados por subir`
+    : missing(s)
 
   if (!s.online) {
     return (
@@ -20,7 +23,7 @@ export function BackupStatus({ onConnect }: { onConnect: () => void }) {
         <span>
           Sin internet
           <span className="backup__sub">
-            {s.email && s.pending ? `${n} al volver` : 'Todo queda en este equipo'}
+            {s.email && s.pending ? `${n}. Sigue al volver.` : 'Todo queda en este equipo'}
           </span>
         </span>
       </div>
@@ -53,30 +56,35 @@ export function BackupStatus({ onConnect }: { onConnect: () => void }) {
     )
   }
   // Revisar si hay cambios del otro PC no es subir: solo se dice cuando hay algo por subir (#95).
-  if (s.phase === 'uploading' && s.pending) {
+  const moving = s.phase === 'uploading' || (reports && s.phase === 'idle')
+  if (s.pending && moving && !s.stuck) {
     return (
       <div className="backup" role="status">
         <Icon name="upload" size={16} />
         <span>
-          Subiendo a Drive…
-          {s.photos > 0 && <span className="backup__sub">{n}</span>}
+          {reports ? 'Subiendo informes' : 'Subiendo a Drive…'}
+          <span className="backup__sub num">{reports ? importProgress(s) : n}</span>
+          {reports && <span className="backup__sub">Puedes cerrar la app.</span>}
         </span>
       </div>
     )
   }
   if (s.pending) {
+    // Con el permiso vencido basta un clic; si falló, se dice por qué (#133).
+    const failed = s.phase !== 'needsClick' && (s.phase === 'error' || s.stuck)
     return (
-      <div className={s.phase === 'error' || s.stuck ? 'backup backup--warn' : 'backup'} role="status">
+      <div className={failed || s.stuck ? 'backup backup--warn' : 'backup'} role="status">
         <Icon name="upload" size={16} />
         <span>
-          {s.phase === 'error' ? 'No se pudo subir todo' : n}
+          {failed ? 'La subida no avanza' : n}
+          {failed && <span className="backup__sub">{s.error ?? 'Se reintenta sola.'}</span>}
           <button
             type="button"
             className="backup__link"
             data-no-renew
             onClick={() => void backup?.uploadNow().catch(() => {})}
           >
-            {s.phase === 'error' ? 'Reintentar' : 'Subir ahora'}
+            {failed ? 'Reintentar' : 'Subir ahora'}
           </button>
         </span>
       </div>
