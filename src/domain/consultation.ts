@@ -78,15 +78,20 @@ export const CONSULTATION_LIMITS = {
   attachmentBytes: 1024 * 1024 * 1024,
 } as const
 
-export const STATUS_LABEL: Record<ConsultationStatus, string> = {
+const STATUS_LABEL: Record<ConsultationStatus, string> = {
   borrador: 'En curso',
-  terminada: 'Terminada',
+  terminada: 'Terminada sin enviar',
   enviada: 'Enviada',
 }
 
 /** Terminada con el botón "Terminar consulta" (#82): solo lectura. */
 export function isFinished(c: Consultation) {
   return Boolean(c.finishedAt)
+}
+
+/** Se terminó y el informe no ha salido por correo: se advierte donde se vea la consulta. */
+export function isUnsent(c: Consultation) {
+  return isFinished(c) && c.status !== 'enviada'
 }
 
 /** Paso en el que se retoma una consulta. Sin dato (antigua), se deduce de lo que ya tiene. */
@@ -96,6 +101,19 @@ export function resumeStep(c: Consultation, hasPhotos: boolean): ConsultationSte
   if (c.reason?.trim()) return 3
   // Con fotos ya tomadas no se vuelve a abrir la cámara.
   return hasPhotos ? 2 : 1
+}
+
+const STEP_NAME: Record<ConsultationStep, string> = {
+  1: 'Fotos',
+  2: 'Elegir fotos',
+  3: 'Informe',
+  4: 'Envío',
+}
+
+/** En qué va una consulta, con las mismas palabras en Inicio y en la ficha. */
+export function stageLabel(c: Consultation, step: ConsultationStep): string {
+  if (isFinished(c)) return STATUS_LABEL[c.status]
+  return c.status === 'enviada' ? 'Enviada, falta terminar' : `Quedó en ${STEP_NAME[step]}`
 }
 
 /** Fotos que van al informe, en su orden. */

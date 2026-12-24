@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Profile } from '../../domain/profile'
 import { TEMPLATE_LIMITS, type ReportTemplate } from '../../domain/reportTemplate'
 import { ReportEditor } from '../components/ReportEditor'
 import { ScreenHeader } from '../components/ScreenHeader'
 import { loadDraft, saveDraft } from '../drafts'
+import { focusInvalid } from '../focusInvalid'
 import { useProfiles } from '../profiles'
+import { useUnsaved } from '../unsaved'
 
 /** Sección propia del menú para las plantillas de informe (#100); antes vivían en Ajustes. */
 export function PlantillasScreen() {
@@ -51,11 +53,17 @@ function TemplatesCard({ profile }: { profile: Profile }) {
   const edit = (changes: Partial<ReportTemplate>) =>
     keep(list.map((t) => (t.id === current.id ? { ...t, ...changes } : t)))
   const save = (next = list, nextSelected = current.id) => {
-    if (next.some((t) => !t.name.trim())) return setError('Cada plantilla necesita el nombre del examen.')
+    const unnamed = next.find((t) => !t.name.trim())
+    if (unnamed) {
+      setSelected(unnamed.id)
+      setError('Cada plantilla necesita el nombre del examen.')
+      return false
+    }
     update(profile.id, { templates: next })
     keep()
     setSelected(nextSelected)
     setSaved(true)
+    return true
   }
   const add = () => {
     const t = { id: crypto.randomUUID(), name: 'Examen nuevo', text: '' }
@@ -75,8 +83,14 @@ function TemplatesCard({ profile }: { profile: Profile }) {
     setConfirmDelete(false)
   }
 
+  useUnsaved(!!draft, { save: () => save(), discard })
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (error) focusInvalid(card.current)
+  }, [error])
+
   return (
-    <section className="card stack templates" aria-label="Plantillas de informe">
+    <section ref={card} className="card stack templates" aria-label="Plantillas de informe">
       <div className="form-grid">
         <div className="field">
           <label htmlFor="tpl-pick">Plantilla</label>

@@ -10,6 +10,7 @@
   --bg: #eef2f6;
   --surface: #ffffff;
   --border: #dce3ea;
+  --field-border: #8595a6;
   --text: #16283a;
   --muted: #53647a;
   --primary: #0b7c86;
@@ -30,6 +31,7 @@
   --primary-hover: #0a5e66;
   --heading: #12436b;
   --danger-fill: #b42318;
+  --danger-hover: #8f1b12;
   --on-nav-warn: #fff1dc;
   /* Fondo de firmas y logos, que suelen ser tinta oscura sobre transparente. */
   --paper: #ffffff;
@@ -72,6 +74,13 @@
   --fs-scale: 1.3;
 }
 
+/* Movimiento (docs/DISENO.md §10). Los deslizamientos de las listas de fotos van en src/ui/motion.ts. */
+:root {
+  --motion-quick: 0.12s;
+  --motion-dialog: 0.16s;
+  --motion-confirm: 0.2s;
+}
+
 /* Modo oscuro (docs/DISENO.md §1): cambia superficies y textos; el botón primario no cambia. */
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -80,6 +89,7 @@
   --bg: #0f1720;
   --surface: #18232f;
   --border: #2e3f50;
+  --field-border: #64788d;
   --text: #e4ecf3;
   --muted: #9fb0c3;
   --primary-soft: #12353c;

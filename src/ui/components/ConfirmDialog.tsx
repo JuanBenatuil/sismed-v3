@@ -1,4 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { useModal } from '../useModal'
+import { Icon } from './Icon'
 
 /** Ventana emergente a pantalla completa para avisos que piden decidir antes de seguir. */
 export function ConfirmDialog({
@@ -10,6 +12,7 @@ export function ConfirmDialog({
   onConfirm,
   busy,
   danger,
+  warning,
 }: {
   title: string
   children: ReactNode
@@ -20,26 +23,30 @@ export function ConfirmDialog({
   busy?: boolean
   /** El botón de confirmar borra algo: va en rojo. */
   danger?: boolean
+  /** Algo quedaría sin hacer: lleva el triángulo de advertencia y el botón principal es volver. */
+  warning?: boolean
 }) {
-  const cancelRef = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    cancelRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onCancel])
+  const ref = useModal<HTMLDivElement>(onCancel)
   return (
     <div className="scrim" onClick={(e) => e.target === e.currentTarget && onCancel()}>
-      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={title}>
-        <h2 className="dialog__title">{title}</h2>
+      <div ref={ref} className="dialog" role="alertdialog" aria-modal="true" aria-label={title}>
+        <h2 className={warning ? 'dialog__title dialog__title--warn' : 'dialog__title'}>
+          {warning && <Icon name="warning" size={26} />}
+          {title}
+        </h2>
         {children}
         <div className="actions dialog__actions">
-          <button ref={cancelRef} type="button" className="btn btn--secondary" onClick={onCancel}>
+          <button
+            type="button"
+            className={warning ? 'btn' : 'btn btn--secondary'}
+            data-autofocus
+            onClick={onCancel}
+          >
             {cancelLabel}
           </button>
           <button
             type="button"
-            className={danger ? 'btn btn--danger' : 'btn'}
+            className={danger ? 'btn btn--danger' : warning ? 'btn btn--secondary' : 'btn'}
             data-no-renew
             onClick={onConfirm}
             disabled={busy}

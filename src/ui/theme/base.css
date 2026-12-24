@@ -21,11 +21,18 @@ textarea {
 }
 .sr-only {
   position: absolute;
+  left: 0;
+  padding: 0;
+  border: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+/* Se queda junto a su campo: suelto, se sale de las listas que se desplazan y alarga la página. */
+:where(:has(> .sr-only)) {
+  position: relative;
 }
 
 /* Layout */
@@ -57,7 +64,7 @@ textarea {
 .sidebar__brand img {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
+  border-radius: var(--radius);
 }
 .sidebar__nav {
   display: flex;
@@ -78,6 +85,10 @@ textarea {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s;
+}
+.nav-item:hover {
+  background: color-mix(in srgb, var(--navy-active) 45%, transparent);
 }
 .nav-item[aria-current='page'] {
   background: var(--navy-active);
@@ -96,7 +107,9 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-8);
+  /* Mismo alto con y sin contexto o botones: el contenido no salta al cambiar de pantalla. */
+  min-height: calc(72px * var(--fs-scale));
+  padding: var(--space-2) var(--space-8);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -117,6 +130,10 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+}
+/* Pacientes y ficha: ocupan todo el ancho, igual que Inicio y la consulta. */
+.content--wide {
+  max-width: none;
 }
 
 /* Componentes */
@@ -155,6 +172,7 @@ textarea {
 }
 .backup__link {
   margin-top: 2px;
+  text-align: left;
   padding: 0;
   border: 0;
   background: none;
@@ -173,6 +191,17 @@ textarea {
 }
 .status--warn {
   color: var(--warn-text);
+}
+.status--unsent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.status--unsent > svg {
+  flex: none;
+}
+.notice .status--unsent {
+  vertical-align: bottom;
 }
 .num {
   font-variant-numeric: tabular-nums;
@@ -198,14 +227,25 @@ textarea {
   font-weight: 600;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
   cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
 }
 .btn--secondary {
-  height: 40px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
+}
+.btn:where(:not(:disabled)):hover {
+  background: var(--primary-hover);
+}
+.btn--secondary:where(:not(:disabled)):hover,
+.btn-icon:where(:not(:disabled)):hover {
+  border-color: var(--field-border);
+  background: var(--bg);
 }
 .btn:disabled {
   opacity: 0.55;
@@ -232,10 +272,14 @@ textarea {
   gap: 10px;
   height: 46px;
   padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
+}
+.search:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 .search input {
   flex: 1;
@@ -277,6 +321,7 @@ textarea {
   color: var(--text);
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s;
 }
 .ptable__row {
   width: 100%;
@@ -292,6 +337,7 @@ textarea {
   font-size: var(--fs-base);
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s;
 }
 .ptable__row:last-child {
   border-bottom: 0;
@@ -326,10 +372,54 @@ textarea {
   font-size: var(--fs-md);
   font-weight: 600;
 }
+/* Consulta en la ficha: examen y fecha, motivo, fotos y estado, en columnas parejas entre filas. */
+.visit {
+  --visit-photo: 68px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) calc(4 * var(--visit-photo) + 60px) calc(
+      172px * var(--fs-scale)
+    );
+  gap: 0 var(--space-4);
+  /* Mismo alto con o sin fotos: la lista no salta mientras cargan. */
+  min-height: 76px;
+}
+.visit__photos {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.visit__photo {
+  flex: none;
+  width: var(--visit-photo);
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-control);
+  background: var(--camera-screen);
+  overflow: hidden;
+}
+.visit__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.visit__status {
+  justify-content: flex-end;
+  text-align: right;
+}
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
+}
+/* El RUN va solo en la primera fila, igual que en Datos del paciente. */
+.form-grid__first {
+  grid-column: 1 / -1;
+}
+.form-grid__first > input {
+  max-width: 320px;
+}
+.form-grid__first > .btn {
+  align-self: flex-start;
 }
 .field {
   display: flex;
@@ -342,7 +432,7 @@ textarea {
 .field select {
   height: 42px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
@@ -358,6 +448,9 @@ textarea {
 }
 .field__hint--error {
   color: var(--danger);
+}
+.field__hint--warn {
+  color: var(--warn-text);
 }
 .field__hint--ok {
   color: var(--success-text);
@@ -404,6 +497,9 @@ textarea {
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
 }
 @media (max-width: 720px) {
   .form-grid,
@@ -487,8 +583,8 @@ textarea {
 .inline-inputs select {
   height: 42px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font-size: var(--fs-base);
@@ -563,6 +659,60 @@ textarea {
   align-items: center;
   gap: 6px;
   font-size: var(--fs-sm);
+}
+
+/*
+ * Cabecera de la consulta y de Datos del paciente (#116): paciente como título y los pasos en la misma línea. Cuando no caben
+ * (ventana angosta o letra muy grande) los pasos bajan a su propia fila.
+ */
+.header--consult {
+  container: consult / inline-size;
+  flex: none;
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+  font-size: var(--fs-base);
+}
+.header__sub {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.header--consult .header__title {
+  line-height: 1.3;
+}
+.header__tools {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  max-width: 100%;
+}
+.header__tools .step__btn {
+  border-bottom: 2px solid transparent;
+}
+.header__tools .step__btn[aria-current='step'] {
+  border-bottom-color: var(--primary);
+}
+.header__tools .saved {
+  min-width: 13em;
+}
+/* El alto que se gana es para la cámara, las fotos y el informe. */
+.header--consult ~ .content--fill {
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  padding-bottom: var(--space-4);
+}
+@container consult (max-width: 68em) {
+  .header__tools {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  .header__tools .saved {
+    min-width: 0;
+  }
 }
 
 /* Consulta: dos columnas */
@@ -668,15 +818,19 @@ textarea {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--camera-muted);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--camera-text);
   cursor: pointer;
 }
+.camera__icon:hover,
+.camera__pick-btn:hover {
+  background: var(--camera-screen);
+}
 .camera__screen {
   aspect-ratio: 16 / 10;
   background: var(--camera-screen);
-  border-radius: 10px;
+  border-radius: var(--radius);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -699,6 +853,9 @@ textarea {
   font-size: var(--fs-base);
   overflow-wrap: anywhere;
 }
+.camera__msg p {
+  margin: 0 0 var(--space-3);
+}
 .camera__actions {
   display: flex;
   flex-wrap: wrap;
@@ -718,6 +875,10 @@ textarea {
   display: inline-flex;
   align-items: center;
   cursor: pointer;
+  transition: background-color 0.12s;
+}
+.camera__shoot:where(:not(:disabled)):hover {
+  background: var(--camera-text);
 }
 .camera__shoot:disabled {
   opacity: 0.5;
@@ -846,7 +1007,7 @@ textarea {
   flex: none;
   width: 64px;
   height: 48px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   overflow: hidden;
   background: var(--camera-screen);
 }
@@ -1014,7 +1175,6 @@ textarea {
   padding: var(--space-4);
 }
 a.btn {
-  justify-content: center;
   text-decoration: none;
 }
 
@@ -1080,6 +1240,9 @@ a.btn {
   font: inherit;
   text-align: center;
   cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
 }
 button.picker__card:hover,
 button.picker__card:focus-visible {
@@ -1155,6 +1318,9 @@ button.picker__card:focus-visible {
   border: 1px solid var(--nav-muted);
   background: transparent;
 }
+.picker__cancel:where(:not(:disabled)):hover {
+  background: var(--navy);
+}
 .picker__account {
   max-width: 100%;
   margin: 0;
@@ -1211,12 +1377,16 @@ button.picker__card:focus-visible {
 
 /* Enviar al paciente (#15) */
 .field .mail-text {
+  /* Toma el alto de su texto, para que la firma no quede cortada; si no cabe, se desplaza el panel. */
+  field-sizing: content;
+  min-height: 9em;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font-size: var(--fs-base);
+  font-weight: 400;
   line-height: 1.4;
   resize: none;
 }
@@ -1235,6 +1405,37 @@ button.picker__card:focus-visible {
 }
 .settings__col .form-card {
   max-width: none;
+}
+.settings__col > * {
+  flex-shrink: 0;
+}
+.settings__end {
+  height: 1px;
+  margin-top: -15px; /* anula la separación de .stack: no alarga la columna */
+}
+/* Franja al pie de la columna mientras quede contenido más abajo. Va encima: al irse nada se mueve. */
+.more-below {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 40px;
+  margin-top: -54px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.more-below:hover {
+  background: var(--bg);
+}
+.more-below--off {
+  visibility: hidden;
 }
 .design-row {
   display: flex;
@@ -1301,7 +1502,7 @@ button.picker__card:focus-visible {
   height: 34px;
   max-width: 260px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
@@ -1408,7 +1609,7 @@ button.picker__card:focus-visible {
   width: 100%;
   height: 36px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
@@ -1475,6 +1676,7 @@ button.picker__card:focus-visible {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s;
 }
 .home__new:hover {
   background: var(--primary-hover);
@@ -1492,7 +1694,7 @@ button.picker__card:focus-visible {
 }
 .home__new-sub {
   font-size: var(--fs-md);
-  color: var(--primary-soft);
+  color: var(--on-dark);
 }
 .home__new kbd {
   margin-left: var(--space-1);
@@ -1508,7 +1710,6 @@ button.picker__card:focus-visible {
   align-items: baseline;
   margin-top: var(--space-6);
 }
-.home__help,
 .home__empty {
   margin: var(--space-1) 0 var(--space-2);
 }
@@ -1516,17 +1717,33 @@ button.picker__card:focus-visible {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  margin: 0;
+  /* El fondo de la fila bajo el mouse sobresale un poco del texto. */
+  margin: var(--space-3) calc(-1 * var(--space-3)) 0;
   padding: 0;
   list-style: none;
+  /* Las filas se acomodan al ancho de la lista medido en letras: también con letra grande. */
+  container-type: inline-size;
+  font-size: var(--fs-base);
 }
 .home__row {
   display: grid;
-  grid-template-columns: 128px minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  grid-template-columns: 9em minmax(0, 1.4fr) minmax(10em, 1fr) auto;
   gap: var(--space-3);
   align-items: center;
-  padding: var(--space-3) 0;
+  padding: var(--space-3);
   border-top: 1px solid var(--border);
+  transition: background-color 0.12s;
+}
+.home__row:hover {
+  background: var(--primary-soft);
+}
+/* "Descartar" no compite con "Seguir": se pone rojo solo al apuntar su fila. */
+.home__discard {
+  color: var(--muted);
+}
+.home__row:hover .home__discard,
+.home__discard:focus-visible {
+  color: var(--danger);
 }
 .home__name {
   font-weight: 600;
@@ -1536,7 +1753,36 @@ button.picker__card:focus-visible {
   align-items: center;
   gap: var(--space-3);
 }
-.home__foot {
+/* Angosta: el nombre arriba y, debajo, cuándo fue y dónde quedó. */
+@container (max-width: 46em) {
+  .home__row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0 var(--space-3);
+  }
+  .home__name {
+    grid-column: 1 / span 2;
+    grid-row: 1;
+  }
+  .home__acts {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+/* Muy angosta (celular o letra muy grande en ventana chica): una línea para cada dato. */
+@container (max-width: 30em) {
+  .home__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .home__row > :not(.home__acts) {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .home__acts {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+}
+.quick-today > .home__foot {
   margin: 0;
   padding: var(--space-3) var(--space-5) var(--space-4);
 }
@@ -1589,7 +1835,8 @@ button.picker__card:focus-visible {
 /* Cabecera con acciones y diálogo de confirmación (#85) */
 .header__actions {
   display: flex;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-4);
   flex: none;
 }
 .scrim {
@@ -1608,9 +1855,22 @@ button.picker__card:focus-visible {
   background: var(--surface);
   box-shadow: var(--shadow-float);
 }
+/* Tres botones en una línea. */
+.dialog--wide {
+  width: min(560px, calc(100vw - 32px));
+}
 .dialog__title {
   margin: 0 0 var(--space-2);
   font-size: var(--fs-title);
+}
+.dialog__title--warn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.dialog__title--warn svg {
+  flex: none;
+  color: var(--warn-text);
 }
 .dialog p {
   margin: 0 0 var(--space-2);
@@ -1631,6 +1891,9 @@ button.picker__card:focus-visible {
 .btn--danger {
   background: var(--danger-fill);
   color: var(--on-dark);
+}
+.btn--danger:where(:not(:disabled)):hover {
+  background: var(--danger-hover);
 }
 
 .quick-today {
@@ -1665,6 +1928,12 @@ button.picker__card:focus-visible {
   font-size: var(--fs-base);
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s;
+}
+/* Bajo el nombre, para que ninguno de los dos se corte. */
+.quick-today__row > .status--unsent {
+  grid-column: 2 / -1;
+  margin-top: calc(-1 * var(--space-2));
 }
 .quick-today__row:hover {
   background: var(--primary-soft);
@@ -1755,7 +2024,7 @@ button.picker__card:focus-visible {
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-control);
   overflow: hidden;
   font-weight: 400;
@@ -1783,7 +2052,12 @@ button.picker__card:focus-visible {
 .step-nav__hint {
   flex: 1 1 auto;
   min-width: 0;
-  text-align: center;
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+}
+.step-nav__hint > .link {
+  flex: none;
 }
 .step-nav__next {
   flex: 0 0 auto;
@@ -1809,7 +2083,8 @@ button.picker__card:focus-visible {
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  /* --pick-columns: cuántas columnas caben sin desplazar (usePhotoColumns). */
+  grid-template-columns: var(--pick-columns, repeat(auto-fill, minmax(180px, 1fr)));
   grid-auto-rows: min-content;
 }
 .report-side__photos .report-side__thumbs {
@@ -1826,10 +2101,6 @@ button.picker__card:focus-visible {
   border-color: var(--danger);
 }
 /* Consulta terminada (#82) */
-.finished__status {
-  color: var(--primary-soft-text);
-  font-weight: 600;
-}
 .send-card .report-side__thumbs {
   max-height: none;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
@@ -1838,6 +2109,122 @@ button.picker__card:focus-visible {
 .step-nav__warn {
   color: var(--text);
   font-weight: 600;
+}
+
+/* Elegir fotos (#116): todas nítidas para compararlas; las no elegidas llevan un cuadro vacío. */
+.pick {
+  position: relative;
+  min-width: 0;
+}
+.pick .thumb {
+  display: block;
+  width: 100%;
+  opacity: 1;
+}
+.thumb__box {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--on-dark);
+  border-radius: var(--radius-control);
+  background: var(--scrim);
+}
+.pick__zoom {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0;
+}
+.pick__zoom:hover {
+  background: var(--bg);
+}
+.pick:hover .pick__zoom,
+.pick:focus-within .pick__zoom {
+  opacity: 1;
+}
+@media (hover: none) {
+  .pick__zoom {
+    opacity: 1;
+  }
+}
+.viewer {
+  width: min(1100px, calc(100vw - 32px));
+  height: min(820px, calc(100vh - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+.viewer__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.viewer__bar .card__title {
+  margin: 0;
+  min-width: 0;
+}
+.viewer__bar > button {
+  flex: none;
+}
+.viewer__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  border-radius: var(--radius);
+  background: var(--camera-screen);
+}
+.viewer__stage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Envío (#116): el botón de la barra no cambia de alto al tomar el color; "Enviado" se ve como aviso. */
+.step-nav .step-nav__next {
+  height: 44px;
+}
+.sent {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+  color: var(--primary-soft-text);
+  overflow-wrap: anywhere;
+}
+.sent svg {
+  flex: none;
+  margin-top: 1px;
+}
+.sent > span {
+  min-width: 0;
+}
+.sent strong {
+  display: block;
+  font-weight: 600;
+}
+.send-card__buttons > .btn {
+  height: 44px;
 }
 
 /* Adjuntos del correo (#83) */
@@ -1900,6 +2287,9 @@ button.picker__card:focus-visible {
   min-height: 0;
   overflow-y: auto;
   padding: var(--space-5) var(--space-5) var(--space-3);
+}
+.send-card__body > * {
+  flex-shrink: 0;
 }
 .send-card__foot {
   flex: none;
@@ -2013,6 +2403,73 @@ button.picker__card:focus-visible {
 }
 
 /*
+ * Movimiento (#116, docs/DISENO.md §10): corto, una vez y solo para mostrar algo que acaba de pasar.
+ * Nada espera a que termine. Las listas de fotos se deslizan desde src/ui/motion.ts.
+ */
+@keyframes motion-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes motion-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+/* El visto se dibuja como a mano: del trazo corto al largo. 23 es el largo del trazo del ícono. */
+@keyframes motion-check {
+  from {
+    stroke-dasharray: 23;
+    stroke-dashoffset: -23;
+  }
+  to {
+    stroke-dasharray: 23;
+    stroke-dashoffset: 0;
+  }
+}
+/* Cambiar de paso en la consulta. Solo opacidad: con transform, el QR y las ventanas de adentro se correrían. */
+.content--fill:has(> .step-nav) > .split {
+  animation: motion-fade var(--motion-quick) ease-out;
+}
+/* Elegir fotos: el borde y el número. */
+.pick-grid .thumb {
+  transition:
+    border-color var(--motion-quick) ease-out,
+    opacity var(--motion-quick) ease-out;
+}
+.pick-grid .thumb__badge {
+  animation: motion-fade var(--motion-quick) ease-out;
+}
+/* Ordenar fotos: la fila que se mueve tapa a la otra al cruzarse. */
+.report-photo {
+  background: var(--surface);
+}
+/* Ventanas de confirmación. */
+.scrim {
+  animation: motion-fade var(--motion-dialog) ease-out;
+}
+.scrim > * {
+  animation: motion-rise var(--motion-dialog) ease-out;
+}
+/* Informe enviado: la clase se pone solo si se envió con la pantalla abierta. */
+.just-sent {
+  animation: motion-fade var(--motion-confirm) ease-out;
+}
+.just-sent svg polyline {
+  animation: motion-check var(--motion-confirm) ease-out;
+}
+/* Animaciones apagadas en Windows: todo cambia de una vez. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/*
  * Ventanas chicas y celular (#97, docs/DISENO.md §9). La app es de computador: primero se angosta el menú,
  * luego las dos columnas se apilan y la pantalla pasa a desplazarse, y al final el menú sube arriba.
  * Va al final del archivo para ganar a las reglas de cada componente.
@@ -2065,22 +2522,119 @@ button.picker__card:focus-visible {
   .inline-inputs .input--year {
     flex-basis: 74px;
   }
-  .backup__link {
-    text-align: left;
-  }
   .step-nav__hint {
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    text-align: center;
+  }
+  .step-nav__hint > .truncate {
     white-space: normal;
   }
-  .home__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-1) var(--space-3);
+  /* El motivo baja a la línea siguiente, bajo el examen y la fecha. */
+  .visit {
+    --visit-photo: 56px;
+    grid-template-columns: minmax(0, 1fr) calc(4 * var(--visit-photo) + 60px) calc(172px * var(--fs-scale));
   }
-  .home__row > :not(.home__acts) {
-    grid-column: 1;
+  .visit__photos,
+  .visit__status {
+    grid-row: 1 / span 2;
   }
-  .home__acts {
+  .visit__photos {
     grid-column: 2;
-    grid-row: 1 / span 3;
+  }
+  .visit__status {
+    grid-column: 3;
+  }
+  .visit__reason {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+
+/* Con poco alto, el margen del final no obliga a desplazar un formulario que cabe. */
+@media (max-height: 700px) {
+  .content:not(.content--fill) {
+    padding-bottom: var(--space-6);
+  }
+}
+
+/*
+ * Windows ampliado al 150 % en un notebook (unos 911 × 512): caben las dos columnas pero falta alto. Se
+ * compactan cabecera, márgenes y barra de pasos; lo que se gana es para la cámara, las fotos y el informe.
+ */
+@media (min-width: 901px) and (max-height: 560px) {
+  .header {
+    min-height: calc(48px * var(--fs-scale));
+    padding-top: var(--space-1);
+    padding-bottom: var(--space-1);
+  }
+  .header--consult {
+    row-gap: 0;
+  }
+  .content:not(.content--fill),
+  .content--fill,
+  .header--consult ~ .content--fill {
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    padding-bottom: var(--space-2);
+  }
+  .form-grid {
+    row-gap: 10px;
+  }
+  .form-card {
+    gap: 10px;
+  }
+  .content--fill {
+    min-height: 340px;
+  }
+  .split {
+    gap: var(--space-3);
+  }
+  .card:not(.editor, .pdf-preview, .send-card, .quick-today) {
+    padding: var(--space-3) var(--space-4);
+  }
+  .stack {
+    gap: var(--space-2);
+  }
+  .camera {
+    gap: var(--space-2);
+    padding: var(--space-2);
+  }
+  .camera__shoot {
+    height: 44px;
+    padding: 0 var(--space-5);
+  }
+  .step-nav {
+    padding: var(--space-1) var(--space-2);
+  }
+  .step-nav__next {
+    min-width: 200px;
+  }
+  .step-nav__hint {
+    flex-wrap: nowrap;
+  }
+  .step-nav__hint > .truncate {
+    white-space: nowrap;
+  }
+  .pick-panel .pick-grid {
+    grid-template-columns: var(--pick-columns, repeat(auto-fill, minmax(130px, 1fr)));
+  }
+}
+/* Con los pasos debajo, nombre y RUN van en una línea; con letra grande no caben y siguen en dos. El RUN nunca se corta. */
+@media (min-width: 901px) and (max-height: 560px) {
+  @container consult (min-width: 46em) {
+    .header:has(.header__tools) .header__text {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-3);
+    }
+    .header:has(.header__tools) .header__title {
+      flex: 0 1 auto;
+    }
+    .header:has(.header__tools) .header__sub {
+      flex: 1 1 0;
+      min-width: 11em;
+    }
   }
 }
 
@@ -2122,6 +2676,9 @@ button.picker__card:focus-visible {
     flex: none;
     max-height: 60vh;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+  .visit {
+    --visit-photo: 44px;
   }
   .quick-today__list,
   .home__list,
@@ -2240,6 +2797,25 @@ button.picker__card:focus-visible {
   }
   .design-row .field {
     flex-basis: 100%;
+  }
+  .visit {
+    --visit-photo: 56px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+    min-height: 0;
+  }
+  .visit__status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .visit__reason,
+  .visit__photos {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .visit__reason:empty,
+  .visit__photos:empty {
+    display: none;
   }
   .ptable__cols {
     display: none;

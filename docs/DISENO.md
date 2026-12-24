@@ -21,7 +21,9 @@ usan tokens. Nada de colores, radios ni tamaños sueltos en un componente.
 | `--nav-muted` | `#A9C3D6` | Texto secundario en el menú |
 | `--bg` | `#EEF2F6` | Fondo del área de contenido |
 | `--surface` | `#FFFFFF` | Tarjetas, cabecera, campos |
-| `--border` | `#DCE3EA` | Bordes de tarjetas y campos (1 px) |
+| `--border` | `#DCE3EA` | Bordes de tarjetas y líneas (1 px) |
+| `--field-border` | `#8595A6` (oscuro `#64788D`) | Borde de los campos donde se escribe: contraste 3:1 con la tarjeta |
+| `--primary-hover`, `--danger-hover` | `#0A5E66`, `#8F1B12` | Botón primario y de peligro al pasar el mouse |
 | `--text` | `#16283A` | Texto principal |
 | `--muted` | `#53647A` | Texto secundario, etiquetas |
 | `--primary` | `#0B7C86` | **Único color de acción**: botón primario, selección, foco |
@@ -67,7 +69,7 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 │          │ (banner "Sin conexión" si aplica)             │
 │ Inicio   │                                              │
 │ Pacientes│   Contenido en tarjetas blancas               │
-│Plantillas│   ancho máx. 1160 px                         │
+│Plantillas│   ancho según la pantalla (§9)               │
 │ Ajustes  │                                              │
 │ respaldo │                                              │
 │ (perfil) │                                              │
@@ -76,27 +78,32 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 
 - **Menú lateral** azul marino, ~220 px: logo arriba, secciones con icono + texto (la activa es una franja de borde a borde, sin esquinas redondeadas), y abajo el **estado del respaldo** y el perfil activo ("Cambiar perfil"). Es una app de computador; en ventanas chicas y celular se adapta (§9) sin cambiar su contenido.
 - **Menú**: Inicio, Pacientes, Plantillas y Ajustes (#85, #100). No hay ítem "Consulta": las consultas se abren desde Inicio (sin terminar) o desde la ficha, y el menú marca la sección de donde se abrió.
-- **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px **solo si aporta** (ej. paciente y RUN en la consulta; nunca "SisMed" ni repetir la sección) y título en 20 px. A la derecha, acciones secundarias de la pantalla si hacen falta (ej. "Descartar consulta").
+- **Cabecera** blanca: botón volver (si hay de dónde volver), contexto en 12 px **solo si aporta** (nunca "SisMed" ni repetir la sección) y título en 20 px. Mide 72 px de alto con o sin contexto y botones, para que el contenido no salte entre pantallas (crece con la letra grande). A la derecha, acciones secundarias de la pantalla si hacen falta (ej. "Descartar consulta").
+- **Cabecera de la consulta** (#116): el título es el **nombre del paciente**, porque lo que no se puede confundir es de quién es la consulta; debajo, en 13 px, RUN · examen · fecha. Los pasos y "Guardado en este equipo" van en la misma línea, a la derecha, y ese alto lo gana la cámara. Si no caben (ventana angosta, letra Muy grande) bajan a su propia fila. "Datos del paciente" usa la misma cabecera. Bajo ella, los márgenes y separaciones son de 16.
 - **Contenido**: tarjetas blancas con borde de 1 px sobre `--bg`. Máximo ~3 tarjetas visibles por fila.
 
 ## 3. Componentes
 
 | Componente | Cómo es |
 |---|---|
-| Botón primario | Fondo `--primary`, texto blanco 14/600, alto 44, radio 8. **Uno por zona.** |
-| Botón secundario | Blanco, borde `--border`, texto `--text`, alto 40. |
-| Campo | Alto 42, borde `--border`, etiqueta arriba 13/500, ayuda o error debajo en 12. |
-| Estado de una consulta | Texto 13/600 sin fondo (`.status`): Enviado en `--primary-soft-text`, Borrador / Informe pendiente en `--warn-text`. Sin píldora. |
-| Tarjeta | Blanca, borde 1 px, radio 8, padding 16–24, título 15/600. |
-| Pasos de consulta | Texto "Fotos › Elegir fotos › Informe › Envío" que indica dónde vas (el actual en `--text` 600, el resto `--muted`). Cada paso es cliqueable para ir y volver (subrayado al pasar el mouse). Abajo, una **barra fija** igual en todos los pasos: "‹ Atrás: …" a la izquierda, "Paso N de 4: qué hacer" al centro y el botón primario "Siguiente: … ›" a la derecha (#66). En Fotos solo se mira lo tomado; se eligen y ordenan en "Elegir fotos" (grilla grande + orden a la derecha). El motivo es obligatorio para pasar al envío: si falta, se marca el campo y se le da el foco (#81). En el paso Envío el botón de la barra es "Terminar consulta" y pide confirmar en la misma barra (dice cuántas fotos no elegidas se borran). Una consulta terminada se ve solo lectura: estado en la barra de arriba, PDF, fotos del informe y "Descargar PDF" (#82); el correo se puede corregir y enviar (o reenviar) desde ahí (#112). En Envío, la sección **Adjuntos** lista el PDF y los archivos sumados (enlace, tamaño, "Quitar"), con el botón "Subir video desde el celular" y el enlace "u otro archivo". El QR se abre a **pantalla completa** en blanco: título grande, QR de ~56 % del alto y una línea de estado (Esperando el celular… / Recibiendo: N MB… / Listo) (#83). Al cerrarlo, el video se sigue recibiendo y su avance queda en Adjuntos. Los botones de enviar y descargar quedan fijos al pie de la tarjeta (#112). En el celular, que no muestra PDF dentro de una página, la app dibuja las hojas ella misma (`PdfView`, #114); en el computador se usa el visor del navegador. Sin píldoras ni números en círculos. |
+| Botón primario | Fondo `--primary`, texto blanco 14/600 centrado, alto 44, radio `--radius-control`. **Uno por zona.** |
+| Botón secundario | Blanco, borde `--border`, texto `--text` centrado, alto 44 como el primario, para que en una misma fila queden parejos. |
+| Al pasar el mouse | Botones, menú y filas cambian de color en 0,12 s: primario `--primary-hover`, secundario fondo `--bg` y borde `--field-border`, menú a medio camino de `--navy-active`. Nada se mueve ni crece. |
+| Campo | Alto 42, borde `--field-border`, etiqueta arriba 13/500, ayuda o error debajo en 12. |
+| Estado de una consulta | Texto 13/600 sin fondo (`.status`): Enviado en `--primary-soft-text`, Borrador / Informe pendiente en `--warn-text`. Una terminada cuyo informe no se envió dice "Terminada sin enviar" en `--warn-text` con el triángulo `warning`, igual en Inicio, la ficha y la consulta (`StageLabel`, #116). Sin píldora. |
+| Tarjeta | Blanca, borde 1 px, radio `--radius`, padding 16–24, título 15/600. |
+| Pasos de consulta | Texto "Fotos › Elegir fotos › Informe › Envío" en la cabecera, que indica dónde vas (el actual en `--text` 600 con una línea `--primary` debajo, el resto `--muted`). Cada paso es cliqueable para ir y volver (subrayado al pasar el mouse). Abajo, una **barra fija** igual en todos los pasos: "‹ Atrás: …" a la izquierda, "Paso N de 4: qué hacer" al centro (el número es siempre el mismo para cada paso, aunque Fotos ya no se muestre) y el botón primario "Siguiente: … ›" a la derecha (#66). En Fotos solo se mira lo tomado; se eligen y ordenan en "Elegir fotos" (grilla grande + orden a la derecha). Las fotos **crecen según cuántas haya** hasta llenar el panel sin desplazarlo; si para caber quedarían de menos de 180 px, la grilla se desplaza (`usePhotoColumns`, #116). Ahí **todas las fotos se ven nítidas**, porque hay que compararlas: las elegidas llevan borde `--primary` y su número, las demás un cuadro vacío. "Ampliar" (al pasar el mouse o con Tab; siempre visible en pantallas táctiles) abre la foto entera en grande, con flechas para pasar a la siguiente y el botón para elegirla o quitarla (#116). El motivo es obligatorio para pasar al envío: si falta, se marca el campo y se le da el foco (#81). En el paso Envío el botón de la barra es "Terminar consulta" y pide confirmar en una ventana (dice que ya no se podrá editar y cuántas fotos no elegidas se borran). Si el informe no se ha enviado, antes aparece otra, de advertencia, que lo dice; si ya se envió, solo sale la primera (#116). Es secundario mientras el informe no se envía, para no competir con "Enviar por correo"; al enviarse (o quedar en la bandeja de salida, o si no hay cuenta para enviar) toma el color y "Enviar de nuevo" pasa a secundario (#116). Una consulta terminada se ve solo lectura y sin pasos: en la cabecera, "Terminada · solo lectura" (o "Terminada sin enviar · solo lectura" en `--warn-text`) y el botón "Nueva consulta"; abajo, PDF, fotos del informe y "Descargar PDF" (#82); el correo se puede corregir y enviar (o reenviar) desde ahí (#112). En Envío, la sección **Adjuntos** va antes del mensaje y lista el PDF y los archivos sumados (enlace, tamaño, "Quitar"), con el botón "Subir video desde el celular" y el enlace "u otro archivo". El QR se abre a **pantalla completa** en blanco: título grande, QR de ~56 % del alto y una línea de estado (Esperando el celular… / Recibiendo: N MB… / Listo) (#83). Al cerrarlo, el video se sigue recibiendo y su avance queda en Adjuntos. El mensaje toma el alto de su texto. Los botones de enviar y descargar quedan fijos al pie de la tarjeta (#112) y, sobre ellos, la confirmación "✓ Enviado a …" con la fecha y la hora, una sola vez, en una caja `--primary-soft` (`.sent`). En el celular, que no muestra PDF dentro de una página, la app dibuja las hojas ella misma (`PdfView`, #114); en el computador se usa el visor del navegador. Sin píldoras ni números en círculos. |
 | Editor del informe | Barra de formato blanca sobre el texto: "Subtítulo" en palabra, N / K / S (negrita, cursiva, subrayado), iconos de lista y sangría. Botón activo con borde `--primary` y fondo `--primary-soft`. Subtítulos 15/600 en `--navy`; viñetas y números en `--navy`. Sin colores ni tamaños de letra libres (ADR 0014). |
 | Estado del respaldo | Al pie del menú, icono + texto, sin píldora ni punto: "Guardado solo en este equipo" + enlace "Conectar Google Drive"; "Copia en Drive al día"; "Sin internet · Se sube a Drive al volver" (texto cálido). Al tocarlo abrirá el panel con la cola. |
 | Banner sin conexión | Franja `--warn` bajo la cabecera: "Sin conexión. Puedes seguir trabajando: todo queda guardado en este equipo y se sube solo cuando vuelva internet." |
-| Indicador de guardado | "✓ Guardado en este equipo y en Drive" (o solo "en este equipo" sin conexión), discreto, junto a los pasos. |
+| Indicador de guardado | "✓ Guardado en este equipo y en Drive" (o solo "en este equipo" sin conexión), discreto, junto a los pasos en la cabecera. |
 | Lista de pacientes | Tabla: Nombre · RUN · Edad · Previsión · Actualizado, con encabezados de columna. **Sin avatares de iniciales** (solo los perfiles de médico llevan avatar). |
 | Avatar | Solo en la pantalla de perfiles: círculo con iniciales; color del perfil (teal o navy). |
 | Aviso en la tarjeta | `.notice`: caja `--info-bg` (o `--warn-bg` con borde `--warn-border` si pide decidir algo), texto 14, una frase en negrita y a lo más un botón chico. Ej. "Este paciente ya vino antes." / "Tiene una consulta sin terminar" + "Seguir esa consulta". |
-| Confirmación destructiva | Diálogo centrado (`.scrim` + `.dialog`, sombra flotante): pregunta como título, qué se borra y qué queda, "Volver" (foco) y el botón rojo `--danger` con el verbo ("Descartar consulta"). Escape cierra. Solo para acciones que borran datos. |
+| Confirmación destructiva | Diálogo centrado (`.scrim` + `.dialog`, sombra flotante): pregunta como título, qué se borra y qué queda, "Volver" (foco) y el botón rojo `--danger` con el verbo ("Descartar consulta"). Solo para acciones que borran datos. |
+| Ventana de advertencia | La misma ventana con triángulo `warning` en `--warn-text` junto al título (`warning` en `ConfirmDialog`), cuando algo quedaría sin hacer: terminar sin enviar, enviar con partes de la plantilla sin escribir o con un adjunto que aún se sube. El botón de color es volver y seguir de todos modos va en blanco. No se usa en preguntas de rutina, para que siga llamando la atención (#116). |
+| Teclado en ventanas | Toda ventana usa `useModal`: el foco entra a ella, Tab no sale a la pantalla de atrás, Escape cierra y el foco vuelve a donde estaba (#116). |
+| Cambios sin guardar | Al salir de Plantillas con cambios sin guardar (menú, "Cambiar" perfil, conectar Drive, "Actualizar") se abre una ventana (`.dialog--wide`) que pide decidir: "Seguir editando" (foco; también Escape), "Descartar cambios" y "Guardar y salir" (primario). Si falta un dato obligatorio no se sale: se muestra el error y el foco va a ese campo. El borrador en el equipo sigue de respaldo si se cierra la app. Otra pantalla se suma con `useUnsaved` (#118). |
 | Vista de cámara | Única zona oscura permitida (`#0D1B26`), con botón blanco grande "Capturar foto" y atajo pedal/espacio. Espacio y Enter sacan foto aunque el foco haya quedado en un botón por un clic o la lista "Cambiar cámara" esté abierta; no lo hacen con una ventana abierta ni si se llegó con Tab a otro botón. La lista de cámaras es propia, no un `<select>`: el del navegador se queda con las teclas (#112). |
 
 ## 4. Pantallas de referencia
@@ -104,14 +111,14 @@ El teal brillante de la v2 (`#0E9AA7`) **no** se usa para texto ni botones con t
 El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 
 1. **¿Quién atiende hoy?** — perfiles tipo Netflix sobre fondo navy, "Agregar perfil", cuenta conectada abajo.
-1. **Inicio** (#85) — la app abre aquí tras elegir perfil. Casi siempre el paciente es nuevo: arriba un botón grande "Nueva consulta" (atajo N). Debajo, "Sin terminar": consultas abiertas de cualquier día con "Seguir" y "Descartar". A la derecha, "Terminadas hoy". No se buscan pacientes aquí (eso es Pacientes).
+1. **Inicio** (#85) — la app abre aquí tras elegir perfil. Casi siempre el paciente es nuevo: arriba un botón grande "Nueva consulta" (atajo N). Debajo, "Sin terminar": consultas abiertas de cualquier día; cada una dice dónde quedó ("Quedó en Informe", o "Enviada, falta terminar") y lleva "Seguir" y "Descartar", que está en gris y se pone rojo solo al apuntar la fila, para no competir con "Seguir". Si la lista queda angosta (ventana chica o letra grande), la fila pasa a dos líneas. A la derecha, "Terminadas hoy". No se buscan pacientes aquí (eso es Pacientes).
 1. **Datos del paciente** (#85) — paso previo a Fotos, con "Paciente › Fotos › …" arriba y la barra Cancelar / "Siguiente: Fotos ›". El RUN va primero: si es nuevo se completan nombre, correo, fecha y previsión; si ya vino, se rellenan sus datos y se avisa su última consulta; si tiene una sin terminar, se ofrece "Seguir esa consulta" o empezar otra.
 2. **Pacientes** — buscador grande "Buscar por RUN o nombre", botón "Paciente nuevo" y tabla de pacientes recientes.
-3. **Paciente nuevo** — formulario en 2 columnas; el RUN se valida mientras se escribe.
-4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal (pasa por Datos del paciente con su RUN puesto), consultas anteriores con miniaturas.
+3. **Paciente nuevo** — formulario en 2 columnas, en el mismo orden que Datos del paciente: RUN solo en la primera fila, nombre, correo, fecha y previsión; al final, teléfono. El RUN se valida mientras se escribe.
+4. **Ficha** — datos del paciente en una tarjeta, "Nueva consulta" como acción principal (pasa por Datos del paciente con su RUN puesto), consultas anteriores en filas: examen y fecha, motivo, hasta 4 miniaturas de las fotos del informe ("+3" si hay más) y estado, con las mismas palabras que Inicio ("Quedó en Informe"). Las importadas y las sin fotos no llevan miniaturas.
 5. **Consulta** — 4 pasos: Fotos, Elegir fotos, Informe y Envío (ver "Pasos de consulta"). Mientras no esté terminada, "Descartar consulta" en la cabecera.
 6. **Plantillas** (#100) — textos de informe por examen: elegir, editar, agregar y eliminar. El diseño del PDF no va aquí, sigue en Ajustes.
-7. **Ajustes** — perfil (con "Dirección, teléfono y correo" aparte, que van al pie del PDF) a la izquierda; apariencia (tema y tamaño de letra), cuenta y respaldo, diseño del PDF e informes antiguos a la derecha.
+7. **Ajustes** — perfil (con "Dirección, teléfono y correo" aparte, que van al pie del PDF) a la izquierda; apariencia (tema y tamaño de letra), cuenta y respaldo, diseño del PDF e informes antiguos a la derecha. Cada columna se desplaza sola y, mientras quede algo más abajo, lo dice una franja al pie: "Más opciones abajo" (`SettingsColumn`), que al hacer clic baja (#116).
 
 ## 5. Reglas para mantenerlo limpio (checklist de PR con UI)
 
@@ -126,6 +133,7 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 - [ ] Contraste ≥ 4.5:1, objetivos táctiles ≥ 44 px en acciones principales, `<label>` en cada campo, `aria-label` en botones de solo icono.
 - [ ] Estados vacíos con una frase y la acción siguiente ("No hay pacientes que coincidan… · Registrar paciente nuevo").
 - [ ] A prueba de balas (§6): todo texto tiene largo máximo y se trunca con "…" donde podría desbordar.
+- [ ] Si algo se mueve, cumple §10: corto, sin hacer esperar y apagado con las animaciones de Windows.
 - [ ] Se ve bien en computador desde 1280 px, y no se rompe ni pide desplazamiento lateral en 1024, 800 y 390 px de ancho (§9).
 
 ## 6. A prueba de balas (regla para toda la interfaz)
@@ -148,6 +156,9 @@ un correo larguísimo, una palabra sin espacios).
   calendario del navegador. Debajo se muestra la edad calculada o el error.
 - **Teléfono**: código de país visible y editable (+56 por defecto) separado del número; el placeholder no
   sugiere omitir el código.
+- **Errores**: al guardar o seguir, el foco va al primer campo con error (`focusInvalid`).
+- **RUN**: al salir del campo queda con puntos y guion.
+- **Correo del paciente**: es opcional, pero si falta se avisa ahí mismo que sin él no se puede enviar el informe.
 - **Listas con "Otra"**: si se elige "Otra", aparece al lado un campo para escribir cuál.
 
 ## 8. Sin look de IA (lo que no hacemos)
@@ -184,9 +195,14 @@ dejar espacio vacío. Solo hay scroll de página si es estrictamente necesario (
 - El menú y la cabecera quedan fijos; el área de trabajo usa el alto libre (`.content--fill` + `.split--fill`).
 - Lo que crece (vista de cámara, texto del informe) ocupa el espacio sobrante; los botones no se aplastan.
 - Las listas largas (fotos, filas) se desplazan **dentro de su panel**, no la página.
-- Formularios y listas pueden seguir con ancho máximo legible (`--content-max`); las pantallas de trabajo
-  (consulta) usan todo el ancho.
-- Probar cada pantalla nueva al menos en 1280×600, 1366×650 y 1920×950.
+- Inicio, Pacientes, la ficha (`.content--wide`) y la consulta usan todo el ancho; los formularios siguen con
+  ancho máximo legible (`--content-max`).
+- Probar cada pantalla nueva al menos en 1280×600, 1366×650, 1920×950 y 911×512 (notebook con Windows al 150 %),
+  con las barras de desplazamiento a la vista y listas largas (12 fotos o más): si la página se angosta al
+  aparecer una barra, algo se está saliendo de su panel.
+- **Poco alto** (ventanas de más de 900 px de ancho y hasta 560 de alto, como Windows al 150 %): se compactan
+  cabecera, márgenes y barra de pasos, y el nombre del paciente comparte línea con su RUN (con letra grande, no). Lo que se gana es para
+  la cámara, las fotos y el informe (#116).
 
 **Ventanas chicas y celular** (bloque final de `base.css`; la prioridad sigue siendo el computador):
 
@@ -197,3 +213,25 @@ dejar espacio vacío. Solo hay scroll de página si es estrictamente necesario (
 | hasta 720 px (celular) | El menú pasa arriba; la tabla de pacientes muestra nombre, RUN, edad y previsión en dos líneas. |
 
 Los botones y los pasos nunca parten su texto en dos líneas (`white-space: nowrap`).
+
+## 10. Movimiento
+
+Elegido por JuanDi (2026-12-23, #116). El movimiento explica algo que acaba de pasar; no adorna.
+
+| Momento | Qué se ve | Duración |
+|---|---|---|
+| Capturar foto | La nueva aparece en la lista y las demás se corren; la que pasa a otra fila aparece en su lugar. El destello de la cámara se mantiene. | 0,18 s |
+| Elegir foto | El borde y el número aparecen suaves. | 0,12 s |
+| Ordenar fotos | La foto se desliza a su nuevo lugar, por encima de la otra. | 0,20 s |
+| Ventanas de confirmación | Entran con un leve ascenso (8 px). | 0,16 s |
+| Cambiar de paso | El contenido entra con un fundido. | 0,12 s |
+| Informe enviado | La confirmación aparece y su visto se dibuja, solo si se envió con la pantalla abierta (`.just-sent`). | 0,20 s |
+
+- **Nunca más de 0,2 s y nunca hace esperar**: la acción ya ocurrió cuando empieza el movimiento. Ni el pedal,
+  ni el teclado, ni el guardado dependen de que termine.
+- **Se apagan** si Windows tiene desactivadas las animaciones (`prefers-reduced-motion`): en CSS hay una regla
+  general; lo que se anima desde código consulta `reducedMotion()`.
+- Al abrir una pantalla no se mueve nada que ya estaba ahí, y cerrar una ventana es inmediato.
+- Sin librerías: CSS con los tokens `--motion-*` en el bloque "Movimiento" de `base.css`, y `src/ui/motion.ts`
+  para las listas de fotos (`animateList`).
+- Nada de pantallas que se deslizan, elementos que pulsan, números que suben ni rebotes.

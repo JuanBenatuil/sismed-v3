@@ -1,28 +1,13 @@
 import { useEffect, useState } from 'react'
-import { localDate } from '../../application/consultations'
-import { todaysConsultations, unfinishedConsultations, type ConsultationItem } from '../../application/inicio'
-import { isFinished, STATUS_LABEL, type Consultation } from '../../domain/consultation'
+import { finishedToday, unfinishedConsultations, type ConsultationItem } from '../../application/inicio'
+import { stageLabel } from '../../domain/consultation'
 import { DiscardDialog } from '../components/DiscardDialog'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
-import { formatDate } from '../format'
+import { StageLabel } from '../components/StageLabel'
+import { formatMoment, formatTime } from '../format'
 import { useProfiles } from '../profiles'
 import { useLoad } from '../storage'
-
-const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })
-
-/** "Hoy 17:51", "Ayer 18:20" o "12 dic 2026, 09:10". */
-function when(iso: string, today: Date) {
-  const day = localDate(new Date(iso))
-  const yesterday = new Date(today)
-  yesterday.setDate(today.getDate() - 1)
-  if (day === localDate(today)) return `Hoy ${time(iso)}`
-  if (day === localDate(yesterday)) return `Ayer ${time(iso)}`
-  return `${formatDate(day)}, ${time(iso)}`
-}
-
-const openLabel = (c: Consultation) => (c.status === 'enviada' ? 'Enviada, falta terminar' : 'En curso')
 
 /** Escribiendo en un campo, la tecla N no abre una consulta. */
 function typing(t: EventTarget | null) {
@@ -45,10 +30,7 @@ export function InicioScreen({
   const [today] = useState(() => new Date())
   const [discard, setDiscard] = useState<ConsultationItem>()
   const open = useLoad((s) => unfinishedConsultations(s, profileId), profileId ?? '')
-  const done = useLoad(
-    (s) => todaysConsultations(s, profileId, today).then((l) => l.filter((i) => isFinished(i.consultation))),
-    profileId ?? '',
-  )
+  const done = useLoad((s) => finishedToday(s, profileId, today), profileId ?? '')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -95,46 +77,40 @@ export function InicioScreen({
               <p className="muted small home__empty">No hay consultas sin terminar.</p>
             )}
             {open && open.length > 0 && (
-              <>
-                <p className="muted small home__help">
-                  Sigue donde quedaste o descarta las que no van. Las de días anteriores también aparecen aquí
-                  hasta que las termines.
-                </p>
-                <ul className="home__list" aria-label="Consultas sin terminar">
-                  {open.map((item) => {
-                    const { consultation: c, patient: p } = item
-                    return (
-                      <li key={c.id} className="home__row">
-                        <span className="num muted small">{when(c.createdAt, today)}</span>
-                        <span className="home__name truncate" title={p.name}>
-                          {p.name}
-                        </span>
-                        <span className="muted small truncate" title={c.kind}>
-                          {openLabel(c)}
-                        </span>
-                        <span className="home__acts">
-                          <button
-                            type="button"
-                            className="btn btn--secondary btn--sm"
-                            onClick={() => onOpenConsultation(c.id, p.id)}
-                            aria-label={`Seguir la consulta de ${p.name}`}
-                          >
-                            Seguir
-                          </button>
-                          <button
-                            type="button"
-                            className="link link--danger small"
-                            onClick={() => setDiscard(item)}
-                            aria-label={`Descartar la consulta de ${p.name}`}
-                          >
-                            Descartar
-                          </button>
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </>
+              <ul className="home__list" aria-label="Consultas sin terminar">
+                {open.map((item) => {
+                  const { consultation: c, patient: p, step } = item
+                  return (
+                    <li key={c.id} className="home__row">
+                      <span className="num muted small">{formatMoment(c.createdAt, today)}</span>
+                      <span className="home__name truncate" title={p.name}>
+                        {p.name}
+                      </span>
+                      <span className="muted small truncate" title={c.kind}>
+                        {stageLabel(c, step)}
+                      </span>
+                      <span className="home__acts">
+                        <button
+                          type="button"
+                          className="btn btn--secondary btn--sm"
+                          onClick={() => onOpenConsultation(c.id, p.id)}
+                          aria-label={`Seguir la consulta de ${p.name}`}
+                        >
+                          Seguir
+                        </button>
+                        <button
+                          type="button"
+                          className="link home__discard small"
+                          onClick={() => setDiscard(item)}
+                          aria-label={`Descartar la consulta de ${p.name}`}
+                        >
+                          Descartar
+                        </button>
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
             )}
           </section>
 
@@ -154,11 +130,11 @@ export function InicioScreen({
                   className="quick-today__row"
                   onClick={() => onOpenConsultation(c.id, p.id)}
                 >
-                  <span className="num muted small">{time(c.finishedAt ?? c.createdAt)}</span>
+                  <span className="num muted small">{formatTime(c.finishedAt ?? c.createdAt)}</span>
                   <span className="truncate" title={p.name}>
                     {p.name}
                   </span>
-                  <span className="status">{STATUS_LABEL[c.status]}</span>
+                  <StageLabel consultation={c} step={4} />
                 </button>
               ))}
             </div>

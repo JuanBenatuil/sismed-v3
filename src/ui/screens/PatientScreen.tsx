@@ -1,11 +1,16 @@
 import { useState } from 'react'
-import { STATUS_LABEL } from '../../domain/consultation'
+import { reportPhotos, resumeStep, type Consultation, type Photo } from '../../domain/consultation'
 import { ageOn, insuranceLabel } from '../../domain/patient'
 import { formatRun } from '../../domain/run'
 import { Icon } from '../components/Icon'
 import { ScreenHeader } from '../components/ScreenHeader'
+import { StageLabel } from '../components/StageLabel'
 import { formatDate } from '../format'
 import { useLoad } from '../storage'
+import { usePhotoUrl } from '../usePhotoUrl'
+
+/** Miniaturas por consulta en la ficha; el resto se cuenta ("+3"). */
+const MAX_THUMBS = 4
 
 interface Props {
   id: string
@@ -34,7 +39,7 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation, onOpenCon
   return (
     <>
       <ScreenHeader title={patient.name} onBack={onBack} />
-      <div className="content">
+      <div className="content content--wide">
         <section className="card patient-card">
           <dl className="data-grid" style={{ margin: 0 }}>
             {data.map(([k, v]) => (
@@ -70,19 +75,52 @@ export function PatientScreen({ id, onBack, onEdit, onNewConsultation, onOpenCon
         {consultations && consultations.length > 0 && (
           <section className="list">
             {consultations.map((c) => (
-              <button key={c.id} type="button" className="row" onClick={() => onOpenConsultation(c.id)}>
-                <span className="row__main">
-                  <span className="row__name truncate">{c.kind}</span>
-                  <span className="muted small">{formatDate(c.date)}</span>
-                </span>
-                <span className={c.status === 'borrador' ? 'status status--warn' : 'status'}>
-                  {c.imported ? 'Importada' : STATUS_LABEL[c.status]}
-                </span>
-              </button>
+              <VisitRow key={c.id} consultation={c} onOpen={() => onOpenConsultation(c.id)} />
             ))}
           </section>
         )}
       </div>
     </>
   )
+}
+
+/** Una consulta en la ficha: con su motivo y sus fotos se reconoce sin abrirla. */
+function VisitRow({ consultation: c, onOpen }: { consultation: Consultation; onOpen: () => void }) {
+  const loaded = useLoad((s) => s.listPhotos(c.id), c.id)
+  const photos = loaded ?? []
+  const inReport = reportPhotos(photos)
+  // Si todavía no elige ninguna, se muestran las que tomó.
+  const shown = inReport.length ? inReport : photos
+  const more = shown.length - MAX_THUMBS
+  return (
+    <button type="button" className="row visit" onClick={onOpen}>
+      <span className="row__main">
+        <span className="row__name truncate" title={c.kind}>
+          {c.kind}
+        </span>
+        <span className="muted small num">{formatDate(c.date)}</span>
+      </span>
+      <span className="visit__reason truncate" title={c.reason}>
+        {c.reason}
+      </span>
+      <span className="visit__photos" aria-hidden="true">
+        {shown.slice(0, MAX_THUMBS).map((p) => (
+          <VisitPhoto key={p.id} photo={p} />
+        ))}
+        {more > 0 && <span className="muted small num">+{more}</span>}
+      </span>
+      {c.imported ? (
+        <span className="visit__status status">Importada</span>
+      ) : (
+        loaded && (
+          <StageLabel className="visit__status" consultation={c} step={resumeStep(c, photos.length > 0)} />
+        )
+      )}
+    </button>
+  )
+}
+
+function VisitPhoto({ photo }: { photo: Photo }) {
+  const url = usePhotoUrl(photo.id)
+  return <span className="visit__photo">{url && <img src={url} alt="" decoding="async" />}</span>
 }

@@ -7,11 +7,14 @@ import { EMPTY_LETTERHEAD, type Letterhead } from '../../domain/letterhead'
 import { activeDesign, type PdfDesign } from '../../domain/pdfDesign'
 import { MAIL_LIMITS, reportMessage, reportSubject } from '../../domain/mail'
 import { isValidEmail } from '../../domain/patient'
+import { unfilledParts } from '../../domain/reportDoc'
 import { useBackup, useBackupState } from '../backup'
 import { Attachments } from './Attachments'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Icon } from './Icon'
 import { PdfView } from './PdfView'
-import { formatDate } from '../format'
+import { focusInvalid } from '../focusInvalid'
+import { formatDate, formatMoment } from '../format'
 import { isPending, useUploads } from '../uploads'
 import { useProfiles } from '../profiles'
 import { useLoad, useStorage } from '../storage'
@@ -80,10 +83,13 @@ export function PdfStep({
   consultation,
   photos,
   readOnly,
+  onReadyToFinish,
 }: {
   patient: Patient
   consultation: Consultation
   photos: Photo[]
+  /** true si el envío ya no está pendiente: enviado, en camino o sin cuenta para enviar. */
+  onReadyToFinish?: (ready: boolean) => void
   /** Consulta terminada (#82): esto (fotos, adjuntos) y, si hace falta, enviar el correo otra vez (#112). */
   readOnly?: ReactNode
 }) {
@@ -188,6 +194,7 @@ export function PdfStep({
               : []),
           ]}
           readOnly={readOnly}
+          onReadyToFinish={onReadyToFinish}
           download={
             url ? (
               <a className="btn btn--secondary" href={url} download={fileName(patient, consultation)}>
@@ -205,6 +212,10 @@ export function PdfStep({
   )
 }
 
+/** Avisos antes de enviar, en este orden. */
+const QUESTIONS = ['unfilled', 'uploading', 'noMedia'] as const
+type Question = (typeof QUESTIONS)[number]
+
 function SendCard({
   patient,
   consultation,
@@ -215,6 +226,7 @@ function SendCard({
   notes,
   readOnly,
   download,
+  onReadyToFinish,
 }: {
   patient: Patient
   consultation: Consultation
@@ -225,6 +237,7 @@ function SendCard({
   notes: string[]
   readOnly?: ReactNode
   download: ReactNode
+  onReadyToFinish?: (ready: boolean) => void
 }) {
   const backup = useBackup()
   const state = useBackupState()
@@ -233,6 +246,7 @@ function SendCard({
   const [text, setText] = useState(() => reportMessage(patient.name, consultation.kind, dateLabel, doctor))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sentBefore] = useState(consultation.sentAt)
   // Se vuelve a leer al cambiar el estado del respaldo: ahí se sabe si el correo salió.
   const saved = useLoad(
     (s) => s.getConsultation(consultation.id),
@@ -247,15 +261,32 @@ function SendCard({
     }
   }, [backup, consultation.id, state.pending, state.phase])
 
-  const [ask, setAsk] = useState<'uploading' | 'noMedia'>()
+  const [ask, setAsk] = useState<Question>()
   const uploading = useUploads(backup?.uploads, consultation.id).some(isPending)
   const attachmentsRef = useRef<HTMLDivElement>(null)
   // Sin fotos en el informe ni adjuntos: antes de enviar, avisar por si falta un video.
   const noMedia = photoCount === 0 && (saved?.attachments?.length ?? 0) === 0
 
+  const empty = !consultation.report?.trim()
+  const unfilled = unfilledParts(consultation.report ?? '')
+
   const trySend = () => {
-    if (uploading) return setAsk('uploading')
-    if (noMedia && !readOnly) return setAsk('noMedia')
+    if (!isValidEmail(to.trim())) {
+      setError('Revisa el correo del paciente.')
+      setTimeout(focusInvalid, 0)
+      return
+    }
+    askNext()
+  }
+  /** Lo que falta preguntar antes de enviar, de a una ventana; sin nada pendiente, se envía. */
+  const askNext = (answered?: Question) => {
+    const pending: Record<Question, boolean> = {
+      unfilled: !readOnly && (empty || unfilled.length > 0),
+      uploading,
+      noMedia: noMedia && !uploading && !readOnly,
+    }
+    const next = QUESTIONS.slice(answered ? QUESTIONS.indexOf(answered) + 1 : 0).find((q) => pending[q])
+    if (next) return setAsk(next)
     send()
   }
 
@@ -263,7 +294,6 @@ function SendCard({
     if (!pdf || !backup) return
     setAsk(undefined)
     const clean = to.trim()
-    if (!isValidEmail(clean)) return setError('Revisa el correo del paciente.')
     setError('')
     setBusy(true)
     backup
@@ -279,17 +309,22 @@ function SendCard({
       .finally(() => setBusy(false))
   }
 
-  const status = queued
-    ? !state.online
+  const status = !queued
+    ? ''
+    : !state.online
       ? 'En la bandeja de salida: se envía al volver internet.'
       : queued.error
         ? `No se pudo enviar (${queued.error}). Se reintenta solo. Si el correo está mal escrito, corrígelo y envíalo de nuevo.`
         : 'En la bandeja de salida: se envía en un momento.'
-    : saved?.sentAt
-      ? `Enviado a ${saved.sentTo} el ${formatDate(saved.sentAt)}.`
-      : ''
+  /** Salió o va a salir solo: ya no queda nada que hacer con el correo. */
+  const delivered = queued ? !state.online || !queued.error : Boolean(saved?.sentAt)
+
+  const isSent = Boolean(saved?.sentAt && !queued)
+  /** Se envió con esta pantalla abierta: solo entonces la confirmación entra animada (#116). */
+  const justSent = isSent && saved?.sentAt !== sentBefore
 
   const connected = Boolean(backup && state.email)
+  useEffect(() => onReadyToFinish?.(delivered || !connected), [onReadyToFinish, delivered, connected])
   return (
     <section className="card send-card">
       <div className="send-card__body stack">
@@ -323,6 +358,16 @@ function SendCard({
             </div>
             {!readOnly && (
               <>
+                <div ref={attachmentsRef}>
+                  <Attachments
+                    consultationId={consultation.id}
+                    list={saved?.attachments ?? []}
+                    pdfName={fileName}
+                    uploads={backup.uploads}
+                    onDetach={(fileId) => void backup.detach(consultation.id, fileId)}
+                    disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
+                  />
+                </div>
                 <div className="field">
                   <label htmlFor="mail-text">Mensaje</label>
                   <textarea
@@ -334,16 +379,6 @@ function SendCard({
                     onChange={(e) => setText(e.target.value)}
                   />
                 </div>
-                <div ref={attachmentsRef}>
-                  <Attachments
-                    consultationId={consultation.id}
-                    list={saved?.attachments ?? []}
-                    pdfName={fileName}
-                    uploads={backup.uploads}
-                    onDetach={(fileId) => void backup.detach(consultation.id, fileId)}
-                    disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
-                  />
-                </div>
               </>
             )}
           </>
@@ -351,6 +386,17 @@ function SendCard({
       </div>
       {/* Siempre a la vista, aunque lo de arriba se desplace (#112). */}
       <div className="send-card__foot">
+        {isSent && saved?.sentAt && (
+          <p className={justSent ? 'sent just-sent' : 'sent'} role="status">
+            <Icon name="check" />
+            <span>
+              <strong className="truncate" title={saved.sentTo}>
+                Enviado a {saved.sentTo}
+              </strong>
+              <span className="small">{formatMoment(saved.sentAt)}</span>
+            </span>
+          </p>
+        )}
         {connected && status && (
           <p
             className={queued?.error ? 'status status--warn' : 'muted small'}
@@ -364,7 +410,7 @@ function SendCard({
           {connected && (
             <button
               type="button"
-              className={readOnly && saved?.sentAt ? 'btn btn--secondary' : 'btn'}
+              className={delivered ? 'btn btn--secondary' : 'btn'}
               data-no-renew
               disabled={!pdf || busy}
               onClick={trySend}
@@ -375,13 +421,32 @@ function SendCard({
           {download}
         </div>
       </div>
+      {ask === 'unfilled' && (
+        <ConfirmDialog
+          title={empty ? 'El informe está sin escribir' : 'El informe tiene partes sin completar'}
+          warning
+          cancelLabel="Volver a revisar"
+          confirmLabel="Enviar así"
+          onCancel={() => setAsk(undefined)}
+          onConfirm={() => askNext('unfilled')}
+        >
+          <p className="muted">
+            {empty
+              ? 'El PDF saldría sin ningún texto en la descripción.'
+              : `Quedó sin escribir: ${unfilled.slice(0, 4).join(', ')}${
+                  unfilled.length > 4 ? ` y ${unfilled.length - 4} más` : ''
+                }. En el PDF se ve el espacio vacío.`}
+          </p>
+        </ConfirmDialog>
+      )}
       {ask === 'uploading' && (
         <ConfirmDialog
+          warning
           title="Todavía se está subiendo un adjunto"
           cancelLabel="Esperar"
           confirmLabel="Enviar sin ese adjunto"
           onCancel={() => setAsk(undefined)}
-          onConfirm={send}
+          onConfirm={() => askNext('uploading')}
         >
           <p className="muted">Si envías ahora, el correo sale sin ese archivo.</p>
         </ConfirmDialog>

@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CONSULTATION_LIMITS, formatSize, type Attachment } from '../../domain/consultation'
 import { isPending, useUploads, type Upload, type Uploads } from '../uploads'
+import { useModal } from '../useModal'
+import { useOnline } from '../useOnline'
 
 /** Página mínima que abre el celular al leer el QR (`subir.html`, #83). */
 export function phoneLink(sessionUrl: string, base = document.baseURI) {
@@ -8,9 +10,10 @@ export function phoneLink(sessionUrl: string, base = document.baseURI) {
 }
 
 /** "Recibiendo 12 MB", "45 %", "Esperando el celular…" */
-function progress(u: Upload) {
+function progress(u: Upload, online: boolean) {
   if (u.phase === 'failed') return 'No llegó'
   if (u.phase === 'preparing') return `Preparando ${Math.floor(u.sent * 100)} %`
+  if (!online) return 'Falta internet'
   if (u.source === 'archivo') return u.total ? `${Math.floor((u.sent / u.total) * 100)} %` : 'Subiendo…'
   return u.phase === 'sending' ? `Recibiendo ${formatSize(u.sent)}` : 'Esperando el celular…'
 }
@@ -38,6 +41,7 @@ export function Attachments({
   const [qrId, setQrId] = useState<string>()
   const [error, setError] = useState('')
   const mine = useUploads(uploads, consultationId)
+  const online = useOnline()
   const qr = mine.find((u) => u.id === qrId)
   // Mientras el QR está abierto, el avance se ve ahí. Al cerrarlo sigue en la lista.
   const rows = mine.filter((u) => u.id !== qrId && u.phase !== 'done')
@@ -91,7 +95,7 @@ export function Attachments({
               role="status"
               title={u.problem}
             >
-              {progress(u)}
+              {progress(u, online)}
             </span>
             {(u.source === 'celular' || u.phase === 'failed') && (
               <button
@@ -159,14 +163,8 @@ function PhoneUpload({ upload: u, onClose }: { upload: Upload; onClose: () => vo
   const { url } = u
   const [qr, setQr] = useState<string>()
   const [noQr, setNoQr] = useState(false)
-  const closeRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => closeRef.current?.focus(), [])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  const ref = useModal<HTMLDivElement>(onClose)
+  const online = useOnline()
 
   // El QR se dibuja con `qrcode`, que se carga solo al abrir esta ventana.
   useEffect(() => {
@@ -187,15 +185,17 @@ function PhoneUpload({ upload: u, onClose }: { upload: Upload; onClose: () => vo
     ? u.problem
     : done
       ? `Listo: llegó ${u.name}${u.file?.size ? ` (${formatSize(u.file.size)})` : ''}.`
-      : u.phase === 'sending'
-        ? `Recibiendo el video: ${formatSize(u.sent)}…`
-        : url
-          ? 'Esperando el celular…'
-          : 'Preparando el enlace…'
-  const problem = noQr ? 'No se pudo dibujar el QR.' : failed ? undefined : u.problem
+      : !online
+        ? 'Falta internet en este computador. Al volver se sigue recibiendo solo.'
+        : u.phase === 'sending'
+          ? `Recibiendo el video: ${formatSize(u.sent)}…`
+          : url
+            ? 'Esperando el celular…'
+            : 'Preparando el enlace…'
+  const problem = noQr ? 'No se pudo dibujar el QR.' : failed || !online ? undefined : u.problem
 
   return (
-    <div className="qr-screen" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+    <div ref={ref} className="qr-screen" role="dialog" aria-modal="true" aria-labelledby="qr-title">
       <div className="qr-screen__body">
         <h2 id="qr-title" className="qr-screen__title">
           {done ? 'Video recibido' : 'Escanea con la cámara del celular'}
@@ -221,7 +221,7 @@ function PhoneUpload({ upload: u, onClose }: { upload: Upload; onClose: () => vo
         )}
         {problem && <p className="muted small">{problem}</p>}
         <button
-          ref={closeRef}
+          data-autofocus
           type="button"
           className={done ? 'btn' : 'btn btn--secondary'}
           onClick={onClose}

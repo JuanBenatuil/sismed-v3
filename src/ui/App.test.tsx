@@ -1,9 +1,11 @@
 import { profileInitials as initials } from '../domain/profile'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryStorage } from '../adapters/memory/MemoryStorage'
+import { localDate } from '../application/consultations'
 import { seedProfile } from '../test/profiles'
+import { fakeImage, makeConsultation, makePatient, makePhoto } from '../test/storageContract'
 import { App } from './App'
 
 afterEach(() => vi.restoreAllMocks())
@@ -144,7 +146,7 @@ describe('Inicio con Nueva consulta (#85)', () => {
     await user.click(screen.getByRole('button', { name: 'Inicio' }))
     const lista = await screen.findByRole('list', { name: 'Consultas sin terminar' })
     expect(within(lista).getByText('José Muñoz')).toBeInTheDocument()
-    expect(within(lista).getByText(/En curso/)).toBeInTheDocument()
+    expect(within(lista).getByText('Quedó en Fotos')).toBeInTheDocument()
   })
 
   it('un paciente que ya vino: rellena sus datos y ofrece seguir la consulta sin terminar', async () => {
@@ -190,6 +192,21 @@ describe('Inicio con Nueva consulta (#85)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Inicio' })).toBeInTheDocument()
   })
 
+  it('en Datos del paciente ordena el RUN, avisa si falta el correo y lleva al primer error', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await nueva(user)
+    await user.type(screen.getByLabelText('RUN'), '123456785')
+    await user.tab()
+    expect(screen.getByLabelText('RUN')).toHaveValue('12.345.678-5')
+    expect(await screen.findByText(/^Sin correo no se puede enviar el informe/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Fotos ›' }))
+    expect(screen.getByLabelText('Nombre completo')).toHaveFocus()
+    expect(screen.getByLabelText('Nombre completo')).toBeInvalid()
+    await user.type(screen.getByLabelText('Correo (para enviar el informe)'), 'jose@ejemplo.cl')
+    expect(screen.queryByText(/^Sin correo no se puede enviar/)).not.toBeInTheDocument()
+  })
+
   it('en Pacientes, el clic abre la ficha, no una consulta', async () => {
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
@@ -201,6 +218,24 @@ describe('Inicio con Nueva consulta (#85)', () => {
     expect(
       screen.getByText('Todavía no tiene consultas. Usa “Nueva consulta” para empezar la primera.'),
     ).toBeInTheDocument()
+  })
+
+  it('en Terminadas hoy se distingue la que no se envió', async () => {
+    const store = new MemoryStorage()
+    const now = new Date().toISOString()
+    for (const [name, status] of [
+      ['Ana Enviada', 'enviada'],
+      ['Beto Pendiente', 'terminada'],
+    ] as const) {
+      const p = makePatient({ name })
+      await store.savePatient(p)
+      await store.saveConsultation(
+        makeConsultation(p.id, { date: localDate(new Date()), status, finishedAt: now }),
+      )
+    }
+    render(<App store={store} />)
+    expect(await screen.findByRole('button', { name: /Beto Pendiente.*Terminada sin enviar/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /Ana Enviada.*Enviada$/ })).toBeVisible()
   })
 
   it('descartar desde Inicio deja la lista vacía', async () => {
@@ -321,14 +356,13 @@ describe('Perfiles', () => {
     )
   })
 
-  it('no pierde una plantilla sin guardar al cambiar de sección (#102)', async () => {
+  it('no pierde una plantilla sin guardar al cerrar la app (#102)', async () => {
     const user = userEvent.setup()
     const { unmount } = render(<App store={new MemoryStorage()} />)
     await user.click(screen.getByRole('button', { name: 'Plantillas' }))
     await user.click(screen.getByRole('button', { name: 'Agregar plantilla' }))
     await user.clear(screen.getByLabelText('Nombre del examen'))
     await user.type(screen.getByLabelText('Nombre del examen'), 'Otoscopía')
-    await irAPacientes(user)
     unmount()
 
     render(<App store={new MemoryStorage()} />)
@@ -342,6 +376,93 @@ describe('Perfiles', () => {
     await user.type(screen.getByLabelText('Nombre del examen'), ' izquierda')
     await user.click(screen.getByRole('button', { name: 'Descartar cambios' }))
     expect(screen.getByLabelText('Nombre del examen')).toHaveValue('Otoscopía')
+  })
+
+  describe('salir de Plantillas con cambios sin guardar (#118)', () => {
+    const nombre = () => screen.getByLabelText('Nombre del examen')
+    const ventana = () => screen.queryByRole('alertdialog', { name: 'Hay cambios sin guardar' })
+    const elegir = (user: ReturnType<typeof userEvent.setup>, name: string) =>
+      user.click(within(ventana()!).getByRole('button', { name }))
+    const guardadas = () => JSON.parse(localStorage.getItem('sismed.profiles')!)[0].templates ?? []
+
+    async function editar() {
+      const user = userEvent.setup()
+      render(<App store={new MemoryStorage()} />)
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      const original = (nombre() as HTMLInputElement).value
+      await user.type(nombre(), ' izquierda')
+      return { user, original }
+    }
+
+    it('sin cambios no pregunta, ni al tocar la misma sección', async () => {
+      const user = userEvent.setup()
+      render(<App store={new MemoryStorage()} />)
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      await irAPacientes(user)
+      expect(ventana()).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      await user.type(nombre(), ' izquierda')
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      expect(ventana()).not.toBeInTheDocument()
+    })
+
+    it('"Seguir editando" y Escape dejan todo como estaba', async () => {
+      const { user, original } = await editar()
+      await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+      expect(screen.getByRole('button', { name: 'Seguir editando' })).toHaveFocus()
+      await elegir(user, 'Seguir editando')
+      expect(ventana()).not.toBeInTheDocument()
+      expect(nombre()).toHaveValue(`${original} izquierda`)
+      await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+      await user.keyboard('{Escape}')
+      expect(ventana()).not.toBeInTheDocument()
+      expect(nombre()).toHaveValue(`${original} izquierda`)
+      expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument()
+    })
+
+    it('"Guardar y salir" guarda y va a la sección elegida', async () => {
+      const { user, original } = await editar()
+      await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+      await elegir(user, 'Guardar y salir')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Pacientes' })).toBeInTheDocument()
+      expect(guardadas()[0].name).toBe(`${original} izquierda`)
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      expect(screen.queryByText('Cambios sin guardar')).not.toBeInTheDocument()
+    })
+
+    it('"Descartar cambios" sale y vuelve a lo guardado', async () => {
+      const { user, original } = await editar()
+      await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+      await elegir(user, 'Descartar cambios')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Pacientes' })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+      expect(nombre()).toHaveValue(original)
+      expect(screen.queryByText('Cambios sin guardar')).not.toBeInTheDocument()
+    })
+
+    it('si falta el nombre de otra plantilla, no sale y lleva a ese campo', async () => {
+      const { user } = await editar()
+      await user.click(screen.getByRole('button', { name: 'Agregar plantilla' }))
+      await user.clear(nombre())
+      await user.selectOptions(screen.getByLabelText('Plantilla'), screen.getAllByRole('option')[0])
+      expect(nombre()).not.toHaveValue('')
+      await user.click(screen.getByRole('button', { name: 'Pacientes' }))
+      await elegir(user, 'Guardar y salir')
+      expect(ventana()).not.toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('Cada plantilla necesita el nombre del examen.')
+      expect(nombre()).toHaveValue('')
+      expect(nombre()).toHaveFocus()
+    })
+
+    it('también pregunta al cambiar de perfil y al conectar Google Drive', async () => {
+      const { user } = await editar()
+      await user.click(screen.getByRole('button', { name: 'Conectar Google Drive' }))
+      expect(ventana()).toBeInTheDocument()
+      await elegir(user, 'Seguir editando')
+      await user.click(screen.getByRole('button', { name: 'Cambiar' }))
+      await elegir(user, 'Descartar cambios')
+      expect(screen.getByRole('heading', { name: '¿Quién atiende hoy?' })).toBeInTheDocument()
+    })
   })
 
   it('no pierde el perfil ni el diseño sin guardar al cambiar de sección (#102)', async () => {
@@ -439,5 +560,46 @@ describe('initials del perfil', () => {
     expect(initials('Dra. Ana María Rojas')).toBe('AR')
     expect(initials('Dra. Uno')).toBe('U')
     expect(initials('Dr.')).toBe('?')
+  })
+})
+
+describe('Ficha del paciente', () => {
+  it('cada consulta muestra su motivo y las fotos del informe', async () => {
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: () => 'blob:foto', revokeObjectURL: () => {} }),
+    )
+    const user = userEvent.setup()
+    const store = new MemoryStorage()
+    const p = makePatient({ name: 'José Muñoz' })
+    await store.savePatient(p)
+    const conFotos = makeConsultation(p.id, { reason: 'Disfonía de 1 año', status: 'enviada' })
+    const sinElegir = makeConsultation(p.id, { date: '2026-12-18', reason: 'Control' })
+    const importada = makeConsultation(p.id, {
+      date: '2020-01-10',
+      imported: { fileName: 'informe.pdf', hash: 'x' },
+    })
+    const sinEnviar = makeConsultation(p.id, {
+      date: '2026-12-17',
+      reason: 'Tinnitus',
+      status: 'terminada',
+      finishedAt: '2026-12-17T15:00:00.000Z',
+    })
+    for (const c of [conFotos, sinElegir, importada, sinEnviar]) await store.saveConsultation(c)
+    for (let i = 0; i < 8; i++) await store.addPhoto(makePhoto(conFotos.id, { selected: i < 6 }), fakeImage())
+    for (let i = 0; i < 2; i++)
+      await store.addPhoto(makePhoto(sinElegir.id, { selected: false }), fakeImage())
+    render(<App store={store} />)
+    await irAPacientes(user)
+    await user.click(await screen.findByRole('button', { name: /José Muñoz/ }))
+
+    const fila = await screen.findByRole('button', { name: /Disfonía de 1 año.*Enviada/ })
+    // Seis elegidas: se ven cuatro y se cuentan las otras dos.
+    expect(await within(fila).findByText('+2')).toBeInTheDocument()
+    await waitFor(() => expect(fila.querySelectorAll('img')).toHaveLength(4))
+    expect(await screen.findByRole('button', { name: /Tinnitus.*Terminada sin enviar/ })).toBeInTheDocument()
+    const abierta = screen.getByRole('button', { name: /Control.*Quedó en Informe/ })
+    await waitFor(() => expect(abierta.querySelectorAll('img')).toHaveLength(2))
+    expect(screen.getByRole('button', { name: /Importada/ }).querySelectorAll('img')).toHaveLength(0)
   })
 })

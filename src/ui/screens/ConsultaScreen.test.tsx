@@ -101,6 +101,39 @@ describe('Consulta', () => {
     expect(await screen.findByText('3 tomadas')).toBeInTheDocument()
   })
 
+  it('la cabecera dice primero de quién es la consulta (#116)', async () => {
+    const store = new MemoryStorage()
+    await abrirConsulta(store)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Paciente De Prueba' })).toBeInTheDocument()
+    const cabecera = screen.getByRole('banner')
+    expect(cabecera).toHaveTextContent(/RUN [\d.]+-[\dK] · Nasofibroscopía · /)
+    expect(within(cabecera).getByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
+    expect(within(cabecera).getByText('Guardado en este equipo')).toBeInTheDocument()
+  })
+
+  it('amplía una foto antes de elegirla, con el teclado también (#116)', async () => {
+    const store = new MemoryStorage()
+    const { user } = await abrirConsulta(store)
+    await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b')])
+    await screen.findByText('2 tomadas')
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
+    await user.click(await screen.findByRole('button', { name: 'Ampliar foto 1' }))
+    // Ampliar no la elige ni la quita.
+    expect(screen.getByText(/^2 de 2 elegidas/)).toBeInTheDocument()
+    const visor = screen.getByRole('dialog', { name: 'Foto 1 de 2' })
+    expect(within(visor).getByRole('button', { name: 'Foto anterior' })).toBeDisabled()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('dialog', { name: 'Foto 2 de 2' })).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('dialog', { name: 'Foto 2 de 2' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Quitar del informe' }))
+    expect(await screen.findByRole('button', { name: 'Elegir para el informe' })).toBeInTheDocument()
+    expect(screen.getByText(/^1 de 2 elegidas/)).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ampliar foto 2' })).toHaveFocus())
+  })
+
   it('sin fotos se puede seguir directo al informe', async () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)
@@ -218,8 +251,7 @@ describe('Consulta', () => {
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Se borran la foto no elegida')
     await user.click(screen.getByRole('button', { name: 'Sí, terminar' }))
 
-    expect(await screen.findByText('Solo lectura')).toBeInTheDocument()
-    expect(screen.getByText(/^Terminada el .* sin enviar$/)).toBeInTheDocument()
+    expect(await screen.findByText('Terminada sin enviar · solo lectura')).toBeInTheDocument()
     expect(screen.getByText('Fotos del informe (2)')).toBeInTheDocument()
     expect(screen.queryByLabelText('Texto del informe')).not.toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Pasos de la consulta' })).not.toBeInTheDocument()
@@ -228,15 +260,15 @@ describe('Consulta', () => {
     expect(await store.listPhotos(c.id)).toHaveLength(2)
   })
 
-  it('al volver a la ficha la consulta aparece en curso y se puede retomar', async () => {
+  it('al volver a la ficha la consulta dice dónde quedó y se puede retomar', async () => {
     const store = new MemoryStorage()
     const { user } = await abrirConsulta(store)
     await user.click(screen.getByRole('button', { name: 'Volver' }))
-    await user.click(await screen.findByText('En curso'))
+    await user.click(await screen.findByText('Quedó en Fotos'))
     expect(await screen.findByRole('list', { name: 'Pasos de la consulta' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Volver' }))
-    await screen.findByText('En curso')
-    expect(within(screen.getByRole('main')).getAllByText('En curso')).toHaveLength(1)
+    await screen.findByText('Quedó en Fotos')
+    expect(within(screen.getByRole('main')).getAllByText('Quedó en Fotos')).toHaveLength(1)
   })
 
   it('el menú ya no tiene "Consulta": las sin terminar se siguen desde Inicio (#85)', async () => {
@@ -324,16 +356,26 @@ describe('Enviar por correo', () => {
     notifyDataChanged()
     expect(await screen.findByRole('link', { name: 'Video del celular 10.42' })).toBeInTheDocument()
     expect(screen.getByLabelText('Correo del paciente')).toHaveValue('paciente@ejemplo.cl')
+    // Un solo botón de color: hasta enviar, es "Enviar por correo" (#116). El video va antes del mensaje.
+    expect(screen.getByRole('button', { name: 'Enviar por correo' })).not.toHaveClass('btn--secondary')
+    expect(screen.getByRole('button', { name: 'Terminar consulta' })).toHaveClass('btn--secondary')
+    expect(
+      screen
+        .getByRole('button', { name: 'Subir video desde el celular' })
+        .compareDocumentPosition(screen.getByLabelText('Mensaje')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect((screen.getByLabelText('Mensaje') as HTMLTextAreaElement).value).toContain('Hola Paciente:')
     await user.clear(screen.getByLabelText('Correo del paciente'))
     await user.type(screen.getByLabelText('Correo del paciente'), 'no-es-correo')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
     expect(screen.getByText('Revisa el correo del paciente.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Correo del paciente')).toHaveFocus()
     expect(sent).toHaveLength(0)
 
     await user.clear(screen.getByLabelText('Correo del paciente'))
     await user.type(screen.getByLabelText('Correo del paciente'), 'paciente@ejemplo.cl')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar así' }))
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]).toMatchObject({
       to: 'paciente@ejemplo.cl',
@@ -344,6 +386,15 @@ describe('Enviar por correo', () => {
     expect(await screen.findByText(/^Enviado a paciente@ejemplo\.cl/)).toBeInTheDocument()
     const [c] = await store.listConsultations(p.id)
     expect(c).toMatchObject({ status: 'enviada', sentTo: 'paciente@ejemplo.cl' })
+    expect(screen.getByRole('button', { name: 'Enviar de nuevo' })).toHaveClass('btn--secondary')
+    expect(screen.getByRole('button', { name: 'Terminar consulta' })).not.toHaveClass('btn--secondary')
+    // El visto se anima al enviarse, no cada vez que se vuelve a este paso (#116).
+    const confirmacion = () => screen.getByText(/^Enviado a paciente@ejemplo\.cl/).closest('[role=status]')
+    expect(confirmacion()).toHaveClass('just-sent')
+    await user.click(screen.getByRole('button', { name: '‹ Atrás: Informe' }))
+    await user.click(screen.getByRole('button', { name: 'Siguiente: Envío ›' }))
+    await screen.findByText(/^Enviado a paciente@ejemplo\.cl/)
+    expect(confirmacion()).not.toHaveClass('just-sent')
     // Ya se envió: al terminar no dice lo contrario (#112).
     await user.click(screen.getByRole('button', { name: 'Terminar consulta' }))
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('¿Terminar la consulta?')
@@ -378,20 +429,27 @@ describe('Enviar por correo', () => {
     await irAlEnvio(user)
     await screen.findByTitle('Vista previa del PDF')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar así' }))
     await user.click(screen.getByRole('button', { name: 'Enviar sin adjuntos' }))
     expect(await screen.findByText(/^No se pudo enviar \(Gmail respondió 400\)/)).toBeInTheDocument()
+    // No salió: enviar sigue siendo lo principal.
+    expect(screen.getByRole('button', { name: 'Terminar consulta' })).toHaveClass('btn--secondary')
 
     await user.click(screen.getByRole('button', { name: 'Terminar consulta' }))
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('está en la bandeja de salida')
     await user.click(screen.getByRole('button', { name: 'Sí, terminar' }))
-    expect(await screen.findByText('Solo lectura')).toBeInTheDocument()
+    expect(await screen.findByText('Terminada sin enviar · solo lectura')).toBeInTheDocument()
     await screen.findByTitle('Vista previa del PDF')
     const correo = screen.getByLabelText('Correo del paciente')
     await user.clear(correo)
     await user.type(correo, 'bueno@ejemplo.cl')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
     await waitFor(() => expect(sent.map((m) => m.to)).toEqual(['bueno@ejemplo.cl']))
-    expect(await screen.findByText(/^Terminada · enviada el .* a bueno@ejemplo\.cl/)).toBeInTheDocument()
+    expect(await screen.findByText('Terminada · solo lectura')).toBeInTheDocument()
+    expect(screen.getAllByText(/bueno@ejemplo\.cl/)).toHaveLength(1)
+    expect(screen.getByText(/^Hoy \d\d:\d\d$/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Nueva consulta' }))
+    expect(await screen.findByRole('heading', { name: 'Datos del paciente' })).toBeInTheDocument()
   })
 
   it('avisa si la foto no se pudo guardar (#112)', async () => {
@@ -431,11 +489,17 @@ describe('Enviar por correo', () => {
     await screen.findByTitle('Vista previa del PDF')
 
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    // La plantilla quedó sin escribir: se avisa antes (#116).
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'Quedó sin escribir: Fosas nasales, Rinofaringe',
+    )
+    await user.click(screen.getByRole('button', { name: 'Enviar así' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('¿Necesitas adjuntar un video')
     expect(sent).toHaveLength(0)
     await user.click(screen.getByRole('button', { name: 'Adjuntar video' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar así' }))
     await user.click(screen.getByRole('button', { name: 'Enviar sin adjuntos' }))
     await waitFor(() => expect(sent).toHaveLength(1))
   })
@@ -471,7 +535,7 @@ describe('Plantillas', () => {
     // Texto sin tocar: se cambia por el de la plantilla.
     await user.selectOptions(examen, 'Laringoscopía')
     await waitFor(() => expect(texto()).toHaveTextContent(/^Cuerdas vocales:$/))
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Laringoscopía')
+    expect(screen.getByRole('banner')).toHaveTextContent(/Laringoscopía/)
 
     // Texto ya escrito: se mantiene y se ofrece reemplazarlo.
     await user.type(texto(), ' normales.')
