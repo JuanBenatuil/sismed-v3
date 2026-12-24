@@ -66,6 +66,7 @@ export function ReportEditor({
   onBlur,
   maxChars,
   minimal = false,
+  history = false,
 }: {
   id: string
   label: string
@@ -76,6 +77,8 @@ export function ReportEditor({
   maxChars: number
   /** Para Ajustes: sin el pie con el contador. */
   minimal?: boolean
+  /** Botones de deshacer y rehacer (los atajos de teclado funcionan siempre). */
+  history?: boolean
 }) {
   const last = useRef(value)
   const handlers = useRef({ onChange, onBlur })
@@ -120,7 +123,9 @@ export function ReportEditor({
 
   // Un cambio desde afuera (por ejemplo, al aplicar una plantilla) reemplaza el contenido.
   useEffect(() => {
-    if (!editor || value === last.current) return
+    // El mismo texto escrito de otra forma ("1." y "1. ") no se recarga: borraría el rehacer.
+    const same = (text: string) => serializeReport(parseReport(text))
+    if (!editor || value === last.current || same(value) === same(last.current)) return
     last.current = value
     editor.commands.setContent(toDoc(value), { emitUpdate: false })
   }, [editor, value])
@@ -136,6 +141,8 @@ export function ReportEditor({
             heading: e.isActive('heading'),
             bullet: e.isActive('bulletList'),
             ordered: e.isActive('orderedList'),
+            canUndo: e.can().undo(),
+            canRedo: e.can().redo(),
             chars: plainText(docToBlocks(e.getJSON())).replace(/\n/g, '').length,
           }
         : undefined,
@@ -150,13 +157,15 @@ export function ReportEditor({
     onClick: () => void,
     children: React.ReactNode,
     shortcut?: string,
+    disabled?: boolean,
   ) => (
     <button
       type="button"
       className="rich__tool"
       aria-label={name}
       title={shortcut ? `${name} (${shortcut})` : name}
-      aria-pressed={active ?? false}
+      aria-pressed={active}
+      disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
     >
@@ -167,30 +176,51 @@ export function ReportEditor({
   return (
     <div className="rich__wrap">
       <div className="rich__bar" role="toolbar" aria-label="Formato del texto">
+        {history && (
+          <>
+            {tool(
+              'Deshacer',
+              undefined,
+              run((e) => e.chain().focus().undo().run()),
+              <Icon name="undo" />,
+              'Ctrl+Z',
+              !state?.canUndo,
+            )}
+            {tool(
+              'Rehacer',
+              undefined,
+              run((e) => e.chain().focus().redo().run()),
+              <Icon name="redo" />,
+              'Ctrl+Y',
+              !state?.canRedo,
+            )}
+            <span className="rich__sep" />
+          </>
+        )}
         {tool(
           'Subtítulo',
-          state?.heading,
+          state?.heading ?? false,
           run((e) => e.chain().focus().toggleHeading({ level: 2 }).run()),
           <span className="rich__word">Subtítulo</span>,
         )}
         <span className="rich__sep" />
         {tool(
           'Negrita',
-          state?.bold,
+          state?.bold ?? false,
           run((e) => e.chain().focus().toggleBold().run()),
           <b>N</b>,
           'Ctrl+B',
         )}
         {tool(
           'Cursiva',
-          state?.italic,
+          state?.italic ?? false,
           run((e) => e.chain().focus().toggleItalic().run()),
           <i>K</i>,
           'Ctrl+I',
         )}
         {tool(
           'Subrayado',
-          state?.underline,
+          state?.underline ?? false,
           run((e) => e.chain().focus().toggleUnderline().run()),
           <u>S</u>,
           'Ctrl+U',
@@ -198,27 +228,27 @@ export function ReportEditor({
         <span className="rich__sep" />
         {tool(
           'Lista con viñetas',
-          state?.bullet,
+          state?.bullet ?? false,
           run((e) => e.chain().focus().toggleBulletList().run()),
           <Icon name="listBullet" />,
         )}
         {tool(
           'Lista numerada',
-          state?.ordered,
+          state?.ordered ?? false,
           run((e) => e.chain().focus().toggleOrderedList().run()),
           <Icon name="listNumber" />,
         )}
         <span className="rich__sep" />
         {tool(
           'Disminuir sangría',
-          false,
+          undefined,
           run((e) => changeIndent(e, -1)),
           <Icon name="outdent" />,
           'Mayús+Tab',
         )}
         {tool(
           'Aumentar sangría',
-          false,
+          undefined,
           run((e) => changeIndent(e, 1)),
           <Icon name="indent" />,
           'Tab',
