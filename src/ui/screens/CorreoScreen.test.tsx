@@ -27,7 +27,8 @@ describe('Formato del correo (#120)', () => {
     expect(asunto).toHaveTextContent('Informe de Examen del Fecha')
     expect(asunto.querySelectorAll('[data-field]')).toHaveLength(2)
     expect(preview.getByText(/^Informe de Nasofibroscopía del \d/)).toBeInTheDocument()
-    const correo = preview.getByTitle('Correo de ejemplo').getAttribute('srcdoc')!
+    const marco = preview.getByTitle('Correo de ejemplo') as HTMLIFrameElement
+    const correo = marco.contentDocument!.body.innerHTML
     expect(correo).toContain('Hola Marcela:')
     // La firma lleva el nombre: el mensaje no lo repite (#126).
     expect(correo.match(/Dra\. Ficticia/g)).toHaveLength(1)
