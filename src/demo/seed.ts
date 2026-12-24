@@ -179,6 +179,14 @@ export async function seed(store: StoragePort, now = new Date()) {
       { ...sent(start, length), ...unsent, reason: 'Control' },
     )
   }
+  // De hace dos días, terminada recién: va primera en Terminadas (#124).
+  await add(
+    't7',
+    7,
+    at(2, 11, 0),
+    { total: 3, selected: 3 },
+    { ...sent(at(2, 11, 0), 8), sentAt: ago(5).toISOString(), finishedAt: ago(5).toISOString() },
+  )
   await add(
     'e0',
     0,

@@ -15,12 +15,17 @@ export const formatLongDate = (day: string) => longDateFmt.format(new Date(`${da
 export const formatTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })
 
-/** "Hoy 17:51", "Ayer 18:20" o "12 dic 2026, 09:10". */
-export function formatMoment(iso: string, today = new Date()) {
-  const day = localDate(new Date(iso))
+/** "Hoy", "Ayer" o "12 dic 2026", de un día AAAA-MM-DD. */
+export function formatDay(day: string, today = new Date()) {
   const yesterday = new Date(today)
   yesterday.setDate(today.getDate() - 1)
-  if (day === localDate(today)) return `Hoy ${formatTime(iso)}`
-  if (day === localDate(yesterday)) return `Ayer ${formatTime(iso)}`
-  return `${formatDate(day)}, ${formatTime(iso)}`
+  if (day === localDate(today)) return 'Hoy'
+  if (day === localDate(yesterday)) return 'Ayer'
+  return formatDate(day)
+}
+
+/** "Hoy 17:51", "Ayer 18:20" o "12 dic 2026, 09:10". */
+export function formatMoment(iso: string, today = new Date()) {
+  const day = formatDay(localDate(new Date(iso)), today)
+  return `${day}${day === 'Hoy' || day === 'Ayer' ? '' : ','} ${formatTime(iso)}`
 }

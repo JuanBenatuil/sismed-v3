@@ -2052,6 +2052,23 @@ button.picker__card:focus-visible {
   cursor: pointer;
   transition: background-color 0.12s;
 }
+/* El día en que se terminaron, sobre sus filas (#124). */
+.quick-today__day {
+  margin: 0;
+  padding: var(--space-4) var(--space-5) var(--space-2);
+  font-weight: 600;
+}
+.quick-today__day:first-child {
+  padding-top: 0;
+}
+.quick-today__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.quick-today__more {
+  margin: var(--space-3) var(--space-5);
+}
 /* Bajo el nombre, para que ninguno de los dos se corte. */
 .quick-today__row > .status--unsent {
   grid-column: 2 / -1;

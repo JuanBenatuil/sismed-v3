@@ -1,7 +1,6 @@
-import { isFinished, resumeStep, type Consultation, type ConsultationStep } from '../domain/consultation'
+import { resumeStep, type Consultation, type ConsultationStep } from '../domain/consultation'
 import type { Patient } from '../domain/patient'
 import type { StoragePort } from '../ports/StoragePort'
-import { localDate } from './consultations'
 
 export interface ConsultationItem {
   consultation: Consultation
@@ -15,9 +14,11 @@ export interface OpenItem extends ConsultationItem {
 
 /** Agrega el paciente y deja solo las del perfil activo. */
 async function withPatients(store: StoragePort, list: Consultation[], profileId?: string) {
+  // Todos los pacientes de una vez: el historial crece y no conviene pedirlos uno por uno.
+  const patients = new Map((await store.listPatients()).map((p) => [p.id, p]))
   const items: ConsultationItem[] = []
   for (const consultation of list) {
-    const patient = await store.getPatient(consultation.patientId)
+    const patient = patients.get(consultation.patientId)
     if (!patient) continue
     const owner = consultation.profileId ?? patient.profileId
     if (profileId && owner !== profileId) continue
@@ -26,23 +27,12 @@ async function withPatients(store: StoragePort, list: Consultation[], profileId?
   return items
 }
 
-/** Consultas de hoy del perfil, las más nuevas primero (#64). */
-export async function todaysConsultations(
+/** Historial de terminadas del perfil, de cualquier día, la última en terminarse primero (#124). */
+export async function finishedConsultations(
   store: StoragePort,
   profileId: string | undefined,
-  now = new Date(),
 ): Promise<ConsultationItem[]> {
-  return withPatients(store, await store.listConsultationsOn(localDate(now)), profileId)
-}
-
-/** Terminadas hoy del perfil, por la hora en que se terminaron (la que se muestra), la última primero. */
-export async function finishedToday(
-  store: StoragePort,
-  profileId: string | undefined,
-  now = new Date(),
-): Promise<ConsultationItem[]> {
-  const items = (await todaysConsultations(store, profileId, now)).filter((i) => isFinished(i.consultation))
-  return items.sort((a, b) => b.consultation.finishedAt!.localeCompare(a.consultation.finishedAt!))
+  return withPatients(store, await store.listFinishedConsultations(), profileId)
 }
 
 /** Consultas sin terminar del perfil, de cualquier día, las más nuevas primero (#85). */
