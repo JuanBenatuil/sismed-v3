@@ -8,10 +8,9 @@ import { loadProfiles, saveProfiles } from '../profiles'
 
 const formato = { subject: 'Informe de {nombre}', message: 'Hola {nombre}, del {fecha}' }
 
-async function abrirEditor(user: ReturnType<typeof userEvent.setup>) {
+async function abrirCorreo(user: ReturnType<typeof userEvent.setup>) {
   render(<App store={new MemoryStorage()} />)
-  await user.click(await screen.findByRole('button', { name: 'Ajustes' }))
-  await user.click(screen.getByRole('button', { name: 'Editar correo' }))
+  await user.click(await screen.findByRole('button', { name: 'Correo' }))
   return within(screen.getByRole('region', { name: 'Vista previa del correo' }))
 }
 
@@ -22,7 +21,7 @@ beforeEach(() => {
 
 describe('Formato del correo (#120)', () => {
   it('muestra los datos como fichas y la vista previa con un paciente inventado', async () => {
-    const preview = await abrirEditor(userEvent.setup())
+    const preview = await abrirCorreo(userEvent.setup())
     const asunto = screen.getByRole('textbox', { name: 'Asunto' })
     expect(asunto).toHaveTextContent('Informe de Examen del Fecha')
     expect(asunto.querySelectorAll('[data-field]')).toHaveLength(2)
@@ -35,7 +34,7 @@ describe('Formato del correo (#120)', () => {
 
   it('agrega un dato donde está el cursor y lo guarda en el perfil', async () => {
     const user = userEvent.setup()
-    await abrirEditor(user)
+    await abrirCorreo(user)
     const dato = screen.getByRole('button', { name: 'Nombre completo' })
     expect(dato).toBeDisabled()
     screen.getByRole('textbox', { name: 'Asunto' }).focus()
@@ -51,7 +50,7 @@ describe('Formato del correo (#120)', () => {
   it('vuelve al formato de la app y deja de guardar uno propio', async () => {
     saveProfiles([{ ...loadProfiles()[0], mail: formato }])
     const user = userEvent.setup()
-    const preview = await abrirEditor(user)
+    const preview = await abrirCorreo(user)
     expect(preview.getByText('Informe de Marcela')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Volver al original' }))
     await user.click(screen.getByRole('button', { name: 'Guardar correo' }))
@@ -61,7 +60,7 @@ describe('Formato del correo (#120)', () => {
 
   it('avisa si faltan el nombre, la fecha o datos del perfil', async () => {
     saveProfiles([{ ...loadProfiles()[0], mail: { subject: 'Informe', message: 'Fono: {telefono}' } }])
-    await abrirEditor(userEvent.setup())
+    await abrirCorreo(userEvent.setup())
     expect(screen.getByText('El correo no lleva el nombre del paciente.')).toBeInTheDocument()
     expect(screen.getByText('El correo no lleva la fecha de la consulta.')).toBeInTheDocument()
     expect(screen.getByText(/^Falta completar en tu perfil: teléfono/)).toBeInTheDocument()
@@ -72,15 +71,14 @@ describe('Formato del correo (#120)', () => {
     localStorage.setItem(`sismed.mailDraft.${id}`, JSON.stringify({ ...formato, subject: ' ' }))
     const user = userEvent.setup()
     render(<App store={new MemoryStorage()} />)
-    // Con un borrador pendiente, Ajustes abre directo en el editor.
-    await user.click(await screen.findByRole('button', { name: 'Ajustes' }))
+    await user.click(await screen.findByRole('button', { name: 'Correo' }))
     await user.click(screen.getByRole('button', { name: 'Guardar correo' }))
     expect(screen.getByText('Escribe el asunto.')).toBeInTheDocument()
     expect(loadProfiles()[0].mail).toBeUndefined()
-    await user.click(screen.getByRole('button', { name: 'Volver' }))
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
     const ventana = within(screen.getByRole('alertdialog'))
     await user.click(ventana.getByRole('button', { name: 'Descartar cambios' }))
     expect(localStorage.getItem(`sismed.mailDraft.${id}`)).toBeNull()
-    expect(screen.getByRole('button', { name: 'Editar correo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeInTheDocument()
   })
 })

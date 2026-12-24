@@ -90,7 +90,7 @@ export function PdfStep({
   photos: Photo[]
   /** true si el envío ya no está pendiente: enviado, en camino o sin cuenta para enviar. */
   onReadyToFinish?: (ready: boolean) => void
-  /** Consulta terminada (#82): esto (fotos, adjuntos) y, si hace falta, enviar el correo otra vez (#112). */
+  /** Consulta terminada (#82): esto (fotos, adjuntos) y el correo, para enviarlo (otra vez) con el mensaje que se quiera (#112, #123). */
   readOnly?: ReactNode
 }) {
   const store = useStorage()
@@ -381,33 +381,33 @@ function SendCard({
                     disabled={state.online ? undefined : 'Para adjuntar archivos hace falta internet.'}
                   />
                 </div>
-                <div className="field">
-                  <label htmlFor="mail-subject">Asunto</label>
-                  <input
-                    id="mail-subject"
-                    value={subject}
-                    maxLength={MAIL_LIMITS.subject}
-                    aria-invalid={subjectError ? true : undefined}
-                    onChange={(e) => {
-                      setSubject(e.target.value)
-                      setSubjectError('')
-                    }}
-                  />
-                  {subjectError && <span className="field__hint field__hint--error">{subjectError}</span>}
-                </div>
-                <div className="field">
-                  <label htmlFor="mail-text">Mensaje</label>
-                  <textarea
-                    id="mail-text"
-                    className="mail-text"
-                    rows={6}
-                    value={text}
-                    maxLength={MAIL_LIMITS.text}
-                    onChange={(e) => setText(e.target.value)}
-                  />
-                </div>
               </>
             )}
+            <div className="field">
+              <label htmlFor="mail-subject">Asunto</label>
+              <input
+                id="mail-subject"
+                value={subject}
+                maxLength={MAIL_LIMITS.subject}
+                aria-invalid={subjectError ? true : undefined}
+                onChange={(e) => {
+                  setSubject(e.target.value)
+                  setSubjectError('')
+                }}
+              />
+              {subjectError && <span className="field__hint field__hint--error">{subjectError}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="mail-text">Mensaje</label>
+              <textarea
+                id="mail-text"
+                className="mail-text"
+                rows={6}
+                value={text}
+                maxLength={MAIL_LIMITS.text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </div>
           </>
         )}
       </div>

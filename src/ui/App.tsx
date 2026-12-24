@@ -8,6 +8,7 @@ import { Icon, type IconName } from './components/Icon'
 import { draftKeys, loadDraft } from './drafts'
 import { AjustesScreen } from './screens/AjustesScreen'
 import { ConsultaScreen } from './screens/ConsultaScreen'
+import { CorreoScreen } from './screens/CorreoScreen'
 import { ImportarScreen } from './screens/ImportarScreen'
 import { InicioScreen } from './screens/InicioScreen'
 import { NuevaConsultaScreen } from './screens/NuevaConsultaScreen'
@@ -20,7 +21,7 @@ import { ProfilesProvider, useProfiles } from './profiles'
 import { notifyDataChanged, StorageContext, useLoad } from './storage'
 import { UnsavedProvider, useLeave } from './unsaved'
 
-type Section = 'inicio' | 'pacientes' | 'plantillas' | 'ajustes'
+type Section = 'inicio' | 'pacientes' | 'plantillas' | 'correo' | 'ajustes'
 
 type View =
   | { s: 'inicio' }
@@ -33,6 +34,7 @@ type View =
   /** `from`: pantalla a la que vuelve la flecha (Inicio o la ficha). */
   | { s: 'consulta'; id: string; patientId: string; from: 'inicio' | 'paciente' }
   | { s: 'plantillas' }
+  | { s: 'correo' }
   | { s: 'ajustes' }
   | { s: 'importar' }
 
@@ -40,6 +42,7 @@ const sections: { id: Section; label: string; icon: IconName }[] = [
   { id: 'inicio', label: 'Inicio', icon: 'home' },
   { id: 'pacientes', label: 'Pacientes', icon: 'users' },
   { id: 'plantillas', label: 'Plantillas', icon: 'file' },
+  { id: 'correo', label: 'Correo', icon: 'mail' },
   { id: 'ajustes', label: 'Ajustes', icon: 'settings' },
 ]
 
@@ -47,7 +50,7 @@ const sections: { id: Section; label: string; icon: IconName }[] = [
 function sectionOf(v: View): Section {
   if (v.s === 'inicio' || v.s === 'nueva') return 'inicio'
   if (v.s === 'consulta') return v.from === 'inicio' ? 'inicio' : 'pacientes'
-  if (v.s === 'plantillas') return 'plantillas'
+  if (v.s === 'plantillas' || v.s === 'correo') return v.s
   return v.s === 'ajustes' || v.s === 'importar' ? 'ajustes' : 'pacientes'
 }
 
@@ -203,6 +206,7 @@ function Shell() {
           />
         )}
         {view.s === 'plantillas' && <PlantillasScreen />}
+        {view.s === 'correo' && <CorreoScreen />}
         {view.s === 'ajustes' && <AjustesScreen onImport={() => leave(() => setView({ s: 'importar' }))} />}
         {view.s === 'importar' && (
           <ImportarScreen
