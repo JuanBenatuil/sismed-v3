@@ -464,42 +464,50 @@ describe('Enviar por correo', () => {
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('¿Terminar la consulta?')
   })
 
-  it('en Envío se elige el saludo y el mensaje cambia, aun si se editó (#131)', async () => {
+  it('el saludo sale solo al enviar y un enlace del mensaje va como enlace (#131)', async () => {
     const [perfil] = loadProfiles()
-    saveProfiles([{ ...perfil, mail: { subject: 'Informe', message: '{saludo} {nombre}:\nSu informe.' } }])
+    saveProfiles([
+      {
+        ...perfil,
+        mail: {
+          subject: 'Informe',
+          message: '{saludo} {nombre}:\nOpine en https://ejemplo.cl/resena gracias.',
+          signature: false,
+        },
+      },
+    ])
     const sync = new MemorySyncState()
     const local = new MemoryStorage()
     const store = new SyncingStorage(local, sync)
     const auth = fakeAuth()
     await auth.connect()
+    const sent: OutgoingMail[] = []
     const backup = new BackupController({
       store,
       local,
       sync,
       cloud: new MemoryCloud(),
-      mail: { send: async () => {} },
+      mail: { send: async (m) => void sent.push(m) },
       auth,
       profiles: { list: () => [], merge: () => {} },
     })
     const user = userEvent.setup()
-    const p = makePatient({ name: 'María De Prueba' })
-    await local.savePatient(p)
+    await local.savePatient(makePatient({ name: 'María De Prueba', email: 'maria@ejemplo.cl' }))
     render(<App store={store} backup={backup} />)
     await user.click(await screen.findByRole('button', { name: 'Pacientes' }))
     await user.click(await screen.findByText('María De Prueba'))
     await empezarDesdeFicha(user)
     await irAlEnvio(user)
-    const mensaje = () => screen.getByLabelText('Mensaje') as HTMLTextAreaElement
-    // Sugerido pero sin confirmar: sale neutro.
-    expect(await screen.findByText(/Por el nombre sería “Estimada”/)).toBeInTheDocument()
-    expect(mensaje().value).toBe('Estimado/a María:\nSu informe.')
-    await user.click(screen.getByRole('button', { name: 'Estimada' }))
-    await waitFor(() => expect(mensaje().value).toBe('Estimada María:\nSu informe.'))
-    expect((await local.getPatient(p.id))?.salutation).toBe('Estimada')
-    await user.type(mensaje(), ' Saludos.')
-    await user.click(screen.getByRole('button', { name: 'Estimado' }))
-    await waitFor(() => expect(mensaje().value).toBe('Estimado María:\nSu informe. Saludos.'))
-    await waitFor(async () => expect((await local.getPatient(p.id))?.salutation).toBe('Estimado'))
+    await screen.findByTitle('Vista previa del PDF')
+    expect((screen.getByLabelText('Mensaje') as HTMLTextAreaElement).value).toBe(
+      'Estimada María:\nOpine en https://ejemplo.cl/resena gracias.',
+    )
+    expect(screen.queryByRole('button', { name: 'Estimada' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar así' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar sin adjuntos' }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0].html).toContain('<a href="https://ejemplo.cl/resena">https://ejemplo.cl/resena</a>')
   })
 
   it('si el correo falla y se termina, se puede corregir y enviar desde la terminada (#112)', async () => {

@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MemoryStorage } from '../adapters/memory/MemoryStorage'
 import { makeConsultation, makePatient } from '../test/storageContract'
-import {
-  assignPatientOwners,
-  registerPatient,
-  searchPatients,
-  setSalutation,
-  updatePatient,
-} from './patients'
+import { assignPatientOwners, registerPatient, searchPatients, updatePatient } from './patients'
 
 const base = { run: '12.345.678-5', name: '  José   Muñoz Vera ', email: 'jose@ejemplo.cl' }
 
@@ -19,22 +13,6 @@ describe('pacientes', () => {
     if (!r.ok) return
     expect(r.patient).toMatchObject({ runBody: 12345678, name: 'José Muñoz Vera', email: 'jose@ejemplo.cl' })
     expect(r.patient.phone).toBeUndefined()
-  })
-
-  it('guarda el saludo y permite dejarlo sin elegir (#131)', async () => {
-    const store = new MemoryStorage()
-    const r = await registerPatient(store, { ...base, salutation: 'Estimado' })
-    if (!r.ok) throw new Error()
-    expect(r.patient.salutation).toBe('Estimado')
-    await setSalutation(store, r.patient.id, 'Estimada', new Date('2030-01-01'))
-    expect(await store.getPatient(r.patient.id)).toMatchObject({
-      salutation: 'Estimada',
-      email: 'jose@ejemplo.cl',
-      updatedAt: '2030-01-01T00:00:00.000Z',
-    })
-    const sinElegir = await updatePatient(store, r.patient.id, { ...base, salutation: '' })
-    if (!sinElegir.ok) throw new Error()
-    expect(sinElegir.patient.salutation).toBeUndefined()
   })
 
   it('rechaza RUN inválido, nombre vacío y correo malo, explicando cada uno', async () => {

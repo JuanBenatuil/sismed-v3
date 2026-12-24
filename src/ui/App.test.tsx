@@ -676,21 +676,3 @@ describe('Ficha del paciente', () => {
     expect(screen.getByRole('button', { name: /Importada/ }).querySelectorAll('img')).toHaveLength(0)
   })
 })
-
-describe('Saludo del paciente (#131)', () => {
-  it('lo sugiere por el nombre, se cambia con un clic y queda en la ficha', async () => {
-    const store = new MemoryStorage()
-    const user = userEvent.setup()
-    render(<App store={store} />)
-    await irAPacientes(user)
-    await user.click(screen.getByRole('button', { name: 'Paciente nuevo' }))
-    await user.type(screen.getByLabelText('RUN'), '11.111.111-1')
-    await user.type(screen.getByLabelText('Nombre completo'), 'María Prueba')
-    const estimada = screen.getByRole('button', { name: 'Estimada' })
-    expect(estimada).toHaveAttribute('aria-pressed', 'true')
-    await user.click(screen.getByRole('button', { name: 'Estimado' }))
-    expect(estimada).toHaveAttribute('aria-pressed', 'false')
-    await user.click(screen.getByRole('button', { name: 'Guardar paciente' }))
-    await waitFor(async () => expect((await store.listPatients())[0]?.salutation).toBe('Estimado'))
-  })
-})

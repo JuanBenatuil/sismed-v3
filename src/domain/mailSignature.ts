@@ -23,6 +23,24 @@ export interface MailSignature {
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+/** Direcciones web escritas en el mensaje: con http(s) o empezando por "www.". */
+const URL_IN_TEXT = /(\bhttps?:\/\/[^\s<>"]+|\bwww\.[^\s<>"]+)/gi
+/** Signos que cierran la frase y no son parte de la dirección. */
+const AFTER_URL = /[.,;:!?'’”)\]}]+$/
+
+/** El mensaje como HTML, con sus direcciones como enlaces: no todos los programas de correo los ponen solos. */
+function linked(text: string): string {
+  return text
+    .split(URL_IN_TEXT)
+    .map((part, i) => {
+      if (i % 2 === 0) return esc(part)
+      const url = part.replace(AFTER_URL, '')
+      const href = /^www\./i.test(url) ? `https://${url}` : url
+      return `<a href="${esc(href)}">${esc(url)}</a>${esc(part.slice(url.length))}`
+    })
+    .join('')
+}
+
 /** Dirección en una línea; teléfono y correo en otra. */
 const contactLines = ({ address, phone, email }: Letterhead) =>
   [address, [phone, email].filter(Boolean).join(' · ')].filter(Boolean)
@@ -70,8 +88,8 @@ export const hasSignature = ({ letterhead: l, hasLogo }: { letterhead: Letterhea
   Boolean(l.name || l.specialty || contactLines(l).length || hasLogo)
 
 /**
- * Cuerpo del correo que sale. Con firma lleva HTML y, para los programas que no lo muestran, lo mismo en
- * texto. Los adjuntos grandes van al final como enlaces a Drive (#83).
+ * Cuerpo del correo que sale. Con firma, o con un enlace en el mensaje, lleva HTML y, para los programas que
+ * no lo muestran, lo mismo en texto. Los adjuntos grandes van al final como enlaces a Drive (#83).
  */
 export function composeMail(
   message: string,
@@ -79,13 +97,20 @@ export function composeMail(
   attachments: Attachment[] = [],
 ): { text: string; html?: string } {
   const links = attachmentsText(attachments)
-  if (!signature || !hasSignature({ ...signature, hasLogo: Boolean(signature.logo) }))
-    return { text: message + links }
-  const l = signature.letterhead
-  const body = withoutClosing(message, l)
-  // Si el mensaje ya cerraba con el nombre, la firma ocupa su lugar; si no, va aparte.
-  const gap = body === message.trimEnd() ? '\n\n' : '\n'
-  const text = body + gap + [l.name, l.specialty, ...contactLines(l)].filter(Boolean).join('\n') + links
+  const signed =
+    signature && hasSignature({ ...signature, hasLogo: Boolean(signature.logo) }) ? signature : undefined
+  // Sin firma ni enlaces no hace falta HTML.
+  if (!signed && message.search(URL_IN_TEXT) < 0) return { text: message + links }
+  let body = message
+  let text = message
+  if (signed) {
+    const l = signed.letterhead
+    body = withoutClosing(message, l)
+    // Si el mensaje ya cerraba con el nombre, la firma ocupa su lugar; si no, va aparte.
+    const gap = body === message.trimEnd() ? '\n\n' : '\n'
+    text = body + gap + [l.name, l.specialty, ...contactLines(l)].filter(Boolean).join('\n')
+  }
+  text += links
   const items = attachments
     .map((a) =>
       /^https:\/\//.test(a.link)
@@ -95,8 +120,8 @@ export function composeMail(
     .join('<br>')
   const html =
     '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"></head><body style="margin:0">' +
-    `<div style="${FONT}font-size:15px;line-height:1.5;color:#222222">${esc(body).replace(/\n/g, '<br>')}</div>` +
-    signatureHtml(signature) +
+    `<div style="${FONT}font-size:15px;line-height:1.5;color:#222222">${linked(body).replace(/\n/g, '<br>')}</div>` +
+    (signed ? signatureHtml(signed) : '') +
     (items
       ? `<div style="${FONT}font-size:14px;line-height:1.6;color:#222222;margin-top:20px">Adjuntos:<br>${items}</div>`
       : '') +

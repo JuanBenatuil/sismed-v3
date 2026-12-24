@@ -1,7 +1,8 @@
 import type { Consultation } from './consultation'
 import type { Letterhead } from './letterhead'
-import { NEUTRAL_SALUTATION, type Patient } from './patient'
+import type { Patient } from './patient'
 import { formatRun } from './run'
+import { salutationFor } from './salutation'
 
 /** Largos del correo que sale (`subject`, `text`) y, en caracteres visibles, de su formato. */
 export const MAIL_LIMITS = {
@@ -132,13 +133,13 @@ export function fillMail(format: MailFormat, values: MailValues): { subject: str
 
 /** Valores de los datos para una consulta. Las fechas llegan ya escritas. */
 export function mailValues(
-  patient: Pick<Patient, 'name' | 'runBody' | 'salutation'>,
+  patient: Pick<Patient, 'name' | 'runBody'>,
   consultation: Pick<Consultation, 'kind' | 'reason'>,
   letterhead: Letterhead,
   dates: { short: string; long: string },
 ): MailValues {
   return {
-    saludo: patient.salutation ?? NEUTRAL_SALUTATION,
+    saludo: salutationFor(patient.name),
     nombre: patient.name.trim().split(/\s+/)[0] ?? '',
     nombre_completo: patient.name.trim(),
     run: formatRun(patient.runBody),
