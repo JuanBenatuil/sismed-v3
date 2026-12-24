@@ -378,6 +378,24 @@ describe('Perfiles', () => {
     expect(screen.getByLabelText('Nombre del examen')).toHaveValue('Otoscopía')
   })
 
+  it('en Plantillas se deshace y rehace el texto con botones', async () => {
+    const user = userEvent.setup()
+    render(<App store={new MemoryStorage()} />)
+    await user.click(screen.getByRole('button', { name: 'Plantillas' }))
+    const texto = await screen.findByRole('textbox', { name: 'Texto de la plantilla' })
+    const original = texto.textContent
+    const deshacer = screen.getByRole('button', { name: 'Deshacer' })
+    expect(deshacer).toBeDisabled()
+    await user.click(texto)
+    await user.keyboard('nuevo')
+    await user.click(deshacer)
+    expect(texto.textContent).toBe(original)
+    expect(screen.queryByText('Cambios sin guardar')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Rehacer' }))
+    expect(texto).toHaveTextContent('nuevo')
+    expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument()
+  })
+
   describe('salir de Plantillas con cambios sin guardar (#118)', () => {
     const nombre = () => screen.getByLabelText('Nombre del examen')
     const ventana = () => screen.queryByRole('alertdialog', { name: 'Hay cambios sin guardar' })

@@ -1,4 +1,24 @@
 const paths = {
+  undo: (
+    <>
+      <polyline points="9 14 4 9 9 4" />
+      <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    </>
+  ),
+  redo: (
+    <>
+      <polyline points="15 14 20 9 15 4" />
+      <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+    </>
+  ),
+  zoom: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <line x1="21" y1="21" x2="16" y2="16" />
+      <line x1="11" y1="8" x2="11" y2="14" />
+      <line x1="8" y1="11" x2="14" y2="11" />
+    </>
+  ),
   chevronDown: <polyline points="6 9 12 15 18 9" />,
   listBullet: (
     <>
