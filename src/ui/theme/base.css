@@ -1709,10 +1709,35 @@ button.picker__card:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.mail-preview__foot {
-  margin: 0;
+/* El correo tal como sale, siempre en claro como el PDF. */
+.mail-preview__html {
+  flex: 1 0 236px;
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: #ffffff;
+}
+.mail-sign {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
+}
+.mail-sign__check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  cursor: pointer;
+}
+.mail-sign__check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+.mail-preview__foot {
+  margin: 0;
 }
 
 /* Importar historial (#62): pacientes | por revisar, cada lista se desplaza dentro de su panel */
@@ -2069,6 +2094,23 @@ button.picker__card:focus-visible {
   text-align: left;
   cursor: pointer;
   transition: background-color 0.12s;
+}
+/* El día en que se terminaron, sobre sus filas (#124). */
+.quick-today__day {
+  margin: 0;
+  padding: var(--space-4) var(--space-5) var(--space-2);
+  font-weight: 600;
+}
+.quick-today__day:first-child {
+  padding-top: 0;
+}
+.quick-today__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.quick-today__more {
+  margin: var(--space-3) var(--space-5);
 }
 /* Bajo el nombre, para que ninguno de los dos se corte. */
 .quick-today__row > .status--unsent {

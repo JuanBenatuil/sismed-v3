@@ -23,4 +23,5 @@ No se borran: si cambia la decisión, se escribe un ADR nuevo y el viejo se marc
 | [0015](0015-comprimir-videos.md) | Comprimir los videos en el dispositivo antes de subirlos (30 fps, 720p) | Aceptada |
 | [0016](0016-sincronizar-comparando-la-lista.md) | Sincronizar comparando la lista completa; lo abierto va oculto | Aceptada (descartar: 0020) |
 | [0017](0017-formato-del-correo.md) | El formato del correo es texto con datos entre llaves, guardado en el perfil | Aceptada |
+| [0018](0018-correo-con-firma.md) | El correo lleva una firma al pie en HTML, armada al enviar | Aceptada |
 | [0020](0020-papelera-de-consultas.md) | Descartar manda a una papelera de 30 días; nunca se borran fotos que nadie vio | Aceptada |
