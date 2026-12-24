@@ -77,8 +77,8 @@ export class SyncingStorage implements StoragePort {
   listConsultations(patientId: string) {
     return this.local.listConsultations(patientId)
   }
-  listConsultationsOn(date: string) {
-    return this.local.listConsultationsOn(date)
+  listFinishedConsultations() {
+    return this.local.listFinishedConsultations()
   }
   listOpenConsultations() {
     return this.local.listOpenConsultations()

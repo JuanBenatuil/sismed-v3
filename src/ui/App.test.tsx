@@ -7,6 +7,7 @@ import { localDate } from '../application/consultations'
 import { seedProfile } from '../test/profiles'
 import { fakeImage, makeConsultation, makePatient, makePhoto } from '../test/storageContract'
 import { App } from './App'
+import { formatDate } from './format'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -220,7 +221,7 @@ describe('Inicio con Nueva consulta (#85)', () => {
     ).toBeInTheDocument()
   })
 
-  it('en Terminadas hoy se distingue la que no se envió', async () => {
+  it('en Terminadas se distingue la que no se envió', async () => {
     const store = new MemoryStorage()
     const now = new Date().toISOString()
     for (const [name, status] of [
@@ -236,6 +237,44 @@ describe('Inicio con Nueva consulta (#85)', () => {
     render(<App store={store} />)
     expect(await screen.findByRole('button', { name: /Beto Pendiente.*Terminada sin enviar/ })).toBeVisible()
     expect(screen.getByRole('button', { name: /Ana Enviada.*Enviada$/ })).toBeVisible()
+  })
+
+  it('Terminadas es un historial: la de otro día que se terminó hoy va primero (#124)', async () => {
+    const user = userEvent.setup()
+    const store = new MemoryStorage()
+    const at = (daysAgo: number, hour: number) => {
+      const d = new Date()
+      d.setDate(d.getDate() - daysAgo)
+      d.setHours(hour, 0, 0, 0)
+      return d
+    }
+    const add = async (name: string, took: Date, finished: Date) => {
+      const p = makePatient({ name })
+      await store.savePatient(p)
+      await store.saveConsultation(
+        makeConsultation(p.id, {
+          date: localDate(took),
+          status: 'enviada',
+          finishedAt: finished.toISOString(),
+        }),
+      )
+    }
+    await add('Ana Atrasada', at(2, 9), at(0, 0))
+    for (let i = 1; i <= 30; i++) await add(`Paciente ${i}`, at(1, 9), at(1, 9))
+    await add('Beto Antiguo', at(40, 9), at(40, 9))
+    render(<App store={store} />)
+
+    const first = (await screen.findAllByRole('button', { name: /Enviada$/ }))[0]
+    expect(first).toHaveTextContent('Ana Atrasada')
+    expect(first).toHaveTextContent(`Consulta del ${formatDate(localDate(at(2, 9)))}`)
+    expect(screen.getByRole('heading', { level: 3, name: 'Hoy' })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 3, name: 'Ayer' })).toBeVisible()
+    expect(screen.getByText('32 consultas')).toBeVisible()
+    expect(screen.queryByText('Beto Antiguo')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Ver anteriores' }))
+    expect(screen.getByRole('button', { name: /Beto Antiguo/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Ver anteriores' })).not.toBeInTheDocument()
   })
 
   it('descartar desde Inicio deja la lista vacía', async () => {

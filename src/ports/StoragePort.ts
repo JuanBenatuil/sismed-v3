@@ -17,8 +17,8 @@ export interface StoragePort {
   getConsultation(id: string): Promise<Consultation | undefined>
   /** Más recientes primero (por fecha). */
   listConsultations(patientId: string): Promise<Consultation[]>
-  /** Consultas de un día (AAAA-MM-DD), de todos los pacientes; las más nuevas primero. */
-  listConsultationsOn(date: string): Promise<Consultation[]>
+  /** Consultas terminadas, de todos los pacientes y fechas; la última en terminarse primero (#124). */
+  listFinishedConsultations(): Promise<Consultation[]>
   /** Consultas sin terminar (ni importadas), de todos los pacientes y fechas; más nuevas primero (#85). */
   listOpenConsultations(): Promise<Consultation[]>
 
