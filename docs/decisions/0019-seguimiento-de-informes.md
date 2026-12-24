@@ -1,4 +1,4 @@
-# 0018. Saber si el paciente respondió, con el permiso `gmail.metadata` y sin leer el texto
+# 0019. Saber si el paciente respondió, con el permiso `gmail.metadata` y sin leer el texto
 
 - **Estado:** Aceptada (JuanDi eligió "Automático con Gmail", 2026-12-24)
 - **Fecha:** 2026-12-24

@@ -36,6 +36,27 @@ describe('correo MIME', () => {
     expect(decode(parts[2].split('\r\n\r\n')[1].replace(/\r\n/g, ''))).toBe('%PDF-1.7')
   })
 
+  it('con firma lleva texto, HTML y el logo dentro del correo, además del PDF (#126)', async () => {
+    const raw = await buildMime(
+      { ...mail, html: '<p>Hola ñ</p>', logo: 'data:image/png;base64,iVBORw==' },
+      'B',
+    )
+    const tipos = [...raw.matchAll(/^Content-Type: ([^;\r]+)/gm)].map((m) => m[1])
+    expect(tipos).toEqual([
+      'multipart/mixed',
+      'multipart/related',
+      'multipart/alternative',
+      'text/plain',
+      'text/html',
+      'image/png',
+      'application/pdf',
+    ])
+    expect(raw).toContain('Content-ID: <logo@sismed>\r\nContent-Disposition: inline')
+    const html = raw.split('Content-Type: text/html')[1].split('\r\n\r\n')[1]
+    expect(decode(html.replace(/\r\n/g, ''))).toBe('<p>Hola ñ</p>')
+    for (const b of ['B', 'r-B', 'a-B']) expect(raw).toContain(`\r\n--${b}--\r\n`)
+  })
+
   it('no deja inyectar encabezados con saltos de línea', async () => {
     const raw = await buildMime({ ...mail, to: 'a@ejemplo.cl\r\nBcc: otro@ejemplo.cl' }, 'B')
     expect(raw).not.toMatch(/\r\nBcc:/)

@@ -12,7 +12,7 @@ export interface AuthPort {
   connect(): Promise<string>
   /** Renueva el acceso (ventanita de ~1 s). Llamar dentro de un clic. */
   renew(): Promise<void>
-  /** El médico dio el permiso para saber si respondieron sus correos (ADR 0018). */
+  /** El médico dio el permiso para saber si respondieron sus correos (ADR 0019). */
   canTrack(): boolean
   /** Pide ese permiso. Llamar dentro de un clic. Devuelve si lo dio. */
   enableTracking(): Promise<boolean>

@@ -53,6 +53,8 @@ describe('formato del correo (#120)', () => {
     expect(cleanMail({ subject: 'a', message: 3 })).toBeUndefined()
     expect(cleanMail({ subject: '  ', message: 'b' })).toBeUndefined()
     expect(cleanMail(DEFAULT_MAIL)).toBeUndefined()
+    expect(cleanMail({ ...DEFAULT_MAIL, signature: false })).toEqual({ ...DEFAULT_MAIL, signature: false })
+    expect(cleanMail({ subject: 'a', message: 'b', signature: 'x' })).toEqual({ subject: 'a', message: 'b' })
     expect(cleanMail({ subject: 'Hola\r\nBcc: x', message: 'a\r\nb\n' })).toEqual({
       subject: 'Hola Bcc: x',
       message: 'a\nb',

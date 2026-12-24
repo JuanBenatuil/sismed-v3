@@ -122,7 +122,7 @@ El prototipo aprobado tiene estas pantallas (enlace en el issue #27):
 5. **Consulta** — 4 pasos: Fotos, Elegir fotos, Informe y Envío (ver "Pasos de consulta"). Mientras no esté terminada, "Descartar consulta" en la cabecera.
 6. **Plantillas** (#100) — textos de informe por examen: elegir, editar, agregar y eliminar. El diseño del PDF no va aquí, sigue en Ajustes.
 7. **Enviados** (#125) — informes de los últimos 30 días. A la izquierda, "Por confirmar": primero los que rebotaron ("No llegó: el correo rebotó" en `--danger` con el triángulo, y "Corregir correo", que abre la consulta), después los que llevan días sin respuesta, con "Marcar recibido". A la derecha, "Recibidos": los que el paciente respondió y los marcados a mano, que se pueden quitar. Arriba, cuándo se revisó Gmail o, si falta el permiso, un aviso con "Activar seguimiento".
-8. **Correo** (#120, #123) — asunto y mensaje con que se envía el informe a la izquierda, y cómo le llega al paciente a la derecha.
+8. **Correo** (#120, #123) — asunto y mensaje con que se envía el informe a la izquierda, y cómo le llega al paciente a la derecha: el mismo HTML que se envía, siempre en claro, con la casilla para quitar la **firma al pie** (#126: logo del diseño del PDF, línea del color de acento, nombre y contacto).
 9. **Ajustes** — perfil (con "Dirección, teléfono y correo" aparte, que van al pie del PDF) a la izquierda; apariencia (tema y tamaño de letra), cuenta y respaldo, diseño del PDF e informes antiguos a la derecha. Cada columna se desplaza sola y, mientras quede algo más abajo, lo dice una franja al pie: "Más opciones abajo" (`SettingsColumn`), que al hacer clic baja (#116).
 
 ## 5. Reglas para mantenerlo limpio (checklist de PR con UI)

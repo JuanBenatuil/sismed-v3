@@ -11,7 +11,7 @@ El correo profesional es Google Workspace (compartido entre los médicos).
 ## Decisión
 - Plantilla editable por perfil (texto con estructura guiada). Frases predefinidas: después del MVP.
 - PDF con membrete del médico generado **en el navegador** (sin servidor).
-- Envío desde la cuenta Google del médico (Gmail API, scope `gmail.send`: solo enviar, no lee correos; el seguimiento opcional pide otro permiso, ver 0018) con el PDF adjunto y, si hay, link al video en Drive. Se pide junto con Drive al conectar la cuenta (#15). `gmail.send` es sensible: funciona en modo Prueba y con app Interna del Workspace (#26) sin verificación.
+- Envío desde la cuenta Google del médico (Gmail API, scope `gmail.send`: solo enviar, no lee correos; el seguimiento opcional pide otro permiso, ver 0019) con el PDF adjunto y, si hay, link al video en Drive. Se pide junto con Drive al conectar la cuenta (#15). `gmail.send` es sensible: funciona en modo Prueba y con app Interna del Workspace (#26) sin verificación.
 - Sin red, el correo queda en bandeja de salida y se envía al reconectar.
 - Sin cifrado adicional: la cuenta privada basta. Cada paciente lo ve solo su médico (por orden de perfil, no por permisos).
 

@@ -1,6 +1,6 @@
 import type { Consultation } from './consultation'
 
-/** Qué se supo del informe después de enviarlo (#125, ADR 0018). */
+/** Qué se supo del informe después de enviarlo (#125, ADR 0019). */
 export interface Delivery {
   /**
    * respondida: el paciente contestó el correo; rebotada: la dirección no lo recibió;

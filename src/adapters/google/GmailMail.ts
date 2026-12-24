@@ -92,7 +92,7 @@ export class GmailMail implements MailPort {
     return { threadId: sent.threadId }
   }
 
-  /** Con el permiso `gmail.metadata` (ADR 0018): Gmail no entrega el texto de los mensajes. */
+  /** Con el permiso `gmail.metadata` (ADR 0019): Gmail no entrega el texto de los mensajes. */
   async readThread(threadId: string): Promise<ThreadMessage[]> {
     const res = await this.fetch(`${API}/threads/${encodeURIComponent(threadId)}?${THREAD_QUERY}`, {
       headers: { Authorization: `Bearer ${this.token()}` },

@@ -16,7 +16,8 @@ async function abrirCorreo(user: ReturnType<typeof userEvent.setup>) {
 
 beforeEach(() => {
   localStorage.clear()
-  seedProfile()
+  const p = seedProfile()
+  saveProfiles([{ ...p, letterhead: { ...p.letterhead, name: 'Dra. Ficticia' } }])
 })
 
 describe('Formato del correo (#120)', () => {
@@ -26,7 +27,10 @@ describe('Formato del correo (#120)', () => {
     expect(asunto).toHaveTextContent('Informe de Examen del Fecha')
     expect(asunto.querySelectorAll('[data-field]')).toHaveLength(2)
     expect(preview.getByText(/^Informe de Nasofibroscopía del \d/)).toBeInTheDocument()
-    expect(preview.getByText(/^Hola Marcela:/)).toBeInTheDocument()
+    const correo = preview.getByTitle('Correo de ejemplo').getAttribute('srcdoc')!
+    expect(correo).toContain('Hola Marcela:')
+    // La firma lleva el nombre: el mensaje no lo repite (#126).
+    expect(correo.match(/Dra\. Ficticia/g)).toHaveLength(1)
     // Sin tocar nada no hay original al que volver ni cambios que descartar.
     expect(screen.queryByRole('button', { name: 'Volver al original' })).not.toBeInTheDocument()
     expect(screen.queryByText('Cambios sin guardar')).not.toBeInTheDocument()
@@ -56,6 +60,21 @@ describe('Formato del correo (#120)', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar correo' }))
     expect(loadProfiles()[0].mail).toBeUndefined()
     expect(screen.getByRole('textbox', { name: 'Mensaje' })).toHaveTextContent('Le adjunto el informe')
+  })
+
+  it('la firma al pie se puede quitar, y queda guardado (#126)', async () => {
+    const user = userEvent.setup()
+    const preview = await abrirCorreo(user)
+    const firma = screen.getByRole('checkbox', { name: 'Firma al pie con el logo y tus datos' })
+    expect(firma).toBeChecked()
+    await user.click(firma)
+    expect(preview.queryByTitle('Correo de ejemplo')).not.toBeInTheDocument()
+    expect(preview.getByText(/^Hola Marcela:/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Guardar correo' }))
+    expect(loadProfiles()[0].mail?.signature).toBe(false)
+    await user.click(firma)
+    await user.click(screen.getByRole('button', { name: 'Guardar correo' }))
+    expect(loadProfiles()[0].mail).toBeUndefined()
   })
 
   it('avisa si faltan el nombre, la fecha o datos del perfil', async () => {

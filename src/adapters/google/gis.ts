@@ -16,7 +16,7 @@ export const SCOPES = [
 ]
 
 /**
- * Seguimiento de informes enviados (ADR 0018): remitente, fecha y encabezados de los correos, nunca su
+ * Seguimiento de informes enviados (ADR 0019): remitente, fecha y encabezados de los correos, nunca su
  * texto. Se pide aparte, solo a quien lo activa: sin él, todo lo demás funciona igual.
  */
 export const TRACK_SCOPE = 'https://www.googleapis.com/auth/gmail.metadata'

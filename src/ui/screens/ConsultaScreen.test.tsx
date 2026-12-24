@@ -13,6 +13,7 @@ import type { OutgoingMail } from '../../ports/MailPort'
 import { fakeAuth } from '../../test/fakeAuth'
 import { App } from '../App'
 import { BackupController } from '../backup'
+import { loadProfiles, saveProfiles } from '../profiles'
 import { notifyDataChanged } from '../storage'
 
 /** Selecciona todo el texto del editor y lo borra. */
@@ -453,6 +454,8 @@ describe('Enviar por correo', () => {
   })
 
   it('si el correo falla y se termina, se puede corregir y enviar desde la terminada (#112)', async () => {
+    const [perfil] = loadProfiles()
+    saveProfiles([{ ...perfil, letterhead: { ...perfil.letterhead, name: 'Dra. Ficticia' } }])
     const sync = new MemorySyncState()
     const local = new MemoryStorage()
     const store = new SyncingStorage(local, sync)
@@ -502,7 +505,8 @@ describe('Enviar por correo', () => {
     await user.type(mensaje, 'Se lo envío de nuevo.')
     await user.click(screen.getByRole('button', { name: 'Enviar por correo' }))
     await waitFor(() => expect(sent.map((m) => m.to)).toEqual(['bueno@ejemplo.cl']))
-    expect(sent[0].text).toBe('Se lo envío de nuevo.')
+    expect(sent[0].text).toMatch(/^Se lo envío de nuevo\.\n\nDra\. Ficticia/)
+    expect(sent[0].html).toContain('Se lo envío de nuevo.')
     expect(await screen.findByText('Terminada · solo lectura')).toBeInTheDocument()
     expect(screen.getAllByText(/bueno@ejemplo\.cl/)).toHaveLength(1)
     expect(screen.getByText(/^Hoy \d\d:\d\d$/)).toBeInTheDocument()

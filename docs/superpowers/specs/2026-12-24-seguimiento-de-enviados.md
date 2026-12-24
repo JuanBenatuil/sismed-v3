@@ -22,4 +22,4 @@ Sección **Enviados** en el menú, con los envíos de los últimos 30 días del 
 ## Fuera
 Recordatorios automáticos al paciente y leer lo que respondió.
 
-Permiso y alternativas: [ADR 0018](../../decisions/0018-seguimiento-de-informes.md).
+Permiso y alternativas: [ADR 0019](../../decisions/0019-seguimiento-de-informes.md).
