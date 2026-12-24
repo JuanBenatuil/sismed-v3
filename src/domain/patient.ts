@@ -28,6 +28,12 @@ export const LIMITS = {
   phoneNumber: 20,
 } as const
 
+/** Cómo se saluda al paciente en el correo (#131). */
+export const SALUTATIONS = ['Estimada', 'Estimado'] as const
+export type Salutation = (typeof SALUTATIONS)[number]
+/** El de un paciente sin saludo elegido. */
+export const NEUTRAL_SALUTATION = 'Estimado/a'
+
 export interface Patient {
   id: string
   /**
@@ -44,6 +50,8 @@ export interface Patient {
   /** Solo si insurance es 'Otra': cuál (escrita a mano). */
   insuranceOther?: string
   email?: string
+  /** Elegido o confirmado por el médico; sin elegir, el correo dice 'Estimado/a'. */
+  salutation?: Salutation
   phone?: string
   createdAt: string
   updatedAt: string

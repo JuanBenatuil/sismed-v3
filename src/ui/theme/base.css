@@ -568,6 +568,36 @@ textarea {
   flex-direction: column;
   gap: 18px;
 }
+/* Saludo del correo (#131): botones que quedan marcados, del alto de un campo. */
+.salutation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.salutation__option {
+  height: 42px;
+}
+.salutation__option.btn--sm {
+  height: 32px;
+}
+.salutation__option[aria-pressed='true'],
+.salutation__option[aria-pressed='true']:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-soft-text);
+}
+.name-with-salutation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.name-with-salutation > input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.name-with-salutation .salutation {
+  flex-wrap: nowrap;
+}
 .fieldset {
   margin: 0;
   padding: 0;

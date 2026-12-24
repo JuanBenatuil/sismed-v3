@@ -1,6 +1,13 @@
 import { checkDigit, checkRun, cleanRun } from '../domain/run'
 import { parseBirthDate, type BirthParts } from '../domain/birthDate'
-import { isValidEmail, LIMITS, normalizeText, type Insurance, type Patient } from '../domain/patient'
+import {
+  isValidEmail,
+  LIMITS,
+  normalizeText,
+  type Insurance,
+  type Patient,
+  type Salutation,
+} from '../domain/patient'
 import { DEFAULT_PHONE_CODE, joinPhone } from '../domain/phone'
 import type { StoragePort } from '../ports/StoragePort'
 
@@ -11,6 +18,8 @@ export interface PatientInput {
   insurance?: Insurance
   insuranceOther?: string
   email?: string
+  /** '' = el médico prefirió no elegir. */
+  salutation?: Salutation | ''
   phoneCode?: string
   phoneNumber?: string
 }
@@ -67,6 +76,7 @@ function validate(
       insurance: input.insurance,
       insuranceOther,
       email,
+      salutation: input.salutation || undefined,
       phone: phone.ok ? phone.phone : undefined,
     },
   }
@@ -116,6 +126,18 @@ export async function updatePatient(
   const patient: Patient = { ...current, runBody, ...fields, updatedAt: now.toISOString() }
   await store.savePatient(patient)
   return { ok: true, patient }
+}
+
+/** Guarda el saludo elegido al enviar (#131), sin tocar el resto de la ficha. */
+export async function setSalutation(
+  store: StoragePort,
+  id: string,
+  salutation: Salutation | undefined,
+  now = new Date(),
+) {
+  const current = await store.getPatient(id)
+  if (!current || current.salutation === salutation) return
+  await store.savePatient({ ...current, salutation, updatedAt: now.toISOString() })
 }
 
 /**

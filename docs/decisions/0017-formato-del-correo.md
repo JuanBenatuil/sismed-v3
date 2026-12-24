@@ -22,6 +22,13 @@ del paciente ni la fecha, y más adelante mandar un correo con diseño.
 - Un computador que aún tenga una versión anterior ignora `mail` y, si guarda el perfil, lo borra. Se resuelve
   al actualizarse la app sola.
 
+## Saludo del paciente (#131)
+- El dato `{saludo}` sale de `Patient.salutation` ("Estimada" o "Estimado"); sin elegir, "Estimado/a".
+- La app sugiere por el primer nombre, con una lista local (`src/domain/salutation.ts`) sin los nombres que
+  sirven para ambos. Solo se guarda lo que el médico ve marcado o elige; nunca se envía una sugerencia sin confirmar.
+- El formato de la app no cambió: el médico pone la ficha "Estimado/a" en su correo.
+- Una versión anterior de la app no conoce `{saludo}` y lo dejaría escrito tal cual: hay que actualizarla.
+
 ## Alternativas descartadas
 - Guardar HTML: riesgo de XSS y difícil de editar.
 - Guardar el JSON del editor: ata los datos a TipTap.

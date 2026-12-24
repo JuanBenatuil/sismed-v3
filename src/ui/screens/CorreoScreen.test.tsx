@@ -101,4 +101,17 @@ describe('Formato del correo (#120)', () => {
     expect(localStorage.getItem(`sismed.mailDraft.${id}`)).toBeNull()
     expect(screen.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeInTheDocument()
   })
+
+  it('con la ficha del saludo, la vista previa muestra los tres casos (#131)', async () => {
+    saveProfiles([{ ...loadProfiles()[0], mail: { subject: 'x', message: '{saludo} {nombre}:' } }])
+    const user = userEvent.setup()
+    const preview = await abrirCorreo(user)
+    const correo = () =>
+      (preview.getByTitle('Correo de ejemplo') as HTMLIFrameElement).contentDocument!.body.innerHTML
+    expect(correo()).toContain('Estimada Marcela:')
+    await user.click(preview.getByRole('button', { name: 'Estimado' }))
+    expect(correo()).toContain('Estimado Pedro:')
+    await user.click(preview.getByRole('button', { name: 'Sin elegir' }))
+    expect(correo()).toContain('Estimado/a Alexis:')
+  })
 })

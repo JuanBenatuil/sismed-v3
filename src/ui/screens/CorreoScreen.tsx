@@ -10,6 +10,7 @@ import {
   mailValues,
   type MailFormat,
 } from '../../domain/mail'
+import { NEUTRAL_SALUTATION, type Salutation } from '../../domain/patient'
 import { composeMail, LOGO_CID, type MailLogo } from '../../domain/mailSignature'
 import { activeDesign } from '../../domain/pdfDesign'
 import type { Profile } from '../../domain/profile'
@@ -26,6 +27,13 @@ import { ScreenHeader } from '../components/ScreenHeader'
 type MailText = 'subject' | 'message'
 
 const GROUPS = [...new Set(MAIL_FIELDS.map((f) => f.group))]
+
+/** Pacientes inventados de la vista previa: uno por cada saludo posible (#131). */
+const EXAMPLES: { label: string; name: string; salutation?: Salutation }[] = [
+  { label: 'Estimada', name: 'Marcela Fuentes Araya', salutation: 'Estimada' },
+  { label: 'Estimado', name: 'Pedro Fuentes Araya', salutation: 'Estimado' },
+  { label: 'Sin elegir', name: 'Alexis Fuentes Araya' },
+]
 
 /** Sección propia del menú (#123) para el asunto y el mensaje con que se envía el informe (#120). */
 export function CorreoScreen() {
@@ -116,8 +124,9 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
   const [today] = useState(() => localDate(new Date()))
   const used = mailFieldsIn(format)
   const uses = (...keys: string[]) => used.some((f) => keys.includes(f.key))
+  const [example, setExample] = useState(EXAMPLES[0])
   const values = mailValues(
-    { name: 'Marcela Fuentes Araya', runBody: 11111111 },
+    { name: example.name, salutation: example.salutation, runBody: 11111111 },
     { kind: profile.templates[0]?.name ?? 'Nasofibroscopía', reason: 'Control' },
     profile.letterhead,
     { short: formatDate(today), long: formatLongDate(today) },
@@ -241,6 +250,22 @@ function MailFormatEditor({ profile }: { profile: Profile }) {
         aria-label="Vista previa del correo"
       >
         <h2 className="card__title">Así le llega al paciente</h2>
+        {uses('saludo') && (
+          <div className="salutation" role="group" aria-label="Paciente de ejemplo">
+            {EXAMPLES.map((e) => (
+              <button
+                key={e.label}
+                type="button"
+                className="btn btn--secondary btn--sm salutation__option"
+                aria-pressed={example === e}
+                title={`${e.salutation ?? NEUTRAL_SALUTATION}: así queda con ${e.name}`}
+                onClick={() => setExample(e)}
+              >
+                {e.label}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="mail-preview__subject">{preview.subject}</p>
         {html ? <MailHtml html={html} /> : <p className="mail-preview__text">{preview.text}</p>}
         <div className="mail-sign">
