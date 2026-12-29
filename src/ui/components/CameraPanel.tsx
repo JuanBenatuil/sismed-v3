@@ -13,8 +13,11 @@ import {
 } from '../../adapters/camera/browserCamera'
 import { Icon } from './Icon'
 
-/** Pausa mínima entre dos fotos: mantener el espacio o el pedal no saca una ráfaga (#76). */
-export const CAPTURE_GAP_MS = 800
+/**
+ * Solo frena un disparo doble (rebote del pedal, doble clic): no se nota al tomar fotos seguidas.
+ * La ráfaga al dejar apretado el espacio o el pedal se corta ignorando las repeticiones de la tecla (#76).
+ */
+export const CAPTURE_GAP_MS = 300
 
 type State = { s: 'starting' } | { s: 'live' } | { s: 'error'; message: string }
 
@@ -116,12 +119,14 @@ export function CameraPanel({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Tab') tabbed.current = true
-      if (e.repeat || isTyping(e.target)) return
+      if (isTyping(e.target)) return
       if (tabbed.current && e.target !== document.body && e.target !== shootRef.current) return
       // Con una ventana abierta (ej. descartar), las teclas son de la ventana.
       if (document.querySelector('[aria-modal="true"]')) return
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
+        // También en las repeticiones: con el foco en el botón, dejar Enter apretado lo seguiría apretando.
         e.preventDefault()
+        if (e.repeat) return
         setPicking(false)
         void capture()
       }

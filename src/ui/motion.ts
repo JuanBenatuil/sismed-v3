@@ -3,25 +3,38 @@ export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion:
 
 type Place = { x: number; y: number }
 
-/** De dónde parte una foto que ya estaba en la lista; nada si no cambió de lugar. */
-function startFrame(was: Place, now: Place, onTop: boolean): Keyframe | undefined {
+/** Cuánto esperan las demás a la foto que entra, cuánto más cada una respecto de la anterior, y cuánto tardan. */
+const FOLLOW = { delay: 40, step: 6, steps: 8, duration: 160 }
+/** La que cambia de fila sale un poco por un lado y entra por el otro, sin cruzar sobre las demás. */
+const NUDGE = 8
+
+/** Cómo llega a su nuevo lugar una foto que ya estaba en la lista; nada si no cambió de lugar. */
+function moveFrames(was: Place, now: Place, onTop: boolean): Keyframe[] | undefined {
   if (was.x === now.x && was.y === now.y) return
-  // En la grilla, la que pasa a otra fila cruzaría en diagonal sobre las demás: aparece en su lugar.
-  if (was.x !== now.x && was.y !== now.y) return { opacity: 0 }
-  return { transform: `translate(${was.x - now.x}px, ${was.y - now.y}px)`, zIndex: onTop ? 1 : 0 }
+  const zIndex = onTop ? 1 : 0
+  const x = was.x - now.x
+  const y = was.y - now.y
+  if (x && y) {
+    const out = y < 0 ? NUDGE : -NUDGE
+    return [
+      { transform: `translate(${x}px, ${y}px)`, opacity: 1 },
+      { transform: `translate(${x + out}px, ${y}px)`, opacity: 0, offset: 0.5 },
+      { transform: `translate(${-out}px, 0px)`, opacity: 0, offset: 0.5 },
+      { transform: 'none', opacity: 1 },
+    ]
+  }
+  return [
+    { transform: `translate(${x}px, ${y}px)`, zIndex },
+    { transform: 'none', zIndex },
+  ]
 }
 
 /**
- * `ref` para una lista de fotos: la que se agrega aparece y las que cambian de lugar se deslizan. Solo
- * mueve la imagen de algo que ya pasó: no espera ni bloquea la captura, el teclado ni el guardado.
+ * `ref` para una lista de fotos: la que se agrega aparece primero y las que cambian de lugar la siguen,
+ * deslizándose. Solo mueve la imagen de algo que ya pasó: no espera ni bloquea la captura, el teclado
+ * ni el guardado.
  */
 export function animateList(duration: number) {
-  const play = (el: HTMLElement, from: Keyframe) =>
-    // El último cuadro es el estado normal del elemento, salvo la altura, que se mantiene hasta el final.
-    el.animate?.([from, 'zIndex' in from ? { transform: 'none', zIndex: from.zIndex } : {}], {
-      duration,
-      easing: 'ease-out',
-    })
   return (list: HTMLElement | null) => {
     if (!list) return
     // Posición dentro de la lista: no depende del desplazamiento ni de una animación a medio camino.
@@ -34,12 +47,33 @@ export function animateList(duration: number) {
       )
     const move = (before: Map<HTMLElement, Place>) => {
       if (reducedMotion()) return
+      const entering = [...places.keys()].some((el) => !before.has(el))
+      let followers = 0
       for (const [el, now] of places) {
         const was = before.get(el)
-        const from = was
-          ? startFrame(was, now, el.contains(document.activeElement))
-          : { opacity: 0, transform: 'scale(0.9)' }
-        if (from) play(el, from)
+        if (!was) {
+          // El último cuadro es el estado normal del elemento. Va por encima de las que todavía no salen.
+          el.animate?.(
+            [
+              { opacity: 0, transform: 'scale(0.97)', zIndex: 1 },
+              { opacity: 1, transform: 'none', zIndex: 1 },
+            ],
+            { duration, easing: 'ease-out' },
+          )
+          continue
+        }
+        const frames = moveFrames(was, now, el.contains(document.activeElement))
+        if (!frames) continue
+        // Sin una foto entrando no hay a quién esperar: ordenar o quitar responde de inmediato.
+        if (!entering) el.animate?.(frames, { duration, easing: 'ease-out' })
+        else
+          el.animate?.(frames, {
+            duration: FOLLOW.duration,
+            delay: FOLLOW.delay + Math.min(followers++, FOLLOW.steps) * FOLLOW.step,
+            easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+            // Mientras espera se queda donde estaba.
+            fill: 'backwards',
+          })
       }
     }
     let places = measure()
