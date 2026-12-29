@@ -450,7 +450,8 @@ function ConsultaEditor({
               <div className="card__head">
                 <h2 className="card__title">Elige las fotos del informe</h2>
                 <span className="muted small">
-                  {inReport.length} de {photos.length} elegidas · haz clic para elegir o quitar
+                  {inReport.length} de {photos.length} elegidas · haz clic en el orden en que quieres que
+                  salgan
                 </span>
               </div>
               {photos.length === 0 ? (
@@ -685,6 +686,7 @@ function ConsultaEditor({
             {finishing === 'final' && (
               <ConfirmDialog
                 title="¿Terminar la consulta?"
+                warning={photos.length > 0 && inReport.length === 0}
                 cancelLabel="Cancelar"
                 confirmLabel="Sí, terminar"
                 onCancel={() => setFinishing(undefined)}
@@ -704,10 +706,10 @@ function ConsultaEditor({
                 )}
                 {photos.length - inReport.length > 0 && (
                   <p className="muted">
-                    Se borran{' '}
+                    {inReport.length === 0 && <strong>No elegiste ninguna foto. </strong>}
                     {photos.length - inReport.length === 1
-                      ? 'la foto no elegida'
-                      : `las ${photos.length - inReport.length} fotos no elegidas`}
+                      ? 'Se borra la foto no elegida'
+                      : `Se borran las ${photos.length - inReport.length} fotos no elegidas`}
                     .
                   </p>
                 )}

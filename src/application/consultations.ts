@@ -85,7 +85,8 @@ export async function addPhoto(
     id: crypto.randomUUID(),
     consultationId,
     takenAt,
-    selected: true,
+    // El médico elige cuáles van al informe; el orden en que las elige es el del informe.
+    selected: false,
     order: Math.max(0, ...photos.map((p) => p.order)) + 1,
   }
   await store.addPhoto(photo, image)
