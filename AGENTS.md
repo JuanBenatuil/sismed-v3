@@ -101,6 +101,7 @@ src/
   demo/          modo de prueba (`npm run demo`), solo datos inventados
   test/          setup de Vitest, helpers y fixtures/ (solo datos ficticios; `fakeRuns()` genera RUNs válidos)
 public/          íconos y recursos de la app (única carpeta con imágenes permitida fuera de fixtures)
+docs/capturas/   capturas del README, sacadas solo del modo de prueba (datos inventados)
 scripts/         guardia-datos.sh y utilidades
 ```
 
@@ -118,7 +119,7 @@ Node 22+. Desde la raíz:
 | `npm run format` | Formatea con Prettier |
 | `npm run build` | Typecheck + build de producción con service worker (PWA) en `dist/` |
 | `npm run preview` | Sirve `dist/` en http://localhost:5174 |
-| `npm run guardia` | Falla si hay imágenes/PDF/bases de datos fuera de `public/` o `src/test/fixtures/` |
+| `npm run guardia` | Falla si hay imágenes/PDF/bases de datos fuera de `public/`, `src/test/fixtures/` o `docs/capturas/` (ahí solo PNG) |
 
 CI (`.github/workflows/ci.yml`) corre lint, tests, build, la guardia de datos y gitleaks en cada PR.
 Cada cambio a `main` se publica solo en https://juanbenatuil.github.io/sismed-v3/ (`.github/workflows/pages.yml`, ADR 0011).
