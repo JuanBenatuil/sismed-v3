@@ -5,7 +5,7 @@ import { MemoryCloud } from '../../adapters/memory/MemoryCloud'
 import { MemoryStorage } from '../../adapters/memory/MemoryStorage'
 import { MemorySyncState } from '../../adapters/memory/MemorySyncState'
 import { SyncingStorage } from '../../application/backup'
-import { addPhoto, finishConsultation } from '../../application/consultations'
+import { addPhoto, finishConsultation, selectAllPhotos } from '../../application/consultations'
 import { fakeAuth } from '../../test/fakeAuth'
 import { fakeImage, makeConsultation, makePatient } from '../../test/storageContract'
 import { BackupController, BackupProvider } from '../backup'
@@ -104,6 +104,7 @@ describe('fotos sin copia en Drive (#127)', () => {
     const { store, cloud, backup, c, shoot } = await setup()
     await act(async () => {
       await shoot(3)
+      await selectAllPhotos(store, await store.listPhotos(c.id), true)
       await finishConsultation(store, c)
       cloud.putFile = () => Promise.reject(new Error('Drive respondió 500'))
       await backup.run()

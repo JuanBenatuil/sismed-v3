@@ -2377,14 +2377,28 @@ button.picker__card:focus-visible {
 .pick .thumb {
   display: block;
   width: 100%;
+  border-width: 4px;
   opacity: 1;
+}
+/* La elegida se reconoce de lejos: marco grueso y su número de orden bien grande. */
+.pick .thumb[aria-pressed='true'] {
+  outline: 2px solid var(--primary);
+}
+.pick .thumb__badge {
+  top: 0;
+  left: 0;
+  right: auto;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 0 0 var(--radius-control) 0;
+  font-size: 1.5rem;
 }
 .thumb__box {
   position: absolute;
   top: 6px;
-  right: 6px;
-  width: 22px;
-  height: 22px;
+  left: 6px;
+  width: 28px;
+  height: 28px;
   border: 2px solid var(--on-dark);
   border-radius: var(--radius-control);
   background: var(--scrim);

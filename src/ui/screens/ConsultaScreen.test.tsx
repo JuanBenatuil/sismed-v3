@@ -80,10 +80,11 @@ describe('Consulta', () => {
 
     // Elegir fotos es un paso aparte (#81).
     await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
-    expect(await screen.findByText(/^3 de 3 elegidas/)).toBeInTheDocument()
+    // Llegan sin elegir.
+    expect(await screen.findByText(/^0 de 3 elegidas/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Foto 1' }))
-    expect(await screen.findByText(/^2 de 3 elegidas/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Foto 1' })).toHaveAttribute('aria-pressed', 'false')
+    expect(await screen.findByText(/^1 de 3 elegidas/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Foto 1' })).toHaveAttribute('aria-pressed', 'true')
 
     await user.click(screen.getByRole('button', { name: 'Quitar todas' }))
     expect(await screen.findByText(/^0 de 3 elegidas/)).toBeInTheDocument()
@@ -120,15 +121,15 @@ describe('Consulta', () => {
     await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
     await user.click(await screen.findByRole('button', { name: 'Ampliar foto 1' }))
     // Ampliar no la elige ni la quita.
-    expect(screen.getByText(/^2 de 2 elegidas/)).toBeInTheDocument()
+    expect(screen.getByText(/^0 de 2 elegidas/)).toBeInTheDocument()
     const visor = screen.getByRole('dialog', { name: 'Foto 1 de 2' })
     expect(within(visor).getByRole('button', { name: 'Foto anterior' })).toBeDisabled()
     await user.keyboard('{ArrowRight}')
     expect(screen.getByRole('dialog', { name: 'Foto 2 de 2' })).toBeInTheDocument()
     await user.keyboard('{ArrowRight}')
     expect(screen.getByRole('dialog', { name: 'Foto 2 de 2' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Quitar del informe' }))
-    expect(await screen.findByRole('button', { name: 'Elegir para el informe' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Elegir para el informe' }))
+    expect(await screen.findByRole('button', { name: 'Quitar del informe' })).toBeInTheDocument()
     expect(screen.getByText(/^1 de 2 elegidas/)).toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -141,6 +142,7 @@ describe('Consulta', () => {
     await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b')])
     await screen.findByText('2 tomadas')
     await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
+    await user.click(await screen.findByRole('button', { name: 'Seleccionar todas' }))
     await user.click(await screen.findByRole('button', { name: 'Ver en grande la foto 1 del informe' }))
     const visor = screen.getByRole('dialog', { name: 'Foto 1 de 2' })
     await user.type(within(visor).getByRole('textbox'), 'Cuerda vocal{ArrowLeft}')
@@ -164,6 +166,7 @@ describe('Consulta', () => {
     await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b')])
     await screen.findByText('2 tomadas')
     await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
+    await user.click(await screen.findByRole('button', { name: 'Seleccionar todas' }))
     await user.click(await screen.findByRole('button', { name: 'Ver en grande la foto 1 del informe' }))
     // El cursor ya está en el rótulo.
     await user.keyboard('Uno{Enter}Dos')
@@ -228,9 +231,11 @@ describe('Consulta', () => {
     )
     expect(await screen.findByText('Guardado en este equipo')).toBeInTheDocument()
 
-    const [a, b] = reportPhotos(await store.listPhotos(c.id))
     // Orden y rótulos están en Elegir fotos.
     await user.click(screen.getByRole('button', { name: 'Cambiar fotos' }))
+    await user.click(await screen.findByRole('button', { name: 'Seleccionar todas' }))
+    await screen.findByText(/^2 de 2 elegidas/)
+    const [a, b] = reportPhotos(await store.listPhotos(c.id))
     await user.click(await screen.findByRole('button', { name: 'Bajar foto 1' }))
     await waitFor(async () =>
       expect(reportPhotos(await store.listPhotos(c.id)).map((x) => x.id)).toEqual([b.id, a.id]),
@@ -280,7 +285,8 @@ describe('Consulta', () => {
     await user.upload(screen.getByLabelText('Agregar desde archivo'), [img('a'), img('b'), img('c')])
     await screen.findByText('3 tomadas')
     await user.click(screen.getByRole('button', { name: 'Siguiente: Elegir fotos ›' }))
-    await user.click(await screen.findByRole('button', { name: 'Foto 1' }))
+    await user.click(await screen.findByRole('button', { name: 'Foto 2' }))
+    await user.click(screen.getByRole('button', { name: 'Foto 3' }))
     await screen.findByText(/^2 de 3 elegidas/)
     await user.click(screen.getByRole('button', { name: 'Siguiente: Informe ›' }))
     await user.type(screen.getByLabelText(/Motivo|Comentario/), 'Control')
@@ -293,7 +299,7 @@ describe('Consulta', () => {
     await user.click(screen.getByRole('button', { name: 'Terminar consulta' }))
     await user.click(screen.getByRole('button', { name: 'Terminar de todos modos' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('solo para leer y no se podrá editar')
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Se borran la foto no elegida')
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Se borra la foto no elegida')
     await user.click(screen.getByRole('button', { name: 'Sí, terminar' }))
 
     expect(await screen.findByText('Terminada sin enviar · solo lectura')).toBeInTheDocument()

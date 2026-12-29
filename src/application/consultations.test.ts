@@ -27,6 +27,7 @@ async function setup(n = 0) {
   const store = new MemoryStorage()
   const c = await openOrStartConsultation(store, 'p1', now)
   for (let i = 0; i < n; i++) await addPhoto(store, c.id, fakeImage(String(i)), now)
+  await selectAllPhotos(store, await store.listPhotos(c.id), true)
   return { store, c, photos: () => store.listPhotos(c.id) }
 }
 
@@ -44,11 +45,12 @@ describe('consultas', () => {
     expect((await openOrStartConsultation(store, 'p1', now)).id).not.toBe(c.id)
   })
 
-  it('agrega fotos seleccionadas, en orden de captura aunque sea el mismo instante', async () => {
-    const { photos } = await setup(3)
+  it('agrega fotos sin elegir, en orden de captura aunque sea el mismo instante', async () => {
+    const { store, c, photos } = await setup()
+    for (let i = 0; i < 3; i++) await addPhoto(store, c.id, fakeImage(String(i)), now)
     const list = await photos()
-    expect(list.every((p) => p.selected)).toBe(true)
-    expect(reportPhotos(list).map((p) => p.order)).toEqual([1, 2, 3])
+    expect(list.every((p) => !p.selected)).toBe(true)
+    expect(list.map((p) => p.order)).toEqual([1, 2, 3])
     expect(new Set(list.map((p) => p.takenAt)).size).toBe(3)
   })
 
@@ -81,6 +83,14 @@ describe('consultas', () => {
     await selectAllPhotos(store, await photos(), true)
     const ids = (await photos()).map((p) => p.id)
     expect(reportPhotos(await photos()).map((p) => p.id)).toEqual([ids[1], ids[0], ids[2]])
+  })
+
+  it('el orden del informe es el orden en que se eligen', async () => {
+    const { store, photos } = await setup(3)
+    await selectAllPhotos(store, await photos(), false)
+    const [a, b, c] = await photos()
+    for (const p of [c, a, b]) await togglePhoto(store, p, await photos())
+    expect(reportPhotos(await photos()).map((p) => p.id)).toEqual([c.id, a.id, b.id])
   })
 
   it('reordena las fotos del informe', async () => {
