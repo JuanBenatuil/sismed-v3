@@ -122,7 +122,8 @@ Node 22+. Desde la raíz:
 | `npm run guardia` | Falla si hay imágenes/PDF/bases de datos fuera de `public/`, `src/test/fixtures/` o `docs/capturas/` (ahí solo PNG) |
 
 CI (`.github/workflows/ci.yml`) corre lint, tests, build, la guardia de datos y gitleaks en cada PR.
-Cada cambio a `main` se publica solo en https://juanbenatuil.github.io/sismed-v3/ (`.github/workflows/pages.yml`, ADR 0011).
+Cada cambio a `main` se publica solo en https://juanbenatuil.github.io/sismed-v3/ (`.github/workflows/pages.yml`, ADR 0011),
+salvo los que solo tocan documentación, capturas, `.github/` o la guardia de datos.
 
 ## 8. Idioma y estilo
 
