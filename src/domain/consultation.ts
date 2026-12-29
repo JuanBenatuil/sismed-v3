@@ -81,7 +81,8 @@ export const CONSULTATION_LIMITS = {
   /** Caracteres visibles del informe (lo que cuenta el editor). */
   reportChars: 20_000,
   reason: 120,
-  photoLabel: 60,
+  /** Título de una foto: lo que cabe en dos líneas bajo la imagen en el PDF. */
+  photoLabel: 50,
   photosPerConsultation: 60,
   attachments: 10,
   /** Un video de un minuto del celular pesa ~100-200 MB; esto deja margen. */

@@ -1,5 +1,8 @@
+// @vitest-environment node
 import { PDFDocument } from 'pdf-lib'
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { describe, expect, it } from 'vitest'
+import { textOfPdf } from '../adapters/pdf/pdfText'
 import { EMPTY_LETTERHEAD } from '../domain/letterhead'
 import { cleanDesign } from '../domain/pdfDesign'
 import { buildReportPdf, layoutRuns, type ReportPdfInput } from './reportPdf'
@@ -124,5 +127,27 @@ describe('buildReportPdf', () => {
     // Una firma dañada no rompe el PDF: se omite.
     const broken = await buildReportPdf({ ...base, signature: 'data:image/png;base64,AAAA' })
     expect(await pages(broken)).toBe(1)
+  })
+})
+
+describe('rótulos de las fotos', () => {
+  const photo = (label: string) => ({ bytes: PIXEL, format: 'png' as const, label })
+  const text = async (labels: string[]) => {
+    const bytes = await buildReportPdf({ ...base, photos: labels.map(photo) })
+    return (await textOfPdf(pdfjs, bytes.slice().buffer as ArrayBuffer)).replace(/\s+/g, ' ')
+  }
+
+  it('un título largo sale entero, también en mayúsculas o guardado con el límite anterior', async () => {
+    const labels = [
+      'Cuerda vocal izquierda con lesión polipoidea',
+      'CUERDA VOCAL DERECHA CON EDEMA Y ERITEMA DIFUSO',
+      'Eritema interaritenoideo compatible con reflujo hoy',
+      'w'.repeat(60),
+    ]
+    const out = await text(labels)
+    expect(out).not.toContain('…')
+    // Sin espacios: el PDF parte el título en dos líneas.
+    const compact = out.replace(/ /g, '')
+    for (const l of labels) expect(compact).toContain(l.replace(/ /g, ''))
   })
 })
