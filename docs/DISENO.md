@@ -227,7 +227,7 @@ Elegido por JuanDi (2026-12-23, #116). El movimiento explica algo que acaba de p
 
 | Momento | Qué se ve | Duración |
 |---|---|---|
-| Capturar foto | La nueva aparece primero; un instante después las demás le hacen espacio, una tras otra. La que pasa a otra fila sale por un lado y entra por el otro. El destello de la cámara se mantiene. | 0,20 s la nueva; todo termina antes de 0,45 s |
+| Capturar foto | La nueva aparece primero; un instante después las demás le hacen espacio, una tras otra. La que pasa a otra fila sale por un lado y entra por el otro. El destello de la cámara se mantiene. | 0,14 s la nueva; todo termina antes de 0,3 s |
 | Elegir foto | El borde y el número aparecen suaves. | 0,12 s |
 | Ordenar fotos | La foto se desliza a su nuevo lugar, por encima de la otra. | 0,20 s |
 | Ventanas de confirmación | Entran con un leve ascenso (8 px). | 0,16 s |

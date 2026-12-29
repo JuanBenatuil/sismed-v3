@@ -56,9 +56,9 @@ describe('animateList', () => {
     list.prepend(row('c'))
     await Promise.resolve()
     expect(calls.map((c) => [c.id, c.from.transform, c.delay, c.duration])).toEqual([
-      ['c', 'scale(0.94)', undefined, 180],
-      ['a', 'translate(0px, -50px)', 90, 240],
-      ['b', 'translate(0px, -50px)', 102, 240],
+      ['c', 'scale(0.97)', undefined, 180],
+      ['a', 'translate(0px, -50px)', 40, 160],
+      ['b', 'translate(0px, -50px)', 46, 160],
     ])
   })
 
@@ -69,8 +69,8 @@ describe('animateList', () => {
     await Promise.resolve()
     expect(calls.find((c) => c.id === 'b')!.frames.map((f) => [f.transform, f.opacity])).toEqual([
       ['translate(100px, -50px)', 1],
-      ['translate(112px, -50px)', 0],
-      ['translate(-12px, 0px)', 0],
+      ['translate(108px, -50px)', 0],
+      ['translate(-8px, 0px)', 0],
       ['none', 1],
     ])
   })
@@ -79,7 +79,7 @@ describe('animateList', () => {
     const { list } = setup(...Array.from({ length: 30 }, (_, i) => `f${i}`))
     list.prepend(row('c'))
     await Promise.resolve()
-    expect(Math.max(...calls.map((c) => (c.delay ?? 0) + c.duration))).toBeLessThanOrEqual(450)
+    expect(Math.max(...calls.map((c) => (c.delay ?? 0) + c.duration))).toBeLessThan(300)
   })
 
   it('la que se está ordenando pasa por encima', async () => {
@@ -129,7 +129,7 @@ describe('animateList', () => {
     list.prepend(row('c'))
     await Promise.resolve()
     expect(calls.map((c) => c.from.transform)).toEqual([
-      'scale(0.94)',
+      'scale(0.97)',
       'translate(0px, -80px)',
       'translate(0px, -80px)',
     ])

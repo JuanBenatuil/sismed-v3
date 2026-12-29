@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NoFrameYet } from '../../adapters/camera/browserCamera'
-import { CameraPanel } from './CameraPanel'
+import { CameraPanel, CAPTURE_GAP_MS } from './CameraPanel'
 
 vi.mock('../../adapters/camera/browserCamera', async (original) => ({
   ...(await original<typeof import('../../adapters/camera/browserCamera')>()),
@@ -100,6 +100,33 @@ describe('Cámara (#112)', () => {
     frame = () => new Blob(['x'], { type: 'image/jpeg' })
     espacio()
     await waitFor(() => expect(onCapture).toHaveBeenCalledTimes(1))
+  })
+
+  it('dejar el pedal apretado saca una sola foto (#76)', async () => {
+    const onCapture = await abrir()
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    espacio()
+    for (let i = 0; i < 5; i++) {
+      now += 500
+      const sigue = fireEvent.keyDown(document.body, { code: 'Space', key: ' ', repeat: true })
+      expect(sigue).toBe(false)
+    }
+    await act(async () => {})
+    expect(onCapture).toHaveBeenCalledTimes(1)
+  })
+
+  it('se puede sacar la siguiente enseguida, pero un disparo doble cuenta una vez', async () => {
+    const onCapture = await abrir()
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    espacio()
+    now += 100
+    espacio()
+    now += CAPTURE_GAP_MS - 100
+    espacio()
+    await act(async () => {})
+    expect(onCapture).toHaveBeenCalledTimes(2)
   })
 
   it('al desconectarse ofrece un botón con texto para reconectar', async () => {

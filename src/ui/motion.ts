@@ -4,9 +4,9 @@ export const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion:
 type Place = { x: number; y: number }
 
 /** Cuánto esperan las demás a la foto que entra, cuánto más cada una respecto de la anterior, y cuánto tardan. */
-const FOLLOW = { delay: 90, step: 12, steps: 8, duration: 240 }
+const FOLLOW = { delay: 40, step: 6, steps: 8, duration: 160 }
 /** La que cambia de fila sale un poco por un lado y entra por el otro, sin cruzar sobre las demás. */
-const NUDGE = 12
+const NUDGE = 8
 
 /** Cómo llega a su nuevo lugar una foto que ya estaba en la lista; nada si no cambió de lugar. */
 function moveFrames(was: Place, now: Place, onTop: boolean): Keyframe[] | undefined {
@@ -55,7 +55,7 @@ export function animateList(duration: number) {
           // El último cuadro es el estado normal del elemento. Va por encima de las que todavía no salen.
           el.animate?.(
             [
-              { opacity: 0, transform: 'scale(0.94)', zIndex: 1 },
+              { opacity: 0, transform: 'scale(0.97)', zIndex: 1 },
               { opacity: 1, transform: 'none', zIndex: 1 },
             ],
             { duration, easing: 'ease-out' },
