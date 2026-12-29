@@ -913,6 +913,8 @@ textarea {
   /* Con muchas fotos se desplaza la grilla, no la página. */
   max-height: 340px;
   overflow-y: auto;
+  /* La foto que cambia de fila se asoma un poco por el lado al animarse: sin barra horizontal. */
+  overflow-x: hidden;
   padding: 6px;
 }
 .thumb {

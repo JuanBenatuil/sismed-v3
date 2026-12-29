@@ -227,14 +227,14 @@ Elegido por JuanDi (2026-12-23, #116). El movimiento explica algo que acaba de p
 
 | Momento | Qué se ve | Duración |
 |---|---|---|
-| Capturar foto | La nueva aparece en la lista y las demás se corren; la que pasa a otra fila aparece en su lugar. El destello de la cámara se mantiene. | 0,18 s |
+| Capturar foto | La nueva aparece primero; un instante después las demás le hacen espacio, una tras otra. La que pasa a otra fila sale por un lado y entra por el otro. El destello de la cámara se mantiene. | 0,20 s la nueva; todo termina antes de 0,45 s |
 | Elegir foto | El borde y el número aparecen suaves. | 0,12 s |
 | Ordenar fotos | La foto se desliza a su nuevo lugar, por encima de la otra. | 0,20 s |
 | Ventanas de confirmación | Entran con un leve ascenso (8 px). | 0,16 s |
 | Cambiar de paso | El contenido entra con un fundido. | 0,12 s |
 | Informe enviado | La confirmación aparece y su visto se dibuja, solo si se envió con la pantalla abierta (`.just-sent`). | 0,20 s |
 
-- **Nunca más de 0,2 s y nunca hace esperar**: la acción ya ocurrió cuando empieza el movimiento. Ni el pedal,
+- **Nunca más de 0,2 s (salvo el escalonado al capturar) y nunca hace esperar**: la acción ya ocurrió cuando empieza el movimiento. Ni el pedal,
   ni el teclado, ni el guardado dependen de que termine.
 - **Se apagan** si Windows tiene desactivadas las animaciones (`prefers-reduced-motion`): en CSS hay una regla
   general; lo que se anima desde código consulta `reducedMotion()`.

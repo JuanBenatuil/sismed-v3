@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { animateList } from './motion'
 
-type Call = { id: string; from: Keyframe; duration: number }
+type Call = { id: string; from: Keyframe; frames: Keyframe[]; duration: number; delay?: number }
 
 let calls: Call[]
 let rowHeight: number
@@ -25,7 +25,9 @@ beforeEach(() => {
     calls.push({
       id: this.id,
       from: (frames as Keyframe[])[0],
+      frames: frames as Keyframe[],
       duration: (options as KeyframeAnimationOptions).duration as number,
+      delay: (options as KeyframeAnimationOptions).delay,
     })
     return {} as Animation
   }
@@ -49,27 +51,35 @@ function setup(...ids: string[]) {
 }
 
 describe('animateList', () => {
-  it('la foto nueva aparece y las demás se corren para hacerle espacio', async () => {
+  it('la foto nueva aparece primero y las demás le hacen espacio un poco después, una tras otra', async () => {
     const { list } = setup('a', 'b')
     list.prepend(row('c'))
     await Promise.resolve()
-    expect(calls).toEqual([
-      { id: 'c', from: { opacity: 0, transform: 'scale(0.9)' }, duration: 180 },
-      { id: 'a', from: { transform: 'translate(0px, -50px)', zIndex: 0 }, duration: 180 },
-      { id: 'b', from: { transform: 'translate(0px, -50px)', zIndex: 0 }, duration: 180 },
+    expect(calls.map((c) => [c.id, c.from.transform, c.delay, c.duration])).toEqual([
+      ['c', 'scale(0.94)', undefined, 180],
+      ['a', 'translate(0px, -50px)', 90, 240],
+      ['b', 'translate(0px, -50px)', 102, 240],
     ])
   })
 
-  it('en la grilla, la que baja de fila aparece en su lugar en vez de cruzar sobre las otras', async () => {
+  it('en la grilla, la que baja de fila sale por un lado y entra por el otro', async () => {
     columns = 2
     const { list } = setup('a', 'b')
     list.prepend(row('c'))
     await Promise.resolve()
-    expect(calls.map((c) => [c.id, c.from])).toEqual([
-      ['c', { opacity: 0, transform: 'scale(0.9)' }],
-      ['a', { transform: 'translate(-100px, 0px)', zIndex: 0 }],
-      ['b', { opacity: 0 }],
+    expect(calls.find((c) => c.id === 'b')!.frames.map((f) => [f.transform, f.opacity])).toEqual([
+      ['translate(100px, -50px)', 1],
+      ['translate(112px, -50px)', 0],
+      ['translate(-12px, 0px)', 0],
+      ['none', 1],
     ])
+  })
+
+  it('con muchas fotos, la espera deja de crecer', async () => {
+    const { list } = setup(...Array.from({ length: 30 }, (_, i) => `f${i}`))
+    list.prepend(row('c'))
+    await Promise.resolve()
+    expect(Math.max(...calls.map((c) => (c.delay ?? 0) + c.duration))).toBeLessThanOrEqual(450)
   })
 
   it('la que se está ordenando pasa por encima', async () => {
@@ -119,7 +129,7 @@ describe('animateList', () => {
     list.prepend(row('c'))
     await Promise.resolve()
     expect(calls.map((c) => c.from.transform)).toEqual([
-      'scale(0.9)',
+      'scale(0.94)',
       'translate(0px, -80px)',
       'translate(0px, -80px)',
     ])

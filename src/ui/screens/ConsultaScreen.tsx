@@ -56,7 +56,7 @@ const STEPS: { n: Step; label: string }[] = [
 ]
 
 // Movimiento de las listas de fotos al capturar y al ordenar (docs/DISENO.md §10).
-const capturedPhotos = animateList(180)
+const capturedPhotos = animateList(200)
 const sortedPhotos = animateList(200)
 
 export function ConsultaScreen({
