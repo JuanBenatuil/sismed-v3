@@ -151,3 +151,17 @@ describe('rótulos de las fotos', () => {
     for (const l of labels) expect(compact).toContain(l.replace(/ /g, ''))
   })
 })
+
+it('el motivo, el nombre del examen y un subtítulo largos salen enteros', async () => {
+  const kind = 'Nasofibroscopía con videoestroboscopia'
+  const reason =
+    'Disfonía de varios meses de evolución que empeora en la tarde, con carraspeo y sensación de cuerpo extraño'
+  const title = 'Hallazgos de la laringe en reposo y durante la fonación sostenida, con maniobras'
+  const bytes = await buildReportPdf({
+    ...base,
+    consultation: { date: '2026-12-19', kind, reason, report: `## ${title}\nTexto.` },
+  })
+  const out = (await textOfPdf(pdfjs, bytes.slice().buffer as ArrayBuffer)).replace(/\s+/g, '')
+  expect(out).not.toContain('…')
+  for (const s of [kind, reason, title]) expect(out).toContain(s.replace(/\s/g, ''))
+})

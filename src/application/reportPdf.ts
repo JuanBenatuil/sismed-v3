@@ -283,8 +283,8 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     if (doc.getPageCount() > 1) {
       y = top - 10
       if (brand) draw(fit(brand.toUpperCase(), 8, bold, CONTENT_W / 2, 1.2), M.x, y, 8, bold, NAVY, 1.2)
-      const right = fit(`${kind} · ${patient.name}`, 9, italic, CONTENT_W / 2 - 12)
-      draw(right, PAGE.w - M.x - width(right, 9, italic), y, 9, italic, MUTED)
+      const right = shrink(`${kind} · ${patient.name}`, 9, italic, CONTENT_W / 2 - 12, 6)
+      draw(right.text, PAGE.w - M.x - width(right.text, right.size, italic), y, right.size, italic, MUTED)
       y -= 10
       rule(y, NAVY, 1)
       y -= 30
@@ -322,8 +322,8 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     }
     const titleW = Math.min(Math.max(width(kind, 22, serif), width(date, 10, italic)), CONTENT_W * 0.42)
     const title = (yy: number, color = NAVY, sub = MUTED, maxW = CONTENT_W * 0.42) => {
-      const t = fit(kind, 22, serif, maxW)
-      draw(t, rx - width(t, 22, serif), yy, 22, serif, color)
+      const t = shrink(kind, 22, serif, maxW, 11)
+      draw(t.text, rx - width(t.text, t.size, serif), yy, t.size, serif, color)
       const d = fit(date, 10, italic, maxW)
       draw(d, rx - width(d, 10, italic), yy - 17, 10, italic, sub)
     }
@@ -353,8 +353,8 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
       rule(yy, NAVY, 1.2)
       rule(yy - 3, ACCENT, 0.8)
       yy -= 28
-      const t = fit(kind, 20, serif, CONTENT_W * 0.6)
-      draw(t, M.x, yy, 20, serif, NAVY)
+      const t = shrink(kind, 20, serif, CONTENT_W * 0.6, 11)
+      draw(t.text, M.x, yy, t.size, serif, NAVY)
       const d = fit(date, 10, italic, CONTENT_W * 0.38)
       draw(d, rx - width(d, 10, italic), yy, 10, italic, MUTED)
       y = yy - 20
@@ -386,12 +386,21 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     if (y - h < M.bottom) newPage()
   }
 
-  /** Título de sección: serif navy y una línea fina hasta el margen. */
+  /** Letra más chica (hasta `min`) para que un título entre en una línea sin cortarse. */
+  const shrink = (s: string, size: number, font: PDFFont, max: number, min: number) => {
+    const t = drawable(font, s)
+    let at = size
+    while (at > min && width(t, at, font) > max) at -= 0.5
+    return { size: at, text: fit(t, at, font, max) }
+  }
+
+  /** Título de sección: serif navy y una línea fina hasta el margen. Si es largo, sigue abajo. */
   const section = (title: string) => {
-    ensure(42)
-    const t = fit(title, 12.5, serif, CONTENT_W * 0.7)
-    draw(t, M.x, y, 12.5, serif, NAVY)
-    rule(y + 3.5, RULE, 0.6, M.x + width(t, 12.5, serif) + 10)
+    const lines = wrap(title, 12.5, serif, CONTENT_W * 0.9, 5)
+    ensure(42 + (lines.length - 1) * 16)
+    lines.forEach((t, i) => draw(t, M.x, y - i * 16, 12.5, serif, NAVY))
+    y -= (lines.length - 1) * 16
+    rule(y + 3.5, RULE, 0.6, M.x + width(lines[lines.length - 1], 12.5, serif) + 10)
     y -= 20
   }
 
@@ -422,8 +431,8 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     for (const [label, value, frac] of row) {
       const w = CONTENT_W * frac - 12
       draw(fit(label, 9, italic, w), x, y - 12, 9, italic, MUTED)
-      // El nombre del paciente va completo: si es muy largo, sigue en una segunda línea.
-      const lines = wrap(value, 10.5, regular, w, label === 'Paciente' ? 2 : 1)
+      // Los datos van completos: si uno es largo, sigue en la línea de abajo.
+      const lines = wrap(value, 10.5, regular, w, 3)
       lines.forEach((l, i) => draw(l, x, y - 26 - i * lineH, 10.5, regular, INK))
       extra = Math.max(extra, (lines.length - 1) * lineH)
       x += CONTENT_W * frac

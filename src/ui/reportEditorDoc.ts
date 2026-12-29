@@ -87,7 +87,15 @@ function buildList(blocks: Block[], start: number, level: number): [JSONContent,
       i = next
     }
   }
-  return [{ type: type === 'ol' ? 'orderedList' : 'bulletList', content: items }, i]
+  const from = type === 'ol' && first.start
+  return [
+    {
+      type: type === 'ol' ? 'orderedList' : 'bulletList',
+      ...(from ? { attrs: { start: from } } : {}),
+      content: items,
+    },
+    i,
+  ]
 }
 
 /** Documento del editor → bloques. */
@@ -115,12 +123,18 @@ export function docToBlocks(doc: JSONContent): Block[] {
           break
         case 'bulletList':
         case 'orderedList':
-          for (const item of node.content ?? []) {
+          for (const [n, item] of (node.content ?? []).entries()) {
             const [first, ...rest] = item.content ?? []
             const kind = node.type === 'orderedList' ? 'ol' : 'ul'
+            const at = blocks.length
             if (first?.type === 'paragraph') walk([first], level + (list ? 1 : 0), kind)
             else
               blocks.push({ type: kind, level: Math.min(level + (list ? 1 : 0), MAX_LIST_LEVEL), runs: [] })
+            const start = n === 0 && kind === 'ol' ? Number(node.attrs?.start) : 0
+            if (start > 1) {
+              const head = blocks[at]
+              if (head?.type === 'ol') head.start = start
+            }
             // Lo que sigue dentro del ítem (sublistas) va un nivel más adentro.
             walk(rest, level + (list ? 1 : 0), kind)
           }

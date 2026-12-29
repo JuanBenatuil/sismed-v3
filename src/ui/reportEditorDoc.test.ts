@@ -59,3 +59,8 @@ describe('reportEditorDoc', () => {
     expect(blocks).toEqual([{ type: 'p', indent: 0, runs: [{ text: 'x' }] }])
   })
 })
+
+it('conserva el número con que parte una lista', () => {
+  const blocks = parseReport('1. Uno\nUna aclaración.\n2. Dos')
+  expect(docToBlocks(blocksToDoc(blocks))).toEqual(blocks)
+})

@@ -22,7 +22,8 @@ export interface Run {
 export type Block =
   | { type: 'p'; indent: number; runs: Run[] }
   | { type: 'h'; runs: Run[] }
-  | { type: 'ul' | 'ol'; level: number; runs: Run[] }
+  /** `start`: número con que parte una lista numerada cuando no es 1. */
+  | { type: 'ul' | 'ol'; level: number; runs: Run[]; start?: number }
 
 export const MAX_INDENT = 4
 export const MAX_LIST_LEVEL = 3
@@ -33,7 +34,9 @@ const TOKEN: Record<MarkKey, string> = { b: '**', i: '*', u: '++' }
 
 const HEADING = /^##(?:\s+(.*))?$/
 const BULLET = /^[-•*](?:\s+(.*))?$/
-const ORDERED = /^\d{1,2}[.)](?:\s+(.*))?$/
+const ORDERED = /^(\d{1,2})[.)](?:\s+(.*))?$/
+/** Desde este largo, una línea sin punto final puede ser una línea cortada a la mitad (texto pegado). */
+const WRAPPED_MIN = 50
 
 // ---------- Leer ----------
 
@@ -42,11 +45,20 @@ export function parseReport(text: string): Block[] {
   const source = text.replace(/\r\n?/g, '\n')
   const legacy = !hasMarkup(source)
   const blocks: Block[] = []
+  let lastLine = ''
   for (const raw of source.split('\n')) {
     const tabs = /^\t*/.exec(raw)![0].length
     const line = raw.slice(tabs).replace(/^ +/, '').trimEnd()
+    const previous = lastLine
+    lastLine = line
     if (!line) {
       blocks.push({ type: 'p', indent: 0, runs: [] })
+      continue
+    }
+    const last = blocks[blocks.length - 1]
+    if (last && last.type !== 'h' && last.runs.length && continues(previous, line)) {
+      const rest = legacy ? [{ text: line }] : parseInline(line)
+      last.runs = mergeRuns([...last.runs, { text: ' ' }, ...rest])
       continue
     }
     if (legacy) {
@@ -65,12 +77,51 @@ export function parseReport(text: string): Block[] {
     }
     const ol = ORDERED.exec(line)
     if (ol) {
-      blocks.push({ type: 'ol', level: Math.min(tabs, MAX_LIST_LEVEL), runs: parseInline(ol[1] ?? '') })
+      blocks.push(ordered(Math.min(tabs, MAX_LIST_LEVEL), Number(ol[1]), parseInline(ol[2] ?? '')))
       continue
     }
     blocks.push({ type: 'p', indent: Math.min(tabs, MAX_INDENT), runs: parseInline(line) })
   }
-  return trimEmpty(blocks)
+  return keepFirstStarts(trimEmpty(blocks))
+}
+
+/**
+ * ¿La línea sigue la frase de la anterior? Pasa al pegar texto de un PDF o de otro documento, que
+ * trae un salto en cada línea: partía los párrafos antes del margen y reiniciaba la numeración.
+ */
+function continues(previous: string, line: string): boolean {
+  const before = previous.replace(/(\*\*|\+\+|\*)+$/, '')
+  return (
+    before.length >= WRAPPED_MIN &&
+    !/[.:;!?]$/.test(before) &&
+    /^\p{Ll}/u.test(line) &&
+    !/^[^:]{2,30}:/.test(line)
+  )
+}
+
+const ordered = (level: number, n: number, runs: Run[]): Block => ({
+  type: 'ol',
+  level,
+  runs,
+  ...(n > 1 ? { start: n } : {}),
+})
+
+/** Solo el primer ítem de cada lista manda desde qué número se cuenta. */
+function keepFirstStarts(blocks: Block[]): Block[] {
+  /** Niveles con una numeración ya andando. */
+  const running: boolean[] = []
+  return blocks.map((b) => {
+    if (b.type !== 'ol' && b.type !== 'ul') {
+      running.length = 0
+      return b
+    }
+    running.length = b.level + 1
+    const first = !running[b.level]
+    running[b.level] = b.type === 'ol'
+    if (first || !b.start) return b
+    const { start: _, ...rest } = b
+    return rest
+  })
 }
 
 /** ¿El texto ya usa el formato? Si no, es un informe o plantilla de antes de #68. */
@@ -91,7 +142,7 @@ function legacyLine(line: string): Block[] {
     return rest ? [h, { type: 'p', indent: 0, runs: [{ text: rest }] }] : [h]
   }
   const ol = ORDERED.exec(line)
-  if (ol) return [{ type: 'ol', level: 0, runs: ol[1] ? [{ text: ol[1] }] : [] }]
+  if (ol) return [ordered(0, Number(ol[1]), ol[2] ? [{ text: ol[2] }] : [])]
   const ul = BULLET.exec(line)
   if (ul) return [{ type: 'ul', level: 0, runs: ul[1] ? [{ text: ul[1] }] : [] }]
   const labeled = /^([^:]{2,30}?)\s*:\s*(.*)$/u.exec(line)
@@ -207,7 +258,7 @@ export function serializeReport(blocks: Block[]): string {
     }
     const level = clamp(b.level, MAX_LIST_LEVEL)
     counters.length = level + 1
-    counters[level] = b.type === 'ol' ? (counters[level] ?? 0) + 1 : 0
+    counters[level] = b.type !== 'ol' ? 0 : counters[level] ? counters[level] + 1 : (b.start ?? 1)
     const marker = b.type === 'ol' ? `${counters[level]}.` : '-'
     return `${'\t'.repeat(level)}${marker} ${text}`
   })
@@ -243,7 +294,7 @@ export function listNumbers(blocks: Block[]): (number | undefined)[] {
       counters[b.level] = 0
       return undefined
     }
-    counters[b.level] = (counters[b.level] ?? 0) + 1
+    counters[b.level] = counters[b.level] ? counters[b.level] + 1 : (b.start ?? 1)
     return counters[b.level]
   })
 }
