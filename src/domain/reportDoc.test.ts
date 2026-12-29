@@ -107,3 +107,30 @@ describe('unfilledParts', () => {
     ).toEqual([])
   })
 })
+
+describe('texto pegado con saltos a mitad de frase', () => {
+  const pasted = `## Sugerencias
+1. Control en un mes.
+2. Se recomienda complementar con un estudio dinámico para
+revisar la estructura de base.
+3. Control con resultados.`
+
+  it('une la línea cortada y la numeración sigue', () => {
+    const blocks = parseReport(pasted)
+    expect(listNumbers(blocks)).toEqual([undefined, 1, 2, 3])
+    expect(plainText(blocks)).toContain('dinámico para revisar la estructura')
+  })
+
+  it('no une líneas cortas, terminadas en punto ni rótulos', () => {
+    const text = `Fosas permeables\nlaringe normal
+Una línea bastante larga que sí termina con su punto final.\notra cosa
+Una línea bastante larga que no lleva ningún punto al final\nglotis: normal`
+    expect(parseReport(text)).toHaveLength(6)
+  })
+
+  it('una lista interrumpida puede seguir en el número escrito', () => {
+    const blocks = parseReport('1. Uno\nUna aclaración.\n2. Dos')
+    expect(listNumbers(blocks)).toEqual([1, undefined, 2])
+    expect(listNumbers(parseReport(serializeReport(blocks)))).toEqual([1, undefined, 2])
+  })
+})
