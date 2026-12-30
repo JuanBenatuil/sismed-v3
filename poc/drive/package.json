@@ -1,0 +1,21 @@
+{
+  "name": "sismed-poc-drive",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "idb-keyval": "^6.2.2"
+  },
+  "devDependencies": {
+    "@types/google.accounts": "^0.0.18",
+    "typescript": "^5.9.0",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.0"
+  }
+}
