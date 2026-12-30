@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Guardia de datos de pacientes (AGENTS.md §5, issue #3).
 # Falla si el repo tiene imágenes, PDFs, videos o bases de datos fuera de las carpetas permitidas.
-# Permitidas: public/ (íconos de la app) y src/test/fixtures/ (solo datos ficticios).
+# Permitidas: public/ (íconos de la app), src/test/fixtures/ (solo datos ficticios) y docs/capturas/
+# (capturas del README, sacadas solo de `npm run demo`).
 set -euo pipefail
 
 ext='\.(png|jpe?g|gif|webp|heic|bmp|tiff?|pdf|mp4|mov|avi|webm|sqlite|db|csv|xlsx?)$'
-allowed='^(public/|src/test/fixtures/)'
+allowed='^(public/|src/test/fixtures/|docs/capturas/[^/]+\.png$)'
 
 bad=$(git ls-files | grep -iE "$ext" | grep -vE "$allowed" || true)
 if [ -n "$bad" ]; then

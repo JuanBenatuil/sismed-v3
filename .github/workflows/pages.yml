@@ -4,6 +4,12 @@ name: Publicar app
 on:
   push:
     branches: [main]
+    # Cambios que no tocan la app (documentación, capturas, CI) no publican una versión nueva.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/**'
+      - 'scripts/guardia-datos.sh'
   workflow_dispatch:
 
 permissions:
